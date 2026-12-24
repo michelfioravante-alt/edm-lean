@@ -90,7 +90,7 @@ npm install
 npm run dev
 ```
 
-Abra **http://localhost:5173** (ou a porta do terminal).
+Abra **http://localhost:5174** (ou a porta do terminal).
 
 ```bash
 npm run build
@@ -100,13 +100,13 @@ npm run build
 
 ## Banco de dados (Supabase)
 
-Execute os scripts de [`supabase/sql/`](supabase/sql/) no **SQL Editor**, **na ordem** (`01_schema.sql` → `21_mover_os_security_definer.sql`). Todos são idempotentes depois do `01`.
+Execute os scripts de [`supabase/sql/`](supabase/sql/) no **SQL Editor**, **na ordem** (`01_schema.sql` → `22_hardening_advisors.sql`). Todos são idempotentes depois do `01`.
 
-Destaques recentes no banco: `16` auth/PIN, `17` regras de OS/estoque, `18` onboarding, `19` `ultima_execucao`, `20` `em_fila`, `21` `mover_os` SECURITY DEFINER (corrige permission denied).
+Destaques recentes no banco: `16` auth/PIN, `17` regras de OS/estoque, `18` onboarding, `19` `ultima_execucao`, `20` `em_fila`, `21` `mover_os` SECURITY DEFINER, `22` hardening de advisors (RLS, `search_path`, índices de FKs).
 
 ### Checklist de cliente novo (onboarding)
 
-1. Projeto Supabase com scripts `01`→`19` aplicados.
+1. Projeto Supabase com scripts `01`→`22` aplicados.
 2. Auth: e-mail/senha; se usar terminal de chão, habilitar **Anonymous sign-ins**.
 3. Em **Authentication → Providers → Email**: senha mínima **8+**; se o plano permitir, ligar **Leaked password protection** (HaveIBeenPwned — Pro).
 4. Em **Authentication → Rate Limits**: manter limites padrão (ou mais apertados) para login/recover.

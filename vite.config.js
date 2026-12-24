@@ -18,6 +18,17 @@ function calculadoraEstatica() {
 
 export default defineConfig({
     plugins: [react(), calculadoraEstatica()],
+    build: {
+        rollupOptions: {
+            output: {
+                manualChunks: {
+                    'vendor-react': ['react', 'react-dom'],
+                    'vendor-supabase': ['@supabase/supabase-js'],
+                    'vendor-charts': ['chart.js', 'react-chartjs-2'],
+                },
+            },
+        },
+    },
     server: {
         host: true,
         port: 5174,

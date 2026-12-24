@@ -39,3 +39,6 @@ webhook-gemini.json
 
 # Arquivo pessoal, fora do repositório
 curriculo.html
+
+# Supabase CLI temp
+supabase/.temp/
