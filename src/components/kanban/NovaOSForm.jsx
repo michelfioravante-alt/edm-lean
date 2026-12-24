@@ -5,20 +5,27 @@ import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { listaEtapasRoteiro, labelSetor, geraCartaoEtapa, montarRoteiro, slugEtapaPersonalizada } from '../../constants/osWorkflow';
 import { nomesClienteAutocomplete } from '../../constants/roles';
-import { Plus, Trash2, Flag, ArrowRight, X, Calculator, History, Loader2 } from 'lucide-react';
+import {
+    Plus, Trash2, Flag, ArrowRight, X, Calculator, History, Loader2,
+    Cpu, Zap, Wrench, Truck, ArrowLeft, FolderKanban, GitBranch, ImagePlus
+} from 'lucide-react';
 import { compressImageFile } from '../../utils/folhaProcesso';
 import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
 import { formatarMoedaDigitacao, parseMoedaBr } from '../../utils/formatters';
 import { osService } from '../../services/osService';
 import { dadosFormularioRepetirPeca } from '../../utils/horasProducao';
 
-const novaPeca = () => ({ nome: '', etapas: [], quantidade: 1 });
+const novaPeca = (etapaInicial = null) => ({
+    nome: '',
+    etapas: etapaInicial ? [etapaInicial] : [],
+    quantidade: 1,
+});
 
 function CamposHm({ label, horas, minutos, onHoras, onMinutos, inputCls }) {
     return (
         <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#565B68] mb-1.5">{label}</p>
-            <div className="flex gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#565B68] mb-1">{label}</p>
+            <div className="flex gap-1.5">
                 <input type="number" min="0" inputMode="numeric" value={horas} onChange={(e) => onHoras(e.target.value)} placeholder="h" className={inputCls} />
                 <input type="number" min="0" max="59" inputMode="numeric" value={minutos} onChange={(e) => onMinutos(e.target.value)} placeholder="min" className={inputCls} />
             </div>
@@ -26,10 +33,39 @@ function CamposHm({ label, horas, minutos, onHoras, onMinutos, inputCls }) {
     );
 }
 
+const PROCESSOS_META = {
+    CNC: {
+        titulo: 'Centro CNC',
+        subtitulo: 'Usinagem CNC · programação CAM e tempos',
+        icon: Cpu,
+        accent: 'text-[#5C9CE6] border-[#5C9CE6]/30 bg-[#5C9CE6]/10',
+    },
+    EDM_FIO: {
+        titulo: 'Eletroerosão a Fio',
+        subtitulo: 'Corte a fio (WEDM) · calculadora EDM integrada',
+        icon: Zap,
+        accent: 'text-[#D97D3D] border-[#D97D3D]/35 bg-[#D97D3D]/10',
+    },
+    CONVENCIONAL: {
+        titulo: 'Convencional',
+        subtitulo: 'Fresa, torno, retífica · direto para setup (sem CAM)',
+        icon: Wrench,
+        accent: 'text-[#4A9D74] border-[#4A9D74]/35 bg-[#4A9D74]/10',
+    },
+    EXTERNO: {
+        titulo: 'Serviço Externo',
+        subtitulo: 'T.T., retífica ou terceiro · controle de envio e retorno',
+        icon: Truck,
+        accent: 'text-[#C99A4A] border-[#C99A4A]/35 bg-[#C99A4A]/10',
+    },
+};
+
+const PROCESSOS_PRINCIPAIS = ['CNC', 'EDM_FIO', 'CONVENCIONAL', 'EXTERNO'];
+
 /**
  * variante:
- * - 'avulsa' — peça única (Kanban / Carteira / Início). Sem toggle Molde.
- * - 'molde'  — conjunto de peças da mesma ferramenta (só aba Moldes).
+ * - 'avulsa' — Nova O.S.: escolhe processo (CNC / Eletroerosão a Fio / Convencional / Externo) e abre modal compacto sem rolagem.
+ * - 'molde'  — conjunto de peças da mesma ferramenta (aba Moldes).
  */
 export default function NovaOSForm({
     isOpen,
@@ -54,8 +90,12 @@ export default function NovaOSForm({
 
     const varianteEfetiva = variante || (initialModo === 'molde' ? 'molde' : 'avulsa');
     const setorPadrao = activeSector && activeSector !== 'TODOS' ? activeSector : 'CNC';
+
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [modo, setModo] = useState(varianteEfetiva === 'molde' ? 'molde' : 'avulsa');
+    const [processo, setProcesso] = useState(null);
+    const [showRoteiroModal, setShowRoteiroModal] = useState(false);
+
     const [cliente, setCliente] = useState('');
     const [codigoPeca, setCodigoPeca] = useState('');
     const [codigoMolde, setCodigoMolde] = useState('');
@@ -69,6 +109,10 @@ export default function NovaOSForm({
     const [setupEdmM, setSetupEdmM] = useState('');
     const [corteEdmH, setCorteEdmH] = useState('');
     const [corteEdmM, setCorteEdmM] = useState('');
+    const [setupConvH, setSetupConvH] = useState('');
+    const [setupConvM, setSetupConvM] = useState('');
+    const [corteConvH, setCorteConvH] = useState('');
+    const [corteConvM, setCorteConvM] = useState('');
     const [quantidade, setQuantidade] = useState(1);
     const [isPrioridade, setIsPrioridade] = useState(false);
     const [pecas, setPecas] = useState([novaPeca()]);
@@ -78,6 +122,7 @@ export default function NovaOSForm({
     const [linkDesenho, setLinkDesenho] = useState('');
     const [folhaBlob, setFolhaBlob] = useState(null);
     const [folhaPreview, setFolhaPreview] = useState('');
+    const [isDraggingImg, setIsDraggingImg] = useState(false);
     const [novaEtapaNome, setNovaEtapaNome] = useState('');
     const [editandoEtapaIdx, setEditandoEtapaIdx] = useState(null);
     const [editandoEtapaTexto, setEditandoEtapaTexto] = useState('');
@@ -85,6 +130,15 @@ export default function NovaOSForm({
     const [historicoSugestao, setHistoricoSugestao] = useState(null);
     const [loadingHistoricoCodigo, setLoadingHistoricoCodigo] = useState(false);
     const nomesClientes = nomesClienteAutocomplete(clientes, nomeEmpresa);
+
+    const selecionarProcesso = useCallback((proc) => {
+        setProcesso(proc);
+        setPecas((prev) => {
+            const atual = prev[0] || novaPeca();
+            const outras = (atual.etapas || []).filter((e) => !PROCESSOS_PRINCIPAIS.includes(e));
+            return [{ ...atual, etapas: [proc, ...outras] }];
+        });
+    }, []);
 
     const aplicarTemposSetor = useCallback((setor, setupHm, corteHm) => {
         const sh = String(setupHm.horas || '');
@@ -94,6 +148,8 @@ export default function NovaOSForm({
         if (setor === 'EDM_FIO') {
             setSetupEdmH(sh); setSetupEdmM(sm); setCorteEdmH(ch); setCorteEdmM(cm);
             setEdmTempo(null);
+        } else if (setor === 'CONVENCIONAL') {
+            setSetupConvH(sh); setSetupConvM(sm); setCorteConvH(ch); setCorteConvM(cm);
         } else if (setor === 'CNC') {
             setSetupCncH(sh); setSetupCncM(sm); setCorteCncH(ch); setCorteCncM(cm);
         }
@@ -102,7 +158,9 @@ export default function NovaOSForm({
     const preencherComHistorico = useCallback((os) => {
         if (!os) return;
         const dados = dadosFormularioRepetirPeca(os, config || {});
+        const setorInicial = dados.setor || setorPadrao || 'CNC';
         setModo('avulsa');
+        setProcesso(setorInicial);
         setHistoricoOrigemId(dados.origemId);
         setCliente(dados.cliente);
         setCodigoPeca(dados.codigoPeca);
@@ -113,15 +171,15 @@ export default function NovaOSForm({
         if (dados.valorOrcado != null && dados.valorOrcado !== '') {
             setValorOrcado(formatarMoedaDigitacao(String(Math.round(Number(dados.valorOrcado) * 100))));
         }
+        const etapasHist = dados.etapas.length ? dados.etapas : [setorInicial];
         setPecas([{
             nome: dados.componente,
-            etapas: dados.etapas.length ? dados.etapas : [dados.setor],
+            etapas: etapasHist,
             quantidade: dados.quantidade,
         }]);
-        const setorTempos = isGestor ? dados.setor : setorPadrao;
-        aplicarTemposSetor(setorTempos, dados.setupHm, dados.corteHm);
+        aplicarTemposSetor(setorInicial, dados.setupHm, dados.corteHm);
         setHistoricoSugestao(null);
-    }, [aplicarTemposSetor, config, isGestor, setorPadrao]);
+    }, [aplicarTemposSetor, config, setorPadrao]);
 
     useEffect(() => {
         if (!isOpen || !initialFromHistorico) return;
@@ -130,11 +188,49 @@ export default function NovaOSForm({
 
     useEffect(() => {
         if (!isOpen) return;
-        setModo(varianteEfetiva === 'molde' ? 'molde' : 'avulsa');
-    }, [isOpen, varianteEfetiva]);
+        const nextModo = varianteEfetiva === 'molde' ? 'molde' : 'avulsa';
+        setModo(nextModo);
+        if (nextModo === 'avulsa' && !initialFromHistorico) {
+            setProcesso(null);
+            setShowRoteiroModal(false);
+        }
+    }, [isOpen, varianteEfetiva, initialFromHistorico]);
+
+    const processarImagemAnexo = useCallback(async (file) => {
+        if (!file || !String(file.type || '').startsWith('image/')) return;
+        try {
+            const blob = await compressImageFile(file);
+            setFolhaPreview((prev) => {
+                if (prev) URL.revokeObjectURL(prev);
+                return URL.createObjectURL(blob);
+            });
+            setFolhaBlob(blob);
+        } catch (err) {
+            notificarApp(err?.message || 'Não foi possível ler a imagem.');
+        }
+    }, [notificarApp]);
+
+    // Ctrl+V em qualquer lugar do modal cola o print direto da área de transferência
+    useEffect(() => {
+        if (!isOpen || showEdmCalc || showRoteiroModal) return undefined;
+        if (modo === 'avulsa' && !processo) return undefined;
+
+        const handlePaste = (e) => {
+            const items = Array.from(e.clipboardData?.items || []);
+            const imgItem = items.find((it) => it.type && it.type.startsWith('image/'));
+            const file = imgItem?.getAsFile?.()
+                || Array.from(e.clipboardData?.files || []).find((f) => f.type?.startsWith('image/'));
+            if (!file) return;
+            e.preventDefault();
+            processarImagemAnexo(file);
+        };
+
+        window.addEventListener('paste', handlePaste);
+        return () => window.removeEventListener('paste', handlePaste);
+    }, [isOpen, modo, processo, showEdmCalc, showRoteiroModal, processarImagemAnexo]);
 
     useEffect(() => {
-        if (!isOpen || modo !== 'avulsa') {
+        if (!isOpen || modo !== 'avulsa' || !processo) {
             setHistoricoSugestao(null);
             return undefined;
         }
@@ -166,12 +262,14 @@ export default function NovaOSForm({
                 .finally(() => setLoadingHistoricoCodigo(false));
         }, 450);
         return () => window.clearTimeout(timer);
-    }, [codigoPeca, isOpen, modo, config]);
+    }, [codigoPeca, isOpen, modo, processo, config]);
 
     if (!isOpen) return null;
 
     const reset = () => {
         setModo('avulsa');
+        setProcesso(null);
+        setShowRoteiroModal(false);
         setCliente('');
         setCodigoPeca('');
         setCodigoMolde('');
@@ -179,6 +277,7 @@ export default function NovaOSForm({
         setValorOrcado('');
         setSetupCncH(''); setSetupCncM(''); setCorteCncH(''); setCorteCncM('');
         setSetupEdmH(''); setSetupEdmM(''); setCorteEdmH(''); setCorteEdmM('');
+        setSetupConvH(''); setSetupConvM(''); setCorteConvH(''); setCorteConvM('');
         setQuantidade(1);
         setIsPrioridade(false);
         setPecas([novaPeca()]);
@@ -248,9 +347,7 @@ export default function NovaOSForm({
     };
 
     const temposDoSetor = (setor) => {
-        const isEdm = setor === 'EDM_FIO';
-        const isCnc = setor === 'CNC';
-        if (isEdm) {
+        if (setor === 'EDM_FIO') {
             return {
                 tempoEstimadoSetupHoras: parseInt(setupEdmH, 10) || 0,
                 tempoEstimadoSetupMinutos: parseInt(setupEdmM, 10) || 0,
@@ -258,7 +355,15 @@ export default function NovaOSForm({
                 tempoEstimadoCorteMinutos: edmTempo ? edmTempo.minutos : (parseInt(corteEdmM, 10) || 0),
             };
         }
-        if (isCnc) {
+        if (setor === 'CONVENCIONAL') {
+            return {
+                tempoEstimadoSetupHoras: parseInt(setupConvH, 10) || 0,
+                tempoEstimadoSetupMinutos: parseInt(setupConvM, 10) || 0,
+                tempoEstimadoCorteHoras: parseInt(corteConvH, 10) || 0,
+                tempoEstimadoCorteMinutos: parseInt(corteConvM, 10) || 0,
+            };
+        }
+        if (setor === 'CNC') {
             return {
                 tempoEstimadoSetupHoras: parseInt(setupCncH, 10) || 0,
                 tempoEstimadoSetupMinutos: parseInt(setupCncM, 10) || 0,
@@ -270,24 +375,27 @@ export default function NovaOSForm({
     };
 
     const flattenKanbans = () => {
+        const setorEscolhido = processo || setorPadrao;
         if (!isGestor) {
             return [{
                 componente: '',
-                setor: setorPadrao,
+                setor: setorEscolhido,
                 codigoPeca: (codigoPeca || 'S/N').toUpperCase(),
                 quantidade: parseInt(quantidade, 10) || 1,
-                roteiro: montarRoteiro([setorPadrao], etapasPersonalizadas),
-                ...temposDoSetor(setorPadrao),
+                roteiro: montarRoteiro([setorEscolhido], etapasPersonalizadas),
+                ...temposDoSetor(setorEscolhido),
             }];
         }
-        const lista = modo === 'molde' ? pecas : [pecas[0] || novaPeca()];
+        const lista = modo === 'molde'
+            ? pecas
+            : [pecas[0]?.etapas?.length ? pecas[0] : novaPeca(setorEscolhido)];
         const linhas = [];
         lista.forEach((peca, pi) => {
             const qtd = parseInt(modo === 'molde' ? peca.quantidade : quantidade, 10) || 1;
             const nome = (peca.nome || codigoPeca || codigoMolde || `P${pi + 1}`).trim();
             const roteiro = montarRoteiro(peca.etapas || [], etapasPersonalizadas);
-            (peca.etapas || []).filter((s) => geraCartaoEtapa(s, etapasPersonalizadas)).forEach((setor) => {
-                const etapasCard = (peca.etapas || []).filter((s) => geraCartaoEtapa(s, etapasPersonalizadas));
+            const etapasCard = (peca.etapas || []).filter((s) => geraCartaoEtapa(s, etapasPersonalizadas));
+            etapasCard.forEach((setor) => {
                 const sufixo = (etapasCard.length > 1) ? ` · ${labelSetor(setor, etapasPersonalizadas)}` : '';
                 linhas.push({
                     componente: peca.nome?.trim() || '',
@@ -313,7 +421,6 @@ export default function NovaOSForm({
         quantidade: parseInt(quantidade, 10) || 1,
         status: 'A fazer',
         programado: false,
-        // Molde manual entra na fila do gestor (igual import CSV) até liberar
         em_fila: modo === 'molde',
         emFila: modo === 'molde',
         isPrioridade,
@@ -331,7 +438,7 @@ export default function NovaOSForm({
         try {
             const linhas = flattenKanbans().filter((k) => k.setor);
             if (linhas.length === 0) {
-                notificarApp('Inclua pelo menos CNC, eletrofio ou serviço externo. As outras etapas (laser, torno, ou as que você criar) entram só no caminho da peça, sem cartão no quadro.', 'aviso');
+                notificarApp('Inclua pelo menos CNC, eletrofio, convencional ou serviço externo.', 'aviso');
                 setIsSubmitting(false);
                 return;
             }
@@ -341,19 +448,20 @@ export default function NovaOSForm({
                 criados = await addGrupoOrdensServico(cabecalho(), linhas);
             } else {
                 const cab = cabecalho();
+                const setorUnico = linhas[0].setor;
                 const one = await addOrdemServico({
                     ...cab,
-                    setor: linhas[0].setor,
+                    setor: setorUnico,
                     componenteMolde: linhas[0].componente,
                     quantidade: linhas[0].quantidade || cab.quantidade,
                     tempoEstimadoCorteHoras: linhas[0].tempoEstimadoCorteHoras,
                     tempoEstimadoCorteMinutos: linhas[0].tempoEstimadoCorteMinutos,
                     tempoEstimadoSetupHoras: linhas[0].tempoEstimadoSetupHoras,
                     tempoEstimadoSetupMinutos: linhas[0].tempoEstimadoSetupMinutos,
-                    programado: linhas[0].setor === 'EXTERNO',
+                    programado: setorUnico === 'EXTERNO' || setorUnico === 'CONVENCIONAL',
                     em_fila: cab.em_fila,
                     roteiro_ordem: 1,
-                    roteiro: linhas[0].roteiro || montarRoteiro([linhas[0].setor], etapasPersonalizadas),
+                    roteiro: linhas[0].roteiro || montarRoteiro([setorUnico], etapasPersonalizadas),
                 }, { optimistic: false });
                 criados = one ? [one] : [];
             }
@@ -365,8 +473,17 @@ export default function NovaOSForm({
         setIsSubmitting(false);
     };
 
-    const inputCls = 'w-full px-3 py-2.5 border border-[#262A33] bg-[#111318] rounded-[8px] text-[#E7E9ED] text-sm placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]';
-    const labelCls = 'block text-[10px] font-semibold text-[#565B68] uppercase tracking-wider mb-1.5';
+    const etapasAtivas = modo === 'molde'
+        ? pecas.flatMap((p) => p?.etapas || [])
+        : (isGestor && pecas[0]?.etapas?.length ? pecas[0].etapas : (processo ? [processo] : []));
+
+    const temCnc = etapasAtivas.includes('CNC');
+    const temEdm = etapasAtivas.includes('EDM_FIO');
+    const temConv = etapasAtivas.includes('CONVENCIONAL');
+
+    const inputCls = 'w-full px-2.5 py-2 border border-[#262A33] bg-[#111318] rounded-[7px] text-[#E7E9ED] text-[13px] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]';
+    const labelCls = 'block text-[10px] font-semibold text-[#565B68] uppercase tracking-wider mb-1';
+
     const renderRoteiroPeca = (peca, idx, { showNome }) => (
         <div key={idx} className="border border-[#262A33] rounded-[8px] p-3 bg-[#111318] space-y-2">
             {showNome && (
@@ -377,7 +494,7 @@ export default function NovaOSForm({
                         placeholder="Nome da peça (cavidade, macho…)"
                         className={`${inputCls} flex-1`}
                     />
-                    <div className="w-[88px] shrink-0">
+                    <div className="w-[80px] shrink-0">
                         <input
                             type="number"
                             min="1"
@@ -470,293 +587,501 @@ export default function NovaOSForm({
                         Criar e adicionar
                     </button>
                 </div>
-                <p className="text-[10px] text-[#565B68] mt-1.5 leading-relaxed">
-                    Etapa criada vira marco no caminho (sem quadro). Clique nela na lista acima para renomear. CNC, eletrofio e serviço externo continuam gerando cartão.
-                </p>
             </div>
         </div>
     );
+
+    const modalTitle = modo === 'molde'
+        ? 'Novo molde'
+        : processo && PROCESSOS_META[processo]
+            ? `Nova O.S. · ${PROCESSOS_META[processo].titulo}`
+            : 'Nova O.S.';
+
+    const metaProcessoAtual = processo ? PROCESSOS_META[processo] : null;
+    const ProcessoIcon = metaProcessoAtual?.icon;
+    const isSelecaoProcesso = modo === 'avulsa' && !processo;
+    const etapasExtraCount = Math.max(0, (pecas[0]?.etapas?.length || 0) - 1);
 
     return (
         <>
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
-            title={
-                modo === 'molde'
-                    ? 'Novo molde'
-                    : (isGestor ? 'Nova O.S. — peça avulsa' : 'Novo kanban')
-            }
-            maxWidth="max-w-lg"
+            title={modalTitle}
+            maxWidth={isSelecaoProcesso ? 'max-w-2xl' : modo === 'molde' ? 'max-w-2xl' : 'max-w-3xl'}
+            noScroll={modo === 'avulsa'}
         >
-            <form onSubmit={handleSubmit} className="space-y-4">
-                {modo === 'molde' && isGestor ? (
-                    <div className="rounded-[8px] border border-[#D97D3D]/25 bg-[rgba(217,125,61,0.08)] px-3 py-2.5">
-                        <p className="text-[12px] text-[#E7E9ED] leading-relaxed">
-                            <strong className="text-[#D97D3D]">Molde</strong> = peças da mesma ferramenta / mesmo job
-                            (ex.: cavidade, macho, placa). Cada peça vira um cartão; entram na fila até você liberar para o setor.
-                        </p>
-                    </div>
-                ) : null}
+            {/* ETAPA 1: Escolha do processo */}
+            {isSelecaoProcesso ? (
+                <div className="space-y-4">
+                    <p className="text-xs text-[#9DA2AE]">
+                        Escolha o processo da O.S. para abrir apenas os campos e ferramentas pertinentes:
+                    </p>
 
-                {modo === 'avulsa' && isGestor && onIrParaMoldes ? (
-                    <p className="text-[11px] text-[#7B808F] leading-relaxed">
-                        Uma peça / um cartão no Kanban.{' '}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <button
                             type="button"
-                            onClick={() => { handleClose(); onIrParaMoldes(); }}
-                            className="text-[#D97D3D] font-semibold hover:underline cursor-pointer"
+                            onClick={() => selecionarProcesso('CNC')}
+                            className="group text-left p-4 rounded-[10px] border border-[#262A33] bg-[#111318] hover:border-[#5C9CE6]/60 hover:bg-[#181B22] transition-all cursor-pointer flex flex-col gap-2.5"
                         >
-                            É um molde com várias peças?
-                        </button>
-                    </p>
-                ) : null}
-
-                <div>
-                    <label className={labelCls}>Cliente *</label>
-                    <input
-                        list="os-clientes-nomes"
-                        value={cliente}
-                        onChange={(e) => setCliente(e.target.value)}
-                        required
-                        placeholder="Nome do cliente"
-                        className={inputCls}
-                    />
-                    <datalist id="os-clientes-nomes">
-                        {nomesClientes.map((nome) => <option key={nome} value={nome} />)}
-                    </datalist>
-                    <p className="text-[10px] text-[#565B68] mt-1">
-                        {isGestor
-                            ? 'Lista de clientes cadastrados, a própria empresa e “Outros”.'
-                            : 'Só o nome (autocomplete). Sem contatos nem dados financeiros. Inclui a empresa e “Outros”.'}
-                    </p>
-                </div>
-
-                {modo === 'molde' && isGestor ? (
-                    <div>
-                        <label className={labelCls}>Código do molde / ferramenta</label>
-                        <input value={codigoMolde} onChange={(e) => setCodigoMolde(e.target.value)} placeholder="Ex: KINNER" className={inputCls} required />
-                        <p className="text-[10px] text-[#565B68] mt-1">Identifica o conjunto. As peças abaixo ficam ligadas a este código.</p>
-                    </div>
-                ) : modo !== 'molde' ? (
-                    <div>
-                        <label className={labelCls}>Código da peça</label>
-                        <input value={codigoPeca} onChange={(e) => setCodigoPeca(e.target.value)} placeholder="Ex: PN-123" className={`${inputCls} uppercase`} />
-                        {(loadingHistoricoCodigo || historicoSugestao) ? (
-                            <div className="mt-2 rounded-[8px] border border-[#333844] bg-[#111318] px-3 py-2.5">
-                                {loadingHistoricoCodigo ? (
-                                    <p className="text-[11px] text-[#7B808F] flex items-center gap-1.5">
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Buscando histórico…
-                                    </p>
-                                ) : (
-                                    <>
-                                        <p className="text-[11px] text-[#9DA2AE] flex items-center gap-1.5">
-                                            <History className="w-3.5 h-3.5 text-[#D97D3D] shrink-0" />
-                                            {historicoSugestao.execucoes > 1
-                                                ? `Peça já produzida ${historicoSugestao.execucoes} vezes.`
-                                                : 'Peça já produzida antes.'}
-                                            {' '}Última ref.: {historicoSugestao.dados.resumo.formatado.totalReal} máquina
-                                            ({historicoSugestao.dados.resumo.formatado.concluidoEm}).
-                                        </p>
-                                        <button
-                                            type="button"
-                                            onClick={() => preencherComHistorico(historicoSugestao.os)}
-                                            className="mt-2 text-[11px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
-                                        >
-                                            Usar dados da última execução
-                                        </button>
-                                    </>
-                                )}
+                            <div className="w-10 h-10 rounded-[8px] border border-[#5C9CE6]/30 bg-[#5C9CE6]/10 text-[#5C9CE6] flex items-center justify-center">
+                                <Cpu className="w-5 h-5" />
                             </div>
-                        ) : null}
-                    </div>
-                ) : null}
+                            <div>
+                                <div className="text-sm font-semibold text-[#E7E9ED] group-hover:text-white flex items-center justify-between">
+                                    Centro CNC
+                                    <ArrowRight className="w-4 h-4 text-[#565B68] group-hover:text-[#5C9CE6] transition-colors" />
+                                </div>
+                                <p className="text-[11px] text-[#7B808F] mt-1 leading-relaxed">
+                                    Usinagem CNC com programação CAM e tempos previstos.
+                                </p>
+                            </div>
+                        </button>
 
-                <div className="grid grid-cols-2 gap-3">
-                    <div>
-                        <label className={labelCls}>Prazo {modo === 'molde' ? '(do molde)' : ''}</label>
-                        <input type="date" value={prazoEntrega} onChange={(e) => setPrazoEntrega(e.target.value)} className={inputCls} />
+                        <button
+                            type="button"
+                            onClick={() => selecionarProcesso('EDM_FIO')}
+                            className="group text-left p-4 rounded-[10px] border border-[#262A33] bg-[#111318] hover:border-[#D97D3D]/70 hover:bg-[#181B22] transition-all cursor-pointer flex flex-col gap-2.5"
+                        >
+                            <div className="w-10 h-10 rounded-[8px] border border-[#D97D3D]/35 bg-[#D97D3D]/10 text-[#D97D3D] flex items-center justify-center">
+                                <Zap className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-sm font-semibold text-[#E7E9ED] group-hover:text-white flex items-center justify-between">
+                                    Eletroerosão a Fio
+                                    <ArrowRight className="w-4 h-4 text-[#565B68] group-hover:text-[#D97D3D] transition-colors" />
+                                </div>
+                                <p className="text-[11px] text-[#7B808F] mt-1 leading-relaxed">
+                                    Corte a fio (WEDM) com calculadora de perímetro EDM.
+                                </p>
+                            </div>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => selecionarProcesso('CONVENCIONAL')}
+                            className="group text-left p-4 rounded-[10px] border border-[#262A33] bg-[#111318] hover:border-[#4A9D74]/65 hover:bg-[#181B22] transition-all cursor-pointer flex flex-col gap-2.5"
+                        >
+                            <div className="w-10 h-10 rounded-[8px] border border-[#4A9D74]/35 bg-[#4A9D74]/10 text-[#4A9D74] flex items-center justify-center">
+                                <Wrench className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-sm font-semibold text-[#E7E9ED] group-hover:text-white flex items-center justify-between">
+                                    Convencional
+                                    <ArrowRight className="w-4 h-4 text-[#565B68] group-hover:text-[#4A9D74] transition-colors" />
+                                </div>
+                                <p className="text-[11px] text-[#7B808F] mt-1 leading-relaxed">
+                                    Fresa, torno, retífica ou furadeira — direto para setup, sem CAM.
+                                </p>
+                            </div>
+                        </button>
                     </div>
-                    {modo !== 'molde' && (
-                        <div>
-                            <label className={labelCls}>Qtd. do lote (peças iguais)</label>
-                            <input type="number" min="1" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} className={inputCls} />
-                        </div>
-                    )}
+
                     {isGestor && (
-                        <div className={modo === 'molde' ? '' : 'col-span-2'}>
-                            <label className={labelCls}>Valor orçado (R$)</label>
-                            <input
-                                type="text"
-                                inputMode="numeric"
-                                value={valorOrcado}
-                                onChange={(e) => setValorOrcado(formatarMoedaDigitacao(e.target.value))}
-                                placeholder="12.500,00"
-                                className={inputCls}
-                            />
-                        </div>
-                    )}
-                </div>
-                {modo !== 'molde' && parseInt(quantidade, 10) > 1 && (
-                    <p className="text-[11px] text-[#7B808F] -mt-2">
-                        Um kanban só: {quantidade} peças iguais. O operador marca o progresso no cartão (0/{quantidade}). Não abre um cartão por unidade.
-                    </p>
-                )}
+                        <div className="pt-2.5 border-t border-[#262A33] flex flex-wrap items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                onClick={() => selecionarProcesso('EXTERNO')}
+                                className="inline-flex items-center gap-1.5 text-xs text-[#9DA2AE] hover:text-[#C99A4A] px-2.5 py-1.5 rounded-[6px] border border-[#262A33] hover:border-[#C99A4A]/40 transition-colors cursor-pointer"
+                            >
+                                <Truck className="w-3.5 h-3.5" />
+                                Serviço externo (terceiro)
+                            </button>
 
-                {modo !== 'molde' && (
-                    <button
-                        type="button"
-                        onClick={() => setIsPrioridade((v) => !v)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] border cursor-pointer ${
-                        isPrioridade
-                            ? 'border-[#C85558]/50 bg-[rgba(200,85,88,0.1)]'
-                            : 'border-[#262A33] bg-[#111318]'
-                    }`}
-                >
-                    <span className="flex items-center gap-2 text-sm font-medium text-[#E7E9ED]">
-                        <Flag className={`w-4 h-4 ${isPrioridade ? 'text-[#C85558]' : 'text-[#565B68]'}`} />
-                        Prioridade
-                    </span>
-                    <span className={`text-[11px] font-semibold uppercase tracking-wider ${isPrioridade ? 'text-[#C85558]' : 'text-[#565B68]'}`}>
-                        {isPrioridade ? 'Destaque no quadro' : 'Normal'}
-                    </span>
-                </button>
-                )}
-
-                {isGestor ? (
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                            <label className={labelCls}>
-                                {modo === 'molde' ? 'Peças do molde e o caminho de cada uma' : 'Roteiro desta peça'}
-                            </label>
-                            {modo === 'molde' && (
+                            {onIrParaMoldes && (
                                 <button
                                     type="button"
-                                    onClick={() => setPecas((p) => [...p, novaPeca()])}
-                                    className="text-[11px] font-semibold text-[#D97D3D] flex items-center gap-1 cursor-pointer"
+                                    onClick={() => { handleClose(); onIrParaMoldes(); }}
+                                    className="inline-flex items-center gap-1.5 text-xs text-[#7B808F] hover:text-[#D97D3D] cursor-pointer"
                                 >
-                                    <Plus className="w-3.5 h-3.5" /> Peça
+                                    <FolderKanban className="w-3.5 h-3.5" />
+                                    Cadastrar molde (várias peças)
                                 </button>
                             )}
                         </div>
-                        <p className="text-[10px] text-[#565B68] leading-relaxed">
-                            Digite as peças e o roteiro. CNC, eletrofio e serviço externo viram cartão. Laser, retífica, torno, montagem e etapas que você criar só aparecem no caminho da peça.
-                        </p>
-                        {(modo === 'molde' ? pecas : [pecas[0]]).map((peca, idx) =>
-                            renderRoteiroPeca(peca, idx, { showNome: modo === 'molde' })
-                        )}
-                    </div>
-                ) : (
-                    <p className="text-sm text-[#E7E9ED] bg-[#111318] border border-[#262A33] rounded-[8px] px-3 py-2">
-                        {labelSetor(setorPadrao)} — cai em A fazer para programar
-                    </p>
-                )}
-
-                {((!isGestor && setorPadrao !== 'EXTERNO') || (isGestor && (modo === 'molde' ? pecas : [pecas[0]]).some((p) => (p?.etapas || []).includes('CNC') || (p?.etapas || []).includes('EDM_FIO')))) && (
-                    <div className="border border-[#262A33] rounded-[8px] p-3 bg-[#111318] space-y-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#565B68]">Tempos previstos (CAM)</p>
-                        <p className="text-[10px] text-[#565B68] leading-relaxed">
-                            Setup e usinagem/corte a fio entram no cartão e na eficiência: previsto ÷ real. Dá para completar depois ao programar.
-                        </p>
-                        {((!isGestor && setorPadrao === 'CNC') || (isGestor && (modo === 'molde' ? pecas : [pecas[0]]).some((p) => (p?.etapas || []).includes('CNC')))) && (
-                            <div className="grid grid-cols-2 gap-3">
-                                <CamposHm label="Setup CNC" horas={setupCncH} minutos={setupCncM} onHoras={setSetupCncH} onMinutos={setSetupCncM} inputCls={inputCls} />
-                                <CamposHm label="Usinagem CNC" horas={corteCncH} minutos={corteCncM} onHoras={setCorteCncH} onMinutos={setCorteCncM} inputCls={inputCls} />
-                            </div>
-                        )}
-                        {((!isGestor && setorPadrao === 'EDM_FIO') || (isGestor && (modo === 'molde' ? pecas : [pecas[0]]).some((p) => (p?.etapas || []).includes('EDM_FIO')))) && (
-                            <div className="grid grid-cols-2 gap-3">
-                                <CamposHm label="Setup eletrofio" horas={setupEdmH} minutos={setupEdmM} onHoras={setSetupEdmH} onMinutos={setSetupEdmM} inputCls={inputCls} />
-                                <CamposHm label="Corte a fio" horas={edmTempo ? edmTempo.horas : corteEdmH} minutos={edmTempo ? edmTempo.minutos : corteEdmM} onHoras={setCorteEdmH} onMinutos={setCorteEdmM} inputCls={inputCls} />
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {isGestor && (modo === 'molde' ? pecas : [pecas[0]]).some((p) => (p?.etapas || []).includes('EDM_FIO')) && (
-                    <div>
-                        <button
-                            type="button"
-                            onClick={() => setShowEdmCalc(true)}
-                            className="text-[11px] text-[#565B68] hover:text-[#7B808F] flex items-center gap-1.5 cursor-pointer min-h-[44px]"
-                        >
-                            <Calculator className="w-3.5 h-3.5" />
-                            Calculadora de perímetro EDM
-                        </button>
-                        {edmTempo && (
-                            <p className="text-[10px] text-[#7B808F] mt-1">Estimativa WEDM: {edmTempo.horas}h {String(edmTempo.minutos).padStart(2, '0')}m (aplica nas etapas de fio)</p>
-                        )}
-                    </div>
-                )}
-
-                <>
-                <div>
-                    <label className={labelCls}>Caminho / link do desenho</label>
-                    <input value={linkDesenho} onChange={(e) => setLinkDesenho(e.target.value)} placeholder="Pasta de rede, URL ou caminho do arquivo" className={inputCls} />
-                </div>
-                <div>
-                    <label className={labelCls}>Observações (vão para o cartão e a folha)</label>
-                    <textarea value={observacoes} onChange={(e) => setObservacoes(e.target.value)} rows={3} placeholder="Sobremetal, cuidado no setup, pedido do cliente…" className={`${inputCls} min-h-[72px] resize-y`} />
-                </div>
-                <div>
-                    <label className={labelCls}>Print / anexo da peça</label>
-                    <input
-                        type="file"
-                        accept="image/*"
-                        className="block w-full text-[11px] text-[#7B808F] file:mr-3 file:py-1.5 file:px-3 file:rounded-[6px] file:border-0 file:bg-[#1F232B] file:text-[#E7E9ED] file:text-[11px] cursor-pointer"
-                        onChange={async (e) => {
-                            const f = e.target.files?.[0];
-                            if (!f) return;
-                            try {
-                                const blob = await compressImageFile(f);
-                                setFolhaPreview((prev) => {
-                                    if (prev) URL.revokeObjectURL(prev);
-                                    return URL.createObjectURL(blob);
-                                });
-                                setFolhaBlob(blob);
-                            } catch (err) {
-                                notificarApp(err?.message || 'Não foi possível ler a imagem.');
-                            }
-                        }}
-                    />
-                    {folhaPreview && (
-                        <img src={folhaPreview} alt="Print" className="mt-2 max-h-28 rounded-[6px] border border-[#262A33] object-contain" />
                     )}
-                    <p className="text-[10px] text-[#565B68] mt-1">Print da folha CAM ou foto da peça. Uma imagem por kanban — escolher outra substitui a anterior.</p>
+                </div>
+            ) : modo === 'molde' ? (
+            /* FORMULÁRIO DE MOLDE (aba Moldes) */
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+                <div className="rounded-[8px] border border-[#D97D3D]/25 bg-[rgba(217,125,61,0.08)] px-3 py-2">
+                    <p className="text-[12px] text-[#E7E9ED] leading-relaxed">
+                        <strong className="text-[#D97D3D]">Molde</strong> = peças da mesma ferramenta. Cada peça vira um cartão na fila até você liberar.
+                    </p>
                 </div>
 
-                <p className="text-[11px] text-[#7B808F] leading-relaxed">
-                    O anexo aparece no cartão e na folha A4. Tempos previstos você digita acima (ou usa a calculadora de eletrofio).
-                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label className={labelCls}>Cliente *</label>
+                        <input list="os-clientes-nomes" value={cliente} onChange={(e) => setCliente(e.target.value)} required placeholder="Nome do cliente" className={inputCls} />
+                        <datalist id="os-clientes-nomes">
+                            {nomesClientes.map((nome) => <option key={nome} value={nome} />)}
+                        </datalist>
+                    </div>
+                    <div>
+                        <label className={labelCls}>Código do molde *</label>
+                        <input value={codigoMolde} onChange={(e) => setCodigoMolde(e.target.value)} placeholder="Ex: KINNER" className={inputCls} required />
+                    </div>
+                    <div>
+                        <label className={labelCls}>Prazo do molde</label>
+                        <input type="date" value={prazoEntrega} onChange={(e) => setPrazoEntrega(e.target.value)} className={inputCls} />
+                    </div>
+                    <div>
+                        <label className={labelCls}>Valor orçado (R$)</label>
+                        <input type="text" inputMode="numeric" value={valorOrcado} onChange={(e) => setValorOrcado(formatarMoedaDigitacao(e.target.value))} placeholder="12.500,00" className={inputCls} />
+                    </div>
+                </div>
+
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                        <label className={labelCls}>Peças do molde e o caminho de cada uma</label>
+                        <button type="button" onClick={() => setPecas((p) => [...p, novaPeca()])} className="text-[11px] font-semibold text-[#D97D3D] flex items-center gap-1 cursor-pointer">
+                            <Plus className="w-3.5 h-3.5" /> Peça
+                        </button>
+                    </div>
+                    {pecas.map((peca, idx) => renderRoteiroPeca(peca, idx, { showNome: true }))}
+                </div>
+
+                <div>
+                    <label className={labelCls}>Observações</label>
+                    <textarea value={observacoes} onChange={(e) => setObservacoes(e.target.value)} rows={2} placeholder="Observações gerais do molde…" className={`${inputCls} resize-none`} />
+                </div>
 
                 <div className="flex gap-3 pt-2 border-t border-[#262A33]">
                     <Button type="button" variant="outline" className="flex-1" onClick={handleClose}>Cancelar</Button>
                     <Button type="submit" variant="primary" className="flex-[2]" disabled={isSubmitting}>
-                        {isSubmitting ? 'Criando...' : 'Enviar para A fazer'}
+                        {isSubmitting ? 'Criando...' : 'Criar Molde'}
                     </Button>
                 </div>
-                </>
             </form>
+            ) : (
+            /* ETAPA 2: FORMULÁRIO COMPACTO EM 2 COLUNAS — SEM ROLAGEM */
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+                {/* Barra superior compacta: Processo selecionado + Prioridade + Trocar */}
+                {metaProcessoAtual && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#262A33] bg-[#111318] px-3 py-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <span className={`w-7 h-7 rounded-[6px] border flex items-center justify-center shrink-0 ${metaProcessoAtual.accent}`}>
+                                <ProcessoIcon className="w-3.5 h-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold text-[#E7E9ED] leading-tight">{metaProcessoAtual.titulo}</p>
+                                <p className="text-[10px] text-[#7B808F] truncate">{metaProcessoAtual.subtitulo}</p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsPrioridade((v) => !v)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border text-[11px] font-semibold cursor-pointer transition-colors ${
+                                    isPrioridade
+                                        ? 'border-[#C85558]/60 bg-[rgba(200,85,88,0.14)] text-[#C85558]'
+                                        : 'border-[#262A33] bg-[#181B22] text-[#7B808F] hover:text-[#E7E9ED]'
+                                }`}
+                                title="Marcar como prioridade no quadro"
+                            >
+                                <Flag className="w-3 h-3" />
+                                {isPrioridade ? 'Prioridade' : 'Normal'}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setProcesso(null)}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9DA2AE] hover:text-[#E7E9ED] px-2 py-1 rounded-[6px] hover:bg-[#1F232B] cursor-pointer"
+                            >
+                                <ArrowLeft className="w-3 h-3" />
+                                Trocar
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Grid 2 colunas para caber tudo em 1 tela sem scroll */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                    {/* COLUNA ESQUERDA: Dados principais + Tempos do processo */}
+                    <div className="space-y-3">
+                        <div>
+                            <label className={labelCls}>Cliente *</label>
+                            <input
+                                list="os-clientes-nomes"
+                                value={cliente}
+                                onChange={(e) => setCliente(e.target.value)}
+                                required
+                                placeholder="Nome do cliente"
+                                className={inputCls}
+                            />
+                            <datalist id="os-clientes-nomes">
+                                {nomesClientes.map((nome) => <option key={nome} value={nome} />)}
+                            </datalist>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2.5">
+                            <div className="col-span-2">
+                                <label className={labelCls}>Código da peça</label>
+                                <input value={codigoPeca} onChange={(e) => setCodigoPeca(e.target.value)} placeholder="Ex: PN-123" className={`${inputCls} uppercase`} />
+                            </div>
+                            <div>
+                                <label className={labelCls}>Qtd.</label>
+                                <input type="number" min="1" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} className={inputCls} />
+                            </div>
+                        </div>
+
+                        {(loadingHistoricoCodigo || historicoSugestao) && (
+                            <div className="rounded-[7px] border border-[#333844] bg-[#111318] px-2.5 py-1.5 flex items-center justify-between gap-2">
+                                {loadingHistoricoCodigo ? (
+                                    <span className="text-[11px] text-[#7B808F] flex items-center gap-1.5">
+                                        <Loader2 className="w-3 h-3 animate-spin" /> Buscando histórico…
+                                    </span>
+                                ) : (
+                                    <>
+                                        <span className="text-[10.5px] text-[#9DA2AE] flex items-center gap-1.5 truncate">
+                                            <History className="w-3 h-3 text-[#D97D3D] shrink-0" />
+                                            Última ref.: {historicoSugestao.dados.resumo.formatado.totalReal}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => preencherComHistorico(historicoSugestao.os)}
+                                            className="text-[10.5px] font-semibold text-[#D97D3D] hover:underline cursor-pointer shrink-0"
+                                        >
+                                            Reaproveitar
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        )}
+
+                        <div className={`grid ${isGestor ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5`}>
+                            <div>
+                                <label className={labelCls}>Prazo</label>
+                                <input type="date" value={prazoEntrega} onChange={(e) => setPrazoEntrega(e.target.value)} className={inputCls} />
+                            </div>
+                            {isGestor && (
+                                <div>
+                                    <label className={labelCls}>Valor orçado (R$)</label>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        value={valorOrcado}
+                                        onChange={(e) => setValorOrcado(formatarMoedaDigitacao(e.target.value))}
+                                        placeholder="12.500,00"
+                                        className={inputCls}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Bloco específico do processo selecionado */}
+                        {(temCnc || temEdm || temConv) ? (
+                            <div className="border border-[#262A33] rounded-[8px] p-2.5 bg-[#111318] space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#565B68]">
+                                        {temEdm && !temCnc && !temConv
+                                            ? 'Tempos · Eletroerosão a Fio'
+                                            : temConv && !temCnc && !temEdm
+                                                ? 'Tempo estimado · Convencional'
+                                                : temCnc && !temEdm && !temConv
+                                                    ? 'Tempos previstos · CNC'
+                                                    : 'Tempos previstos'}
+                                    </p>
+                                    {temEdm && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowEdmCalc(true)}
+                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#D97D3D]/40 bg-[rgba(217,125,61,0.12)] text-[#D97D3D] hover:bg-[rgba(217,125,61,0.2)] text-[10.5px] font-semibold cursor-pointer transition-colors"
+                                        >
+                                            <Calculator className="w-3 h-3" />
+                                            Calculadora EDM
+                                        </button>
+                                    )}
+                                </div>
+
+                                {temCnc && (
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <CamposHm label="Setup CNC" horas={setupCncH} minutos={setupCncM} onHoras={setSetupCncH} onMinutos={setSetupCncM} inputCls={inputCls} />
+                                        <CamposHm label="Usinagem CNC" horas={corteCncH} minutos={corteCncM} onHoras={setCorteCncH} onMinutos={setCorteCncM} inputCls={inputCls} />
+                                    </div>
+                                )}
+
+                                {temEdm && (
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <CamposHm label="Setup fio" horas={setupEdmH} minutos={setupEdmM} onHoras={setSetupEdmH} onMinutos={setSetupEdmM} inputCls={inputCls} />
+                                        <CamposHm
+                                            label="Corte a fio"
+                                            horas={edmTempo ? edmTempo.horas : corteEdmH}
+                                            minutos={edmTempo ? edmTempo.minutos : corteEdmM}
+                                            onHoras={(v) => { setEdmTempo(null); setCorteEdmH(v); }}
+                                            onMinutos={(v) => { setEdmTempo(null); setCorteEdmM(v); }}
+                                            inputCls={inputCls}
+                                        />
+                                    </div>
+                                )}
+
+                                {temConv && (
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <CamposHm label="Setup" horas={setupConvH} minutos={setupConvM} onHoras={setSetupConvH} onMinutos={setSetupConvM} inputCls={inputCls} />
+                                        <CamposHm label="Usinagem" horas={corteConvH} minutos={corteConvM} onHoras={setCorteConvH} onMinutos={setCorteConvM} inputCls={inputCls} />
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="border border-[#262A33] rounded-[8px] px-3 py-2.5 bg-[#111318] text-[11px] text-[#9DA2AE]">
+                                Serviço externo vai direto para <strong className="text-[#E7E9ED]">A enviar</strong> (sem etapa de programação CAM).
+                            </div>
+                        )}
+                    </div>
+
+                    {/* COLUNA DIREITA: Desenho, Observações, Print e Roteiro */}
+                    <div className="space-y-3">
+                        <div>
+                            <label className={labelCls}>Caminho / link do desenho</label>
+                            <input value={linkDesenho} onChange={(e) => setLinkDesenho(e.target.value)} placeholder="Pasta de rede, URL ou caminho do arquivo" className={inputCls} />
+                        </div>
+
+                        <div>
+                            <label className={labelCls}>Observações (cartão e folha A4)</label>
+                            <textarea
+                                value={observacoes}
+                                onChange={(e) => setObservacoes(e.target.value)}
+                                rows={3}
+                                placeholder={
+                                    processo === 'CONVENCIONAL'
+                                        ? 'Material, sobremetal, máquina/ferramenta, tolerâncias…'
+                                        : processo === 'EDM_FIO'
+                                            ? 'Diâmetro do fio, passes, acabamento, cuidado no setup…'
+                                            : 'Sobremetal, cuidado no setup, pedido do cliente…'
+                                }
+                                className={`${inputCls} resize-none`}
+                            />
+                        </div>
+
+                        <div>
+                            <label className={labelCls}>Print / anexo da peça</label>
+                            <div
+                                onDragOver={(e) => { e.preventDefault(); setIsDraggingImg(true); }}
+                                onDragLeave={() => setIsDraggingImg(false)}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    setIsDraggingImg(false);
+                                    const f = e.dataTransfer?.files?.[0];
+                                    if (f) processarImagemAnexo(f);
+                                }}
+                                className={`flex items-center gap-2.5 border border-dashed rounded-[7px] px-2.5 py-2 transition-colors ${
+                                    isDraggingImg
+                                        ? 'border-[#D97D3D] bg-[rgba(217,125,61,0.1)]'
+                                        : folhaPreview
+                                            ? 'border-[#4A9D74]/50 bg-[#111318]'
+                                            : 'border-[#333844] bg-[#111318] hover:border-[#D97D3D]/60'
+                                }`}
+                            >
+                                <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#1F232B] hover:bg-[#262A33] text-[#E7E9ED] text-[11px] font-medium cursor-pointer shrink-0 transition-colors">
+                                    <ImagePlus className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                    {folhaPreview ? 'Trocar' : 'Escolher'}
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                            const f = e.target.files?.[0];
+                                            if (f) processarImagemAnexo(f);
+                                            e.target.value = '';
+                                        }}
+                                    />
+                                </label>
+                                {folhaPreview ? (
+                                    <div className="flex items-center gap-2 min-w-0 flex-1 justify-between">
+                                        <span className="text-[11px] font-medium text-[#4A9D74] truncate">Print anexado · Ctrl+V substitui</span>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <img src={folhaPreview} alt="Print" className="h-8 w-12 rounded-[4px] border border-[#262A33] object-cover" />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    URL.revokeObjectURL(folhaPreview);
+                                                    setFolhaPreview('');
+                                                    setFolhaBlob(null);
+                                                }}
+                                                className="p-1 text-[#7B808F] hover:text-[#C85558] cursor-pointer"
+                                                title="Remover anexo"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <span className="text-[11px] text-[#7B808F] truncate">
+                                        Dê <kbd className="px-1 py-0.5 rounded bg-[#1F232B] border border-[#333844] text-[#E7E9ED] text-[10px] font-mono">Ctrl+V</kbd> no print ou arraste aqui
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        {isGestor && (
+                            <button
+                                type="button"
+                                onClick={() => setShowRoteiroModal(true)}
+                                className="w-full flex items-center justify-between px-3 py-2 rounded-[7px] border border-[#262A33] bg-[#111318] hover:border-[#333844] text-[11px] font-medium text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer transition-colors"
+                            >
+                                <span className="inline-flex items-center gap-1.5">
+                                    <GitBranch className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                    {etapasExtraCount > 0
+                                        ? `Roteiro: ${(pecas[0]?.etapas || []).map((e) => labelSetor(e, etapasPersonalizadas)).join(' → ')}`
+                                        : 'Adicionar mais etapas no roteiro (opcional)'}
+                                </span>
+                                <span className="text-[10px] text-[#D97D3D] font-semibold shrink-0 ml-2">Configurar</span>
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Rodapé fixo */}
+                <div className="flex justify-end gap-2.5 pt-3 border-t border-[#262A33]">
+                    <Button type="button" variant="outline" onClick={handleClose}>Cancelar</Button>
+                    <Button type="submit" variant="primary" disabled={isSubmitting}>
+                        {isSubmitting ? 'Criando...' : 'Criar O.S.'}
+                    </Button>
+                </div>
+            </form>
+            )}
         </Modal>
-            <Modal
-                isOpen={showEdmCalc}
+
+        {/* Sub-modal: Calculadora EDM */}
+        <Modal
+            isOpen={showEdmCalc}
+            onClose={() => setShowEdmCalc(false)}
+            title="Calculadora EDM"
+            maxWidth="max-w-md"
+            overlayClassName="z-[210]"
+        >
+            <CalculadoraTempoModal
+                initialQuantidade={parseInt(quantidade, 10) || 1}
+                onCalculate={(h, m, qtd) => {
+                    setEdmTempo({ horas: h, minutos: m });
+                    setCorteEdmH(String(h));
+                    setCorteEdmM(String(m));
+                    if (qtd) setQuantidade(qtd);
+                    setShowEdmCalc(false);
+                }}
                 onClose={() => setShowEdmCalc(false)}
-                title="Calculadora EDM"
-                maxWidth="max-w-md"
-                overlayClassName="z-[210]"
-            >
-                <CalculadoraTempoModal
-                    initialQuantidade={parseInt(quantidade, 10) || 1}
-                    onCalculate={(h, m, qtd) => {
-                        setEdmTempo({ horas: h, minutos: m });
-                        setCorteEdmH(String(h));
-                        setCorteEdmM(String(m));
-                        if (qtd) setQuantidade(qtd);
-                        setShowEdmCalc(false);
-                    }}
-                    onClose={() => setShowEdmCalc(false)}
-                />
-            </Modal>
+            />
+        </Modal>
+
+        {/* Sub-modal: Roteiro multi-etapa (para não alongar/rolar o modal principal) */}
+        <Modal
+            isOpen={showRoteiroModal}
+            onClose={() => setShowRoteiroModal(false)}
+            title="Roteiro da peça"
+            maxWidth="max-w-lg"
+            overlayClassName="z-[210]"
+        >
+            <div className="space-y-3">
+                {renderRoteiroPeca(pecas[0] || novaPeca(processo), 0, { showNome: false })}
+                <div className="flex justify-end pt-2 border-t border-[#262A33]">
+                    <Button type="button" variant="primary" onClick={() => setShowRoteiroModal(false)}>
+                        Concluir roteiro
+                    </Button>
+                </div>
+            </div>
+        </Modal>
         </>
     );
 }

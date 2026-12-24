@@ -1,9 +1,10 @@
 import { SECTORS } from './sectorConstants';
 
-/** Etapas do roteiro: só CNC/EDM/externo geram cartão. Laser/retífica/torno/montagem são marcos. */
+/** Etapas do roteiro: CNC, eletrofio, convencional e externo geram cartão. Laser/retífica/torno/montagem são marcos. */
 export const ETAPAS_ROTEIRO = [
     { id: 'CNC', kind: 'kanban', label: 'CNC', geraCartao: true },
     { id: 'EDM_FIO', kind: 'kanban', label: 'Eletrofio', geraCartao: true },
+    { id: 'CONVENCIONAL', kind: 'kanban', label: 'Convencional', geraCartao: true },
     { id: 'EXTERNO', kind: 'externo', label: 'Externo', geraCartao: true },
     { id: 'LASER', kind: 'marco', label: 'Laser', geraCartao: false },
     { id: 'RETIFICA', kind: 'marco', label: 'Retífica', geraCartao: false },
@@ -158,10 +159,10 @@ export function rankingFornecedoresExternos(kanban) {
     })).sort((a, b) => (a.mediaDias ?? 999) - (b.mediaDias ?? 999));
 }
 
-/** Precisa programar enquanto programado !== true (null/legado também bloqueia setup). EXTERNO não programa. */
+/** Precisa programar enquanto programado !== true (null/legado também bloqueia setup). EXTERNO e CONVENCIONAL não programam CAM. */
 export function kanbanPrecisaProgramar(os) {
     if (!os) return false;
-    if ((os.setor) === 'EXTERNO') return false;
+    if (os.setor === 'EXTERNO' || os.setor === 'CONVENCIONAL') return false;
     return os.programado !== true;
 }
 

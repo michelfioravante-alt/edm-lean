@@ -755,6 +755,7 @@ export default function ConfigSettings() {
                                     >
                                         <option value="CNC">Centro CNC</option>
                                         <option value="EDM_FIO">EDM Fio</option>
+                                        <option value="CONVENCIONAL">Convencional</option>
                                         <option value="LASER">Laser</option>
                                         <option value="TORNO">Torno CNC</option>
                                     </select>

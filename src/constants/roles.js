@@ -1,4 +1,4 @@
-export const SETORES_PROGRAMADOR = ['CNC', 'EDM_FIO'];
+export const SETORES_PROGRAMADOR = ['CNC', 'EDM_FIO', 'CONVENCIONAL'];
 
 /** Login: só gestor (admin) e programador. Qualquer outro valor vira programador. */
 export function normalizarRole(funcao) {

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Briefcase, LogOut, ShieldCheck, Menu, HelpCircle, FileSpreadsheet } from 'lucide-react';
+import { Briefcase, LogOut, ShieldCheck, PanelLeftClose, PanelLeftOpen, HelpCircle, FileSpreadsheet } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAppStore } from '../../store/useAppStore';
 import ExportarDadosModal from '../common/ExportarDadosModal';
 
-export default function Header({ onMenuToggle }) {
+export default function Header({ isSidebarOpen, onMenuToggle }) {
     const { nomeEmpresa, logout, role } = useAuthStore();
     const online = useAppStore((s) => s.online);
     const filaPendente = useAppStore((s) => s.filaPendente);
@@ -27,9 +27,10 @@ export default function Header({ onMenuToggle }) {
                     <button
                         onClick={onMenuToggle}
                         className="text-[#7B808F] hover:text-[#E7E9ED] transition-colors p-1.5 rounded-md hover:bg-[#1F232B] cursor-pointer"
-                        aria-label="Menu"
+                        aria-label={isSidebarOpen ? 'Esconder menu lateral' : 'Mostrar menu lateral'}
+                        title={isSidebarOpen ? 'Esconder menu lateral' : 'Mostrar menu lateral'}
                     >
-                        <Menu className="w-4 h-4" />
+                        {isSidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
                     </button>
 
                     <div className="flex items-center gap-2.5">

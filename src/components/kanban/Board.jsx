@@ -464,7 +464,15 @@ export default function Board({ onNavigate }) {
         return ts && new Date(ts).toDateString() === new Date().toDateString();
     }).length;
 
-    const sectorLabelShort = activeSector === 'EDM_FIO' ? 'centro EDM' : activeSector === 'EXTERNO' ? 'logística externa' : activeSector === 'CNC' ? 'centro CNC' : 'toda a fábrica';
+    const sectorLabelShort = activeSector === 'EDM_FIO'
+        ? 'centro EDM'
+        : activeSector === 'CONVENCIONAL'
+            ? 'setor convencional'
+            : activeSector === 'EXTERNO'
+                ? 'logística externa'
+                : activeSector === 'CNC'
+                    ? 'centro CNC'
+                    : 'toda a fábrica';
 
     return (
         <ErrorBoundary>
@@ -491,6 +499,7 @@ export default function Board({ onNavigate }) {
                         <div className="selector-bar py-1">
                             <button type="button" onClick={() => setActiveSector('EDM_FIO')} className={`sel-btn ${activeSector === 'EDM_FIO' ? 'active' : ''}`}>Eletroerosão (EDM)</button>
                             <button type="button" onClick={() => setActiveSector('CNC')} className={`sel-btn ${activeSector === 'CNC' ? 'active' : ''}`}>Centro CNC</button>
+                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Convencional</button>
                             <button type="button" onClick={() => setActiveSector('EXTERNO')} className={`sel-btn ${activeSector === 'EXTERNO' ? 'active' : ''}`}>Externo</button>
                             <button type="button" onClick={() => setActiveSector('TODOS')} className={`sel-btn ${activeSector === 'TODOS' ? 'active' : ''}`}>Visão Geral</button>
                         </div>
@@ -498,6 +507,7 @@ export default function Board({ onNavigate }) {
                         <div className="selector-bar py-1">
                             <button type="button" onClick={() => setActiveSector('CNC')} className={`sel-btn ${activeSector === 'CNC' ? 'active' : ''}`}>Centro CNC</button>
                             <button type="button" onClick={() => setActiveSector('EDM_FIO')} className={`sel-btn ${activeSector === 'EDM_FIO' ? 'active' : ''}`}>Eletroerosão (EDM)</button>
+                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Convencional</button>
                         </div>
                     )}
 
@@ -510,7 +520,7 @@ export default function Board({ onNavigate }) {
                             className="gap-1.5 shadow-sm"
                         >
                             <Plus className="w-4 h-4 stroke-[2.2]" />
-                            <span>Nova OS</span>
+                            <span>Nova O.S.</span>
                         </Button>
                     </div>
                 </div>

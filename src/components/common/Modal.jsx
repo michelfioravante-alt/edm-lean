@@ -9,6 +9,8 @@ export default function Modal({
     children,
     maxWidth = 'max-w-md',
     overlayClassName = 'z-[200]',
+    bodyClassName = '',
+    noScroll = false,
 }) {
     useEffect(() => {
         if (isOpen) {
@@ -29,13 +31,13 @@ export default function Modal({
                 onClick={onClose}
             />
 
-            <div className={`relative z-10 bg-[#181B22] border border-[#262A33] rounded-t-[12px] sm:rounded-[10px] shadow-[0_20px_50px_rgba(0,0,0,0.7)] w-full ${maxWidth} flex flex-col max-h-[92dvh] sm:max-h-[85vh] shrink-0 overflow-hidden animate-modal-in`}>
+            <div className={`relative z-10 bg-[#181B22] border border-[#262A33] rounded-t-[12px] sm:rounded-[10px] shadow-[0_20px_50px_rgba(0,0,0,0.7)] w-full ${maxWidth} flex flex-col ${noScroll ? 'max-h-[95dvh] sm:max-h-none' : 'max-h-[92dvh] sm:max-h-[85vh]'} shrink-0 overflow-hidden animate-modal-in`}>
                 {title && (
-                    <div className="flex justify-between items-center px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[#262A33] bg-[#1F232B] shrink-0">
-                        <h3 className="font-['Space_Grotesk'] text-base sm:text-lg font-semibold text-[#E7E9ED] pr-2 leading-tight truncate">{title}</h3>
+                    <div className="flex justify-between items-center px-4 py-2.5 sm:px-5 sm:py-3 border-b border-[#262A33] bg-[#1F232B] shrink-0">
+                        <h3 className="font-['Space_Grotesk'] text-base font-semibold text-[#E7E9ED] pr-2 leading-tight truncate">{title}</h3>
                         <button
                             onClick={onClose}
-                            className="p-1.5 rounded-[6px] text-[#7B808F] hover:bg-[#262A33] hover:text-[#E7E9ED] transition-colors active:scale-95 shrink-0 min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer ml-2"
+                            className="p-1.5 rounded-[6px] text-[#7B808F] hover:bg-[#262A33] hover:text-[#E7E9ED] transition-colors active:scale-95 shrink-0 min-h-[34px] min-w-[34px] flex items-center justify-center cursor-pointer ml-2"
                             aria-label="Fechar"
                         >
                             <X className="h-4 w-4" />
@@ -43,7 +45,10 @@ export default function Modal({
                     </div>
                 )}
 
-                <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain flex-1 min-h-0 custom-scrollbar" style={{ WebkitOverflowScrolling: 'touch' }}>
+                <div
+                    className={`${noScroll ? 'p-4 sm:p-5 overflow-y-auto sm:overflow-visible' : 'p-4 sm:p-5 overflow-y-auto'} overscroll-contain flex-1 min-h-0 custom-scrollbar ${bodyClassName}`}
+                    style={{ WebkitOverflowScrolling: 'touch' }}
+                >
                     {children}
                 </div>
             </div>

@@ -11,7 +11,10 @@ import { useAuthStore } from '../../store/useAuthStore';
 const KANBAN_POLL_INTERVAL_MS = 30000;
 
 export default function Layout({ children, activeView, onViewChange }) {
-    const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
+        if (typeof window === 'undefined') return true;
+        return window.innerWidth >= 768;
+    });
     const { role, empresaId } = useAuthStore();
     const { fetchMaquinas, fetchOperadores, fetchConfiguracoes, fetchEstoque, fetchFerramental, fetchProgramadores, fetchHistoricoConsumiveis, fetchHistoricoQuebrasEstoque, fetchFerramentasMaquina, fetchAutoKanbans, fetchUsuarios, fetchClientes, fetchFornecedores } = useAppStore();
 
@@ -95,9 +98,12 @@ export default function Layout({ children, activeView, onViewChange }) {
 
     return (
         <div className="min-h-screen flex flex-col bg-[#111318] text-[#E7E9ED]">
-            <Header onMenuToggle={() => setIsSidebarOpen(!isSidebarOpen)} />
+            <Header
+                isSidebarOpen={isSidebarOpen}
+                onMenuToggle={() => setIsSidebarOpen((prev) => !prev)}
+            />
 
-            <div className="flex flex-1 pb-[60px] md:pb-0">
+            <div className="flex flex-1 pb-[60px] md:pb-0 relative">
                 <Sidebar
                     isOpen={isSidebarOpen}
                     onClose={() => setIsSidebarOpen(false)}

@@ -1041,7 +1041,7 @@ export const useAppStore = create((set, get) => ({
                 tempoEstimadoCorteMinutos: k.tempoEstimadoCorteMinutos,
                 tempoEstimadoSetupHoras: k.tempoEstimadoSetupHoras,
                 tempoEstimadoSetupMinutos: k.tempoEstimadoSetupMinutos,
-                programado: k.setor === 'EXTERNO' ? true : (k.programado ?? cabecalho.programado ?? false),
+                programado: (k.setor === 'EXTERNO' || k.setor === 'CONVENCIONAL') ? true : (k.programado ?? cabecalho.programado ?? false),
                 os_grupo_id: grupoId,
                 roteiro_ordem: i + 1,
                 roteiro: k.roteiro || cabecalho.roteiro || [],

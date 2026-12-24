@@ -113,6 +113,33 @@ export const SECTORS = {
             'Outros'
         ]
     },
+    CONVENCIONAL: {
+        id: 'CONVENCIONAL',
+        label: 'Usinagem Convencional',
+        shortLabel: 'Convencional',
+        icon: 'Wrench',
+        color: 'steel',
+        themeColor: '#9DA2AE',
+        kanbanColumns: {
+            aFazer: { key: 'aFazer', label: 'A fazer', theme: 'kanban-steel' },
+            setup: { key: 'setup', label: 'Preparação', theme: 'kanban-amber' },
+            emCorte: { key: 'emCorte', label: 'Em Usinagem', theme: 'kanban-teal' },
+            afericao: { key: 'afericao', label: 'Inspeção', theme: 'kanban-violet' },
+            concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },
+        },
+        motivosPausa: [
+            'Troca de Ferramenta',
+            'Quebra de Ferramenta',
+            'Ajuste de Medida',
+            'Entrada de outra O.S.',
+            'Intervalo',
+            'Falta de Energia',
+            'Manutenção Corretiva',
+            'Falta de Material',
+            'Falta de Operador',
+            'Outros'
+        ]
+    },
     EXTERNO: {
         id: 'EXTERNO',
         label: 'Serviço externo',
@@ -169,6 +196,7 @@ export const SECTORS = {
 export const SECTOR_OPTIONS = [
     { value: SECTORS.CNC.id, label: SECTORS.CNC.label, shortLabel: SECTORS.CNC.shortLabel },
     { value: SECTORS.EDM_FIO.id, label: SECTORS.EDM_FIO.label, shortLabel: SECTORS.EDM_FIO.shortLabel },
+    { value: SECTORS.CONVENCIONAL.id, label: SECTORS.CONVENCIONAL.label, shortLabel: SECTORS.CONVENCIONAL.shortLabel },
     { value: SECTORS.TORNO.id, label: SECTORS.TORNO.label, shortLabel: SECTORS.TORNO.shortLabel },
     { value: SECTORS.RETIFICA.id, label: SECTORS.RETIFICA.label, shortLabel: SECTORS.RETIFICA.shortLabel },
     { value: SECTORS.EXTERNO.id, label: SECTORS.EXTERNO.label, shortLabel: SECTORS.EXTERNO.shortLabel },
@@ -180,6 +208,7 @@ export function normalizarSetorId(setor) {
     const s = String(setor || '').trim().toUpperCase().replace(/\s+/g, '_');
     if (!s || s === 'TODOS' || s === 'GERAL' || s === 'ALL') return 'TODOS';
     if (s === 'EDM' || s === 'EDM_FIO' || s.includes('FIO') || s.includes('WEDM') || s.includes('ELETRO')) return 'EDM_FIO';
+    if (s === 'CONVENCIONAL' || s.includes('CONV')) return 'CONVENCIONAL';
     if (s === 'CNC' || s.includes('USINAGEM') || s.includes('CENTRO')) return 'CNC';
     if (s === 'TORNO') return 'TORNO';
     if (s === 'RETIFICA') return 'RETIFICA';

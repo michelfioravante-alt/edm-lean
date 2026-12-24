@@ -131,23 +131,16 @@ export default function Carteira({ onNavigate }) {
                 <div>
                     <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Carteira de O.S.</h1>
                     <p className="text-xs text-[#7B808F] mt-1">
-                        Acompanha moldes e peças avulsas. Para cadastrar um molde (várias peças da mesma ferramenta), use a aba Moldes.
+                        Acompanha todas as ordens de serviço ativas e concluídas da fábrica.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <button
                         type="button"
-                        onClick={() => onNavigate?.('moldes')}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] text-[#9DA2AE] text-xs font-semibold cursor-pointer"
-                    >
-                        Novo molde
-                    </button>
-                    <button
-                        type="button"
                         onClick={() => setNovaOs(true)}
                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] text-[#111318] text-xs font-semibold cursor-pointer"
                     >
-                        <Plus className="w-4 h-4" /> Peça avulsa
+                        <Plus className="w-4 h-4" /> Nova O.S.
                     </button>
                 </div>
             </div>
