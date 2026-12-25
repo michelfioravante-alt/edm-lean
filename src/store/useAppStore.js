@@ -25,12 +25,39 @@ import { osMovida } from '../utils/relogioOs';
 import { chaveSku, normalizarItemEstoque, parseQtdEstoque, qtdEstoque, setorPermiteFerramental, unidadeEstoque } from '../utils/estoque';
 import { applyChartTheme } from '../utils/chartTheme';
 import {
+    contarErrosFila,
     drenarFila,
+    ehErroDeRede,
     enfileirarAcao,
     estaOnline,
+    limparErrosFila,
+    listarFila,
     ouvirOnline,
+    removerItemFila,
+    retentarItemFila,
     tamanhoFila,
 } from '../utils/networkQueue';
+import {
+    agendarSalvarSnapshot,
+    aplicarFilaNoKanban,
+    lerSnapshot,
+} from '../utils/offlineSnapshot';
+
+const DEST_LABELS = {
+    aFazer: 'A fazer',
+    setup: 'Set-up',
+    emCorte: 'Em Usinagem',
+    afericao: 'Inspeção',
+    concluido: 'Concluído',
+};
+
+function labelOs(kanban, osId) {
+    for (const lista of Object.values(kanban || {})) {
+        const achou = (lista || []).find((o) => o.id === osId);
+        if (achou) return achou.codigo_peca || 'O.S.';
+    }
+    return 'O.S.';
+}
 
 // Normaliza um registro de historico_consumiveis (snake_case → camelCase)
 const normalizarHistoricoConsumivel = (r) => ({
@@ -126,7 +153,12 @@ export const useAppStore = create((set, get) => ({
     sucessoOperacao: null, // Confirmação breve (toast verde)
     online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
     filaPendente: 0,
+    filaErros: 0,
+    filaItens: [],
+    ultimaSincronizacao: null,
     _unsubNetwork: null,
+    _retryTimer: null,
+    _flushing: false,
     convites: [],
 
     // Kanbans Automáticos
@@ -286,6 +318,31 @@ export const useAppStore = create((set, get) => ({
             set({ erroOperacao: 'Horários de pausa inválidos. Use HH:MM com fim depois do início (pode cruzar meia-noite).' });
             return;
         }
+        const empresaId = useAuthStore.getState().empresaId;
+        const codPeca = labelOs(useAppStore.getState().kanban, osId);
+        const enfileirarRetro = () => {
+            enfileirarAcao({
+                empresaId,
+                type: 'retroPause',
+                osId,
+                colKey,
+                inicio: inicio.toISOString(),
+                fim: fim.toISOString(),
+                motivo,
+                observacao,
+                label: `Pausa retroativa ${codPeca} (${horaInicio}→${horaFim})`,
+            });
+            useAppStore.getState().sincronizarEstadoFila();
+            set({
+                online: false,
+                avisoOperacao: 'Sem conexão — pausa retroativa na fila. Salva quando a rede voltar.',
+            });
+        };
+
+        if (!estaOnline()) {
+            enfileirarRetro();
+            return;
+        }
         try {
             const updatedOsBanco = await osService.registrarPausa(osId, {
                 inicio: inicio.toISOString(),
@@ -294,7 +351,12 @@ export const useAppStore = create((set, get) => ({
                 observacao,
             });
             useAppStore.getState().aplicarOsDoBanco(colKey, updatedOsBanco);
+            agendarSalvarSnapshot(empresaId, get);
         } catch (e) {
+            if (ehErroDeRede(e)) {
+                enfileirarRetro();
+                return;
+            }
             console.error('registrarPausaRetroativa:', e);
             set({ erroOperacao: `Não foi possível registrar a pausa: ${e.message || 'erro de conexão'}` });
         }
@@ -983,10 +1045,49 @@ export const useAppStore = create((set, get) => ({
         }
     },
 
+    sincronizarEstadoFila: () => {
+        const empresaId = useAuthStore.getState().empresaId;
+        const itens = listarFila(empresaId);
+        set({
+            filaItens: itens,
+            filaPendente: itens.filter((i) => i.status !== 'erro').length,
+            filaErros: itens.filter((i) => i.status === 'erro').length,
+        });
+    },
+
+    hidratarSnapshotOffline: (empresaId) => {
+        if (!empresaId) return false;
+        const snap = lerSnapshot(empresaId);
+        get().sincronizarEstadoFila();
+        if (!snap?.kanban) return false;
+        const fila = listarFila(empresaId);
+        const kanbanComFila = aplicarFilaNoKanban(snap.kanban, fila);
+        set((state) => ({
+            kanban: kanbanComFila,
+            maquinas: snap.maquinas?.length ? snap.maquinas : state.maquinas,
+            operadores: snap.operadores?.length ? snap.operadores : state.operadores,
+            programadores: snap.programadores?.length ? snap.programadores : state.programadores,
+            clientes: snap.clientes?.length ? snap.clientes : state.clientes,
+            moldes: snap.moldes?.length ? snap.moldes : state.moldes,
+            fornecedores: snap.fornecedores?.length ? snap.fornecedores : state.fornecedores,
+            estoque: snap.estoque?.length ? snap.estoque : state.estoque,
+            ferramental: snap.ferramental?.length ? snap.ferramental : state.ferramental,
+            ferramentasMaquina: snap.ferramentasMaquina?.length ? snap.ferramentasMaquina : state.ferramentasMaquina,
+            configuracoesGlobais: snap.configuracoesGlobais
+                ? { ...state.configuracoesGlobais, ...snap.configuracoesGlobais }
+                : state.configuracoesGlobais,
+            ultimaSincronizacao: snap.savedAt || state.ultimaSincronizacao,
+            recursosCarregados: true,
+            configCarregada: true,
+        }));
+        return true;
+    },
+
     // Função de Boot: Carrega todas as O.S do Supabase
     // Aceita { merge: true } para polling — mescla com estado atual em vez de substituir,
     // evitando flicker e conflitos com atualizações otimistas.
     fetchKanbanDadosInicial: async ({ merge = false } = {}) => {
+        const empresaId = useAuthStore.getState().empresaId;
         if (!merge) set({ isFetching: true });
         try {
             const data = await osService.fetchAllAtivas();
@@ -1004,6 +1105,9 @@ export const useAppStore = create((set, get) => ({
                 if (a.is_prioridade !== b.is_prioridade) return b.is_prioridade ? 1 : -1;
                 return getTs(a.created_at) - getTs(b.created_at);
             });
+
+            const filaAtual = listarFila(empresaId);
+            const nowIso = new Date().toISOString();
 
             if (merge) {
                 // Merge: preserva campos do estado local, DB tem prioridade em campos que possui
@@ -1034,7 +1138,11 @@ export const useAppStore = create((set, get) => ({
                         .sort((a, b) => getTs(b.created_at) - getTs(a.created_at))
                         .slice(0, 20);
 
-                    return { kanban: novoKanban };
+                    return {
+                        kanban: aplicarFilaNoKanban(novoKanban, filaAtual),
+                        online: true,
+                        ultimaSincronizacao: nowIso,
+                    };
                 });
             } else {
                 // Boot completo: substitui tudo (carregamento inicial, visibilitychange)
@@ -1049,10 +1157,25 @@ export const useAppStore = create((set, get) => ({
                         .slice(0, 20),
                     excluido: []
                 };
-                set({ kanban: novoKanban });
+                set({
+                    kanban: aplicarFilaNoKanban(novoKanban, filaAtual),
+                    online: true,
+                    ultimaSincronizacao: nowIso,
+                });
             }
+            agendarSalvarSnapshot(empresaId, get);
         } catch (error) {
             console.error("Erro ao carregar dados do Kanban", error);
+            if (ehErroDeRede(error)) {
+                set({ online: false });
+                const totalAtual = Object.values(get().kanban || {}).reduce((acc, arr) => acc + (arr?.length || 0), 0);
+                if (totalAtual === 0 && empresaId) {
+                    const okSnap = get().hidratarSnapshotOffline(empresaId);
+                    if (okSnap) {
+                        set({ avisoOperacao: 'Modo offline — exibindo último snapshot salvo neste aparelho.' });
+                    }
+                }
+            }
         } finally {
             set({ isFetching: false });
         }
@@ -1351,19 +1474,58 @@ export const useAppStore = create((set, get) => ({
     },
 
     editOrdemServico: async (id, fields) => {
-        try {
-            const updated = await osService.editOs(id, fields);
+        const empresaId = useAuthStore.getState().empresaId;
+        const temBlob = !!(fields?.folhaBlob);
+        const codPeca = labelOs(get().kanban, id);
+
+        const aplicarPatchLocal = (patch) => {
             set((state) => {
                 const newKanban = {};
                 for (const col of Object.keys(state.kanban)) {
                     newKanban[col] = (state.kanban[col] || []).map((os) =>
-                        os.id === id ? { ...os, ...updated } : os,
+                        os.id === id ? { ...os, ...patch } : os,
                     );
                 }
                 return { kanban: newKanban };
             });
+        };
+
+        const enfileirarEdicao = () => {
+            aplicarPatchLocal(osPatch(fields));
+            const resumoCampo = 'corte_noturno' in fields
+                ? (fields.corte_noturno ? `Ativar corte noturno ${codPeca}` : `Desativar corte noturno ${codPeca}`)
+                : ('entregue_em' in fields
+                    ? (fields.entregue_em ? `Marcar entregue ${codPeca}` : `Reabrir entrega ${codPeca}`)
+                    : `Atualizar ${codPeca}`);
+            enfileirarAcao({
+                empresaId,
+                type: 'edit',
+                osId: id,
+                fields,
+                label: resumoCampo,
+            });
+            get().sincronizarEstadoFila();
+            agendarSalvarSnapshot(empresaId, get);
+            set({
+                online: false,
+                avisoOperacao: 'Sem conexão — alteração na fila. Salva quando a rede voltar.',
+            });
+            return { id, ...osPatch(fields) };
+        };
+
+        if (!estaOnline() && !temBlob) {
+            return enfileirarEdicao();
+        }
+
+        try {
+            const updated = await osService.editOs(id, fields);
+            aplicarPatchLocal(updated);
+            agendarSalvarSnapshot(empresaId, get);
             return updated;
         } catch (error) {
+            if (!temBlob && ehErroDeRede(error)) {
+                return enfileirarEdicao();
+            }
             console.error("Erro ao editar Ordem de Serviço", error);
             throw error;
         }
@@ -1388,6 +1550,8 @@ export const useAppStore = create((set, get) => ({
 
     moveOrdemServico: async (osId, sourceCol, destCol, updatedOsParams = {}) => {
         const oldState = structuredClone(useAppStore.getState().kanban);
+        const empresaId = useAuthStore.getState().empresaId;
+        const codPeca = labelOs(oldState, osId);
 
         // Otimista: o servidor devolve os tempos definitivos (mover_os usa a hora do banco).
         set((draftState) => {
@@ -1406,30 +1570,50 @@ export const useAppStore = create((set, get) => ({
             return { kanban };
         });
 
-        if (!estaOnline()) {
-            enfileirarAcao({ type: 'move', osId, destCol, params: updatedOsParams });
-            set({
-                filaPendente: tamanhoFila(),
-                avisoOperacao: 'Sem conexão — movimento na fila. Salva quando a rede voltar.',
+        const enfileirarMovimento = (motivoMsg) => {
+            enfileirarAcao({
+                empresaId,
+                type: 'move',
+                osId,
+                destCol,
+                params: updatedOsParams,
+                label: `Mover ${codPeca} → ${DEST_LABELS[destCol] || destCol}`,
             });
+            get().sincronizarEstadoFila();
+            agendarSalvarSnapshot(empresaId, get);
+            set({
+                online: false,
+                avisoOperacao: motivoMsg || 'Sem conexão — movimento na fila. Salva quando a rede voltar.',
+            });
+        };
+
+        if (!estaOnline()) {
+            enfileirarMovimento();
             return;
         }
 
-        const MOVE_TIMEOUT_MS = 25000;
+        const MOVE_TIMEOUT_MS = 18000;
         try {
             const updatedOsBanco = await Promise.race([
                 osService.moveOs(osId, destCol, updatedOsParams),
                 new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error('Tempo esgotado ao salvar a movimentação. Tente novamente.')), MOVE_TIMEOUT_MS)
+                    setTimeout(() => reject(new Error('Tempo esgotado ao salvar a movimentação.')), MOVE_TIMEOUT_MS)
                 ),
             ]);
             set((state) => ({
+                online: true,
                 kanban: {
                     ...state.kanban,
                     [destCol]: state.kanban[destCol].map((o) => (o.id === osId ? { ...o, ...updatedOsBanco } : o)),
                 },
             }));
+            agendarSalvarSnapshot(empresaId, get);
         } catch (err) {
+            if (ehErroDeRede(err)) {
+                // "Falso online" (Wi-Fi ligado mas sem internet): preserva o card movido e enfileira!
+                enfileirarMovimento('Sem resposta do servidor — movimento guardado na fila offline.');
+                return;
+            }
             console.error('Erro ao mover O.S., revertendo...', err);
             const raw = err?.message || 'erro de conexão';
             const msg = /permission denied|os_gravar_linha/i.test(raw)
@@ -1516,19 +1700,29 @@ export const useAppStore = create((set, get) => ({
     },
 
     togglePausaOrdemServico: async (osId, colKey, pauseData) => {
-        if (!estaOnline()) {
+        const empresaId = useAuthStore.getState().empresaId;
+        const codPeca = labelOs(get().kanban, osId);
+
+        const aplicarPausaLocalEEnfileirar = () => {
             enfileirarAcao(
                 pauseData.isPausado
                     ? {
+                        empresaId,
                         type: 'pause',
                         osId,
                         motivo: pauseData.motivoPausa,
                         observacao: pauseData.observacaoPausa,
+                        label: `Pausar ${codPeca}${pauseData.motivoPausa ? ` (${pauseData.motivoPausa})` : ''}`,
                     }
-                    : { type: 'resume', osId },
+                    : {
+                        empresaId,
+                        type: 'resume',
+                        osId,
+                        label: `Retomar ${codPeca}`,
+                    },
             );
             set((state) => ({
-                filaPendente: tamanhoFila(),
+                online: false,
                 avisoOperacao: pauseData.isPausado
                     ? 'Sem conexão — pausa na fila. Salva quando a rede voltar.'
                     : 'Sem conexão — retomada na fila. Salva quando a rede voltar.',
@@ -1546,6 +1740,12 @@ export const useAppStore = create((set, get) => ({
                     ),
                 },
             }));
+            get().sincronizarEstadoFila();
+            agendarSalvarSnapshot(empresaId, get);
+        };
+
+        if (!estaOnline()) {
+            aplicarPausaLocalEEnfileirar();
             return;
         }
 
@@ -1554,7 +1754,12 @@ export const useAppStore = create((set, get) => ({
                 ? await osService.pausar(osId, pauseData.motivoPausa, pauseData.observacaoPausa)
                 : await osService.retomar(osId);
             useAppStore.getState().aplicarOsDoBanco(colKey, updatedOsBanco);
+            agendarSalvarSnapshot(empresaId, get);
         } catch (e) {
+            if (ehErroDeRede(e)) {
+                aplicarPausaLocalEEnfileirar();
+                return;
+            }
             console.error('Erro ao pausar/retomar O.S.', e);
             set({ erroOperacao: `Não foi possível ${pauseData.isPausado ? 'pausar' : 'retomar'} a O.S.: ${e.message || 'erro de conexão'}` });
             throw e;
@@ -1591,25 +1796,66 @@ export const useAppStore = create((set, get) => ({
     },
 
     initNetworkWatch: () => {
+        get().sincronizarEstadoFila();
         if (get()._unsubNetwork) return;
-        set({ online: estaOnline(), filaPendente: tamanhoFila() });
+        set({ online: estaOnline() });
         const unsub = ouvirOnline(
             () => {
                 set({ online: true });
                 get().flushActionQueue();
             },
-            () => set({ online: false, avisoOperacao: 'Sem conexão. Movimentos e pausas ficam na fila.' }),
+            () => set({ online: false, avisoOperacao: 'Sem conexão. Movimentos e pausas ficam salvos na fila.' }),
         );
-        set({ _unsubNetwork: unsub });
-        if (estaOnline() && tamanhoFila() > 0) get().flushActionQueue();
+        // Auto-recuperação para casos de "falso online" (Wi-Fi ligado mas link caiu e depois voltou)
+        const retryTimer = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+            const st = get();
+            if (!estaOnline()) return;
+            if (!st.online || st.filaPendente > 0) {
+                if (st.filaPendente > 0) {
+                    st.flushActionQueue();
+                } else {
+                    st.fetchKanbanDadosInicial({ merge: true });
+                }
+            }
+        }, 20000);
+        set({ _unsubNetwork: unsub, _retryTimer: retryTimer });
+        const empresaId = useAuthStore.getState().empresaId;
+        if (estaOnline() && tamanhoFila(empresaId) > 0) get().flushActionQueue();
     },
 
-    flushActionQueue: async () => {
-        if (!estaOnline()) return;
+    descartarItemFila: (id) => {
+        removerItemFila(id);
+        get().sincronizarEstadoFila();
+        get().fetchKanbanDadosInicial({ merge: true });
+    },
+
+    retentarItemDaFila: async (id) => {
+        retentarItemFila(id);
+        get().sincronizarEstadoFila();
+        await get().flushActionQueue({ incluirComErro: false, forcar: true });
+    },
+
+    limparConflitosFila: () => {
+        const empresaId = useAuthStore.getState().empresaId;
+        limparErrosFila(empresaId);
+        get().sincronizarEstadoFila();
+        get().fetchKanbanDadosInicial({ merge: true });
+    },
+
+    flushActionQueue: async ({ incluirComErro = false, forcar = false } = {}) => {
+        if (!forcar && !estaOnline()) return;
+        if (get()._flushing) return;
+        const empresaId = useAuthStore.getState().empresaId;
+        set({ _flushing: true });
         try {
-            const { ok } = await drenarFila(async (item) => {
+            const { ok, erros, redeCaiu } = await drenarFila(async (item) => {
                 if (item.type === 'move') {
-                    const updatedOs = await osService.moveOs(item.osId, item.destCol, item.params || {});
+                    const paramsComHorario = {
+                        ...(item.params || {}),
+                        ...(item.createdAt ? { acao_offline_em: item.createdAt } : {}),
+                    };
+                    const updatedOs = await osService.moveOs(item.osId, item.destCol, paramsComHorario);
                     if (item.destCol === 'concluido') {
                         try {
                             const st = get();
@@ -1645,27 +1891,59 @@ export const useAppStore = create((set, get) => ({
                     await osService.pausar(item.osId, item.motivo, item.observacao);
                 } else if (item.type === 'resume') {
                     await osService.retomar(item.osId);
+                } else if (item.type === 'retroPause') {
+                    await osService.registrarPausa(item.osId, {
+                        inicio: item.inicio,
+                        fim: item.fim,
+                        motivo: item.motivo,
+                        observacao: item.observacao,
+                    });
+                } else if (item.type === 'edit') {
+                    await osService.editOs(item.osId, item.fields || {});
                 } else {
                     throw new Error(`Ação desconhecida na fila: ${item.type}`);
                 }
-            });
-            set({ filaPendente: tamanhoFila() });
-            if (ok > 0) {
-                set({ avisoOperacao: ok === 1 ? 'Conexão ok — 1 ação sincronizada.' : `Conexão ok — ${ok} ações sincronizadas.` });
-                get().fetchKanbanDadosInicial({ merge: true });
+            }, { empresaId, incluirComErro });
+
+            get().sincronizarEstadoFila();
+            if (redeCaiu) {
+                set({
+                    online: false,
+                    avisoOperacao: 'Rede ainda instável — ações preservadas na fila offline.',
+                });
+            } else {
+                set({ online: true });
+                if (ok > 0 && erros === 0) {
+                    set({
+                        sucessoOperacao: ok === 1
+                            ? 'Conexão restaurada — 1 ação sincronizada.'
+                            : `Conexão restaurada — ${ok} ações sincronizadas.`,
+                    });
+                } else if (erros > 0) {
+                    set({
+                        avisoOperacao: `${ok > 0 ? `${ok} sincronizada(s) e ` : ''}${erros} conflito(s) na fila. Clique no indicador no topo para revisar.`,
+                    });
+                }
+                if (ok > 0 || erros > 0 || forcar) {
+                    get().fetchKanbanDadosInicial({ merge: true });
+                }
             }
         } catch (err) {
+            get().sincronizarEstadoFila();
             set({
-                filaPendente: tamanhoFila(),
-                erroOperacao: `Não foi possível sincronizar: ${err.message || 'erro de conexão'}. Tentamos de novo ao estabilizar a rede.`,
+                online: !ehErroDeRede(err),
+                erroOperacao: `Não foi possível sincronizar: ${err.message || 'erro de conexão'}.`,
             });
-            get().fetchKanbanDadosInicial({ merge: true });
+        } finally {
+            set({ _flushing: false });
         }
     },
 
     updateOrdemServico: async (osId, colKeyOrUpdates, maybeUpdates) => {
         const updates = typeof colKeyOrUpdates === 'object' ? colKeyOrUpdates : maybeUpdates;
         const colKey = typeof colKeyOrUpdates === 'string' ? colKeyOrUpdates : null;
+        const empresaId = useAuthStore.getState().empresaId;
+        const codPeca = labelOs(get().kanban, osId);
 
         // --- ATUALIZAÇÃO OTIMISTA ---
         const oldKanban = structuredClone(useAppStore.getState().kanban);
@@ -1681,6 +1959,24 @@ export const useAppStore = create((set, get) => ({
             return { kanban: newKanban };
         });
 
+        const enfileirarUpdate = () => {
+            enfileirarAcao({
+                empresaId,
+                type: 'edit',
+                osId,
+                fields: updates,
+                label: `Atualizar ${codPeca}`,
+            });
+            get().sincronizarEstadoFila();
+            agendarSalvarSnapshot(empresaId, get);
+            set({ online: false, avisoOperacao: 'Sem conexão — atualização na fila offline.' });
+        };
+
+        if (!estaOnline()) {
+            enfileirarUpdate();
+            return;
+        }
+
         try {
             const updatedOsBanco = await osService.updateOs(osId, updates);
             // Sincroniza com dado real (contendo campos calculados pelo banco se houver)
@@ -1691,7 +1987,12 @@ export const useAppStore = create((set, get) => ({
                 }
                 return { kanban: newKanban };
             });
+            agendarSalvarSnapshot(empresaId, get);
         } catch (e) {
+            if (ehErroDeRede(e)) {
+                enfileirarUpdate();
+                return;
+            }
             console.error("Erro ao atualizar os no BD, revertendo...", e);
             set({ kanban: oldKanban });
         }

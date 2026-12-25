@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { supabase } from '../services/supabase';
 import { checarThrottleAuth, mensagemErroAuth, senhaAceitavel } from '../utils/authThrottle';
 import { normalizarRole } from '../constants/roles';
+import { salvarPerfilCache, lerPerfilCache, limparPerfilCache, limparSnapshots } from '../utils/offlineSnapshot';
+import { limparFila } from '../utils/networkQueue';
 
 // Evita registrar vários listeners (React Strict Mode monta o App duas vezes no dev)
 let authStateSubscription = null;
@@ -39,6 +41,7 @@ export const useAuthStore = create((set, get) => ({
                         get().fetchUserProfile(session.user);
                     }, 0);
                 } else if (event === 'SIGNED_OUT') {
+                    limparPerfilCache();
                     set({ user: null, role: null, empresaId: null, nomeEmpresa: null, codigoConvite: null, signUpInProgress: false });
                 } else if (event === 'PASSWORD_RECOVERY') {
                     set({ isResettingPassword: true });
@@ -89,8 +92,8 @@ export const useAuthStore = create((set, get) => ({
                 .eq('id', data.empresa_id)
                 .single();
 
-            set({
-                user: authUser,
+            const perfilObj = {
+                userId: authUser.id,
                 role: normalizarRole(data?.funcao),
                 setorPadrao: data?.setor_padrao || (data?.funcao === 'admin' ? 'TODOS' : 'CNC'),
                 empresaId: data?.empresa_id,
@@ -98,13 +101,38 @@ export const useAuthStore = create((set, get) => ({
                 codigoConvite: companyData?.codigo_convite || data.empresa_id?.slice(0, 8).toUpperCase(),
                 plano: companyData?.plano || 'piloto',
                 dataCriacao: companyData?.created_at || null,
+            };
+            salvarPerfilCache(perfilObj);
+            set({
+                user: authUser,
+                role: perfilObj.role,
+                setorPadrao: perfilObj.setorPadrao,
+                empresaId: perfilObj.empresaId,
+                nomeEmpresa: perfilObj.nomeEmpresa,
+                codigoConvite: perfilObj.codigoConvite,
+                plano: perfilObj.plano,
+                dataCriacao: perfilObj.dataCriacao,
                 isInitialized: true
             });
         } catch (error) {
             console.error('Erro ao buscar perfil do usuário:', error.message);
-            // IMPORTANTE: Se já temos um empresaId (ex: setado no loginComoOperador), 
-            // não limpamos o estado em caso de erro de rede/refresh no mobile.
+            // Fallback offline: se o usuário já entrou antes neste aparelho, restaura o perfil do cache local
             if (!get().empresaId) {
+                const cached = lerPerfilCache(authUser?.id);
+                if (cached?.empresaId) {
+                    set({
+                        user: authUser,
+                        role: cached.role,
+                        setorPadrao: cached.setorPadrao || (cached.role === 'admin' ? 'TODOS' : 'CNC'),
+                        empresaId: cached.empresaId,
+                        nomeEmpresa: cached.nomeEmpresa || 'Fábrica',
+                        codigoConvite: cached.codigoConvite || null,
+                        plano: cached.plano || 'piloto',
+                        dataCriacao: cached.dataCriacao || null,
+                        isInitialized: true,
+                    });
+                    return;
+                }
                 set({ user: authUser, role: null, empresaId: null, isInitialized: true });
             } else {
                 set({ isInitialized: true });
@@ -286,8 +314,8 @@ export const useAuthStore = create((set, get) => ({
                 throw new Error('Empresa não identificada.');
             }
 
-            set({
-                user: anonUser,
+            const perfilPin = {
+                userId: anonUser.id,
                 role: normalizarRole(row.funcao),
                 setorPadrao: row.setor_padrao || (row.funcao === 'admin' ? 'TODOS' : 'CNC'),
                 empresaId: row.empresa_id || row.id,
@@ -295,6 +323,17 @@ export const useAuthStore = create((set, get) => ({
                 codigoConvite: row.codigo_convite || normalizedCode,
                 plano: row.plano || 'piloto',
                 dataCriacao: row.created_at || null,
+            };
+            salvarPerfilCache(perfilPin);
+            set({
+                user: anonUser,
+                role: perfilPin.role,
+                setorPadrao: perfilPin.setorPadrao,
+                empresaId: perfilPin.empresaId,
+                nomeEmpresa: perfilPin.nomeEmpresa,
+                codigoConvite: perfilPin.codigoConvite,
+                plano: perfilPin.plano,
+                dataCriacao: perfilPin.dataCriacao,
                 isInitialized: true
             });
 
@@ -306,6 +345,9 @@ export const useAuthStore = create((set, get) => ({
     },
 
     logout: async () => {
+        limparPerfilCache();
+        limparSnapshots();
+        limparFila();
         set({ user: null, role: null, empresaId: null, nomeEmpresa: null, codigoConvite: null });
         supabase.auth.signOut().catch((e) => console.warn('signOut em background:', e.message));
     }

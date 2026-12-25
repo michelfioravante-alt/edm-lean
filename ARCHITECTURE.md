@@ -25,7 +25,7 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
 | `src/constants/sectorConstants.js` | Definição dos setores (`CNC`, `EDM_FIO`, `CONVENCIONAL`, `EXTERNO`, `TODOS`), colunas e pausas |
 | `src/pages/` | Telas: `HomeGerente`, `Carteira`, `Moldes`, `Dashboard`, `Registros`, `Estoque`, `Ferramental`, `Clientes`, `ConfigSettings`, `LandingPage`, `Login`, `JoinCompany` |
 | `src/components/kanban/` | `Board`, `Card`, `NovaOSForm`, `EditOSModal`, `ProgramarKanbanModal`, `TransitionModal`, `PauseModal`, `FimCorteNoturnoModal`, `AfericaoModal`, `AcompanhamentoModal`, `RelatorioEncerramentoModal` |
-| `supabase/sql/01..28` | Scripts SQL idempotentes aplicados em ordem no Supabase |
+| `supabase/sql/01..29` | Scripts SQL idempotentes aplicados em ordem no Supabase |
 
 ---
 
@@ -43,6 +43,7 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
 - **Split de lote (`quantidade > 1`)**: ao dividir na conclusão, passa pelo `AfericaoModal`, divide tempos e `valor_orcado` proporcionalmente e limpa máquina/operador/aferição no cartão restante.
 - **Encadeamento multi-etapa**: quando uma peça tem várias etapas (`os_grupo_id` + `roteiro_ordem`), cartões dependentes em `A fazer` exibem `Aguardando <setor> · <status> (máquina)` e pedem confirmação caso alguém tente iniciar set-up antes da etapa anterior concluir.
 - **Corte Noturno & Pausa Retroativa**: cartões em `Em Usinagem` podem ser marcados como `Corte noturno` (`ordens_servico.corte_noturno`). Ao mover de `Em Usinagem → Inspeção` (se noturno, se virou meia-noite ou se máquina `roda_noturno` rodou `>= 4h`), abre `FimCorteNoturnoModal` para informar as horas reais cortadas ou o horário exato de parada (via `horas_corte_manual` / `fim_fase_real` na RPC `mover_os`), descartando horas ociosas da madrugada. O `PauseModal` também permite lançar paradas retroativas (com virada de meia-noite) para qualquer motivo padrão via `registrar_pausa_os`.
+- **Resiliência Offline (Nível 1 + 2)**: Service Worker PWA (`public/sw.js`), cache do perfil de auth (`useAuthStore`) e snapshot local por empresa (`offlineSnapshot.js`) permitem abrir/dar F5 sem internet; fila persistente em `localStorage` (`networkQueue.js`) captura tanto offline real quanto "falso online" (timeout / `Failed to fetch`) para mover, pausar, retomar, pausa retroativa e edições rápidas (`corte_noturno`, `entregue_em`, lote), preservando o horário real do clique (`acao_offline_em` em `mover_os`) e isolando conflitos por item sem travar a fila (`FilaOfflineModal` acessível pelo indicador de rede no `Header`).
 
 ### Moldes, Entrega & Ferramental
 - **Moldes (`public.moldes` + `ordens_servico.codigo_molde`)**: qualquer O.S. criada ou editada com o mesmo `codigo_molde` agrupa automaticamente no mesmo Molde (`molde::<CODIGO>`).
@@ -75,4 +76,4 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
   - `trg_os_proteger_estado`: bloqueia `UPDATE` direto em `status`, `tempos_fases`, `pausas` e `timestamp_entrada_*`; mudanças de estado passam obrigatoriamente pelas RPCs `SECURITY DEFINER`: `mover_os`, `pausar_os`, `retomar_os`, `registrar_pausa_os`, `excluir_os`.
   - `trg_estoque_proteger_quantidade`: saldo só muda via `movimentar_estoque` / `decrementar_estoque`.
 - **Segurança financeira**: `valor_orcado` fica isolado em `public.os_valores` (RLS exclusivo `usuario_e_admin()`).
-- **Migrations**: sempre adicionar novo script numerado e idempotente em `supabase/sql/` (`29_...sql`), aplicar no Supabase e rodar os Advisors (`security` + `performance`).
+- **Migrations**: sempre adicionar novo script numerado e idempotente em `supabase/sql/` (`30_...sql`), aplicar no Supabase e rodar os Advisors (`security` + `performance`).

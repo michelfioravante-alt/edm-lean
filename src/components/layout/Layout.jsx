@@ -22,7 +22,12 @@ export default function Layout({ children, activeView, onViewChange }) {
     useEffect(() => {
         if (!empresaId) return;
 
-        useAppStore.setState({ recursosCarregados: false, configCarregada: false });
+        const store = useAppStore.getState();
+        // Hidrata instantaneamente do snapshot local (permite abrir/F5 mesmo sem internet)
+        const tinhaSnapshot = store.hidratarSnapshotOffline(empresaId);
+        if (!tinhaSnapshot) {
+            useAppStore.setState({ recursosCarregados: false, configCarregada: false });
+        }
 
         const carregarBase = async () => {
             await Promise.all([
@@ -33,7 +38,9 @@ export default function Layout({ children, activeView, onViewChange }) {
             ]);
             useAppStore.setState({ recursosCarregados: true });
             // Processa rotinas automáticas só depois de carregar máquinas e agendamentos do banco
-            useAppStore.getState().processarKanbansAutomaticos().catch(() => {});
+            if (useAppStore.getState().online) {
+                useAppStore.getState().processarKanbansAutomaticos().catch(() => {});
+            }
         };
         carregarBase();
 
@@ -47,7 +54,6 @@ export default function Layout({ children, activeView, onViewChange }) {
         fetchClientes();
         fetchMoldes();
         fetchFornecedores();
-        const store = useAppStore.getState();
         store.initNetworkWatch();
         store.fetchKanbanDadosInicial();
     }, [empresaId]);
@@ -87,12 +93,13 @@ export default function Layout({ children, activeView, onViewChange }) {
         };
     }, [role]);
 
-    // Polling de fallback (intervalo maior para reduzir egress). Só roda com aba visível.
+    // Polling de fallback (intervalo maior para reduzir egress). Só roda com aba visível e online.
     useEffect(() => {
         if (!empresaId) return;
 
         const interval = setInterval(() => {
             if (document.visibilityState !== 'visible') return;
+            if (!useAppStore.getState().online) return;
             useAppStore.getState().fetchKanbanDadosInicial({ merge: true });
         }, KANBAN_POLL_INTERVAL_MS);
 

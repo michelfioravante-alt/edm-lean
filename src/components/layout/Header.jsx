@@ -8,22 +8,28 @@ import { useAppStore } from '../../store/useAppStore';
 import ExportarDadosModal from '../common/ExportarDadosModal';
 import Modal from '../common/Modal';
 import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
+import FilaOfflineModal from '../common/FilaOfflineModal';
 
 export default function Header({ isSidebarOpen, onMenuToggle }) {
     const { nomeEmpresa, logout } = useAuthStore();
     const online = useAppStore((s) => s.online);
     const filaPendente = useAppStore((s) => s.filaPendente);
+    const filaErros = useAppStore((s) => s.filaErros);
     const abrirAssistente = useAppStore((s) => s.abrirAssistente);
     const theme = useAppStore((s) => s.theme);
     const toggleTheme = useAppStore((s) => s.toggleTheme);
     const [exportOpen, setExportOpen] = useState(false);
     const [calcOpen, setCalcOpen] = useState(false);
+    const [redeOpen, setRedeOpen] = useState(false);
 
-    const statusRede = !online
-        ? { cor: 'bg-[#C85558]', label: filaPendente > 0 ? `OFFLINE · ${filaPendente}` : 'OFFLINE' }
-        : filaPendente > 0
-            ? { cor: 'bg-[#C99A4A]', label: `SYNC · ${filaPendente}` }
-            : { cor: 'bg-[#4A9D74]', label: 'ONLINE' };
+    const totalFila = (filaPendente || 0) + (filaErros || 0);
+    const statusRede = filaErros > 0
+        ? { cor: 'bg-[#C85558]', label: `CONFLITO · ${filaErros}`, alerta: true }
+        : !online
+            ? { cor: 'bg-[#C85558]', label: filaPendente > 0 ? `OFFLINE · ${filaPendente}` : 'OFFLINE', alerta: true }
+            : filaPendente > 0
+                ? { cor: 'bg-[#C99A4A]', label: `SYNC · ${filaPendente}`, alerta: true }
+                : { cor: 'bg-[#4A9D74]', label: 'ONLINE', alerta: false };
 
     return (
         <header className="bg-[#111318] border-b border-[#262A33] sticky top-0 z-50 h-[52px] flex items-center px-3 sm:px-4 md:px-6">
@@ -111,13 +117,23 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                         <span className="hidden xl:inline">{theme === 'light' ? 'Escuro' : 'Claro'}</span>
                     </button>
 
-                    <div
-                        className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-[#565B68] tracking-[0.05em] uppercase pl-1"
-                        title={!online ? 'Sem conexão — movimentos e pausas ficam na fila' : filaPendente > 0 ? 'Sincronizando ações pendentes' : 'Conectado'}
+                    <button
+                        type="button"
+                        onClick={() => setRedeOpen(true)}
+                        className={`${statusRede.alerta ? 'flex' : 'hidden sm:flex'} items-center gap-1.5 font-mono text-[10px] tracking-[0.05em] uppercase px-2 py-1 rounded-md border transition-colors cursor-pointer ${
+                            statusRede.alerta
+                                ? 'border-[#C85558]/40 bg-[#C85558]/10 text-[#E7E9ED]'
+                                : 'border-transparent text-[#565B68] hover:text-[#E7E9ED] hover:bg-[#1F232B]'
+                        }`}
+                        title={!online
+                            ? 'Sem conexão — clique para ver a fila offline'
+                            : totalFila > 0
+                                ? 'Clique para revisar ou sincronizar a fila pendente'
+                                : 'Conectado — clique para ver status e snapshot offline'}
                     >
-                        <span className={`w-1.5 h-1.5 rounded-full ${statusRede.cor}${!online ? ' animate-pulse' : ''}`} />
-                        <span className="hidden md:inline">{statusRede.label}</span>
-                    </div>
+                        <span className={`w-1.5 h-1.5 rounded-full ${statusRede.cor}${!online || filaErros > 0 ? ' animate-pulse' : ''}`} />
+                        <span className={statusRede.alerta ? 'inline' : 'hidden md:inline'}>{statusRede.label}</span>
+                    </button>
 
                     {/* Botão Sair no mobile */}
                     <button
@@ -136,6 +152,8 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
             <Modal isOpen={calcOpen} onClose={() => setCalcOpen(false)} title="Calculadora EDM (Simulador Rápido)" maxWidth="max-w-lg" noScroll>
                 <CalculadoraTempoModal onClose={() => setCalcOpen(false)} />
             </Modal>
+
+            <FilaOfflineModal isOpen={redeOpen} onClose={() => setRedeOpen(false)} />
         </header>
     );
 }

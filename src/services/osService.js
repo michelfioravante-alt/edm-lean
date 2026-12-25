@@ -299,6 +299,7 @@ export const osService = {
     async moveOs(id, destCol, params = {}) {
         const { valor_orcado: valor, ...campos } = camposLivres(params);
         if (params?.fim_fase_real) campos.fim_fase_real = params.fim_fase_real;
+        if (params?.acao_offline_em) campos.acao_offline_em = params.acao_offline_em;
         if (params?.horas_corte_manual != null && params.horas_corte_manual !== '') {
             campos.horas_corte_manual = Number(params.horas_corte_manual);
         }

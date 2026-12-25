@@ -5,6 +5,12 @@ import { ErrorBoundary } from './components/common/ErrorBoundary.jsx'
 import './utils/chartTheme'
 import './index.css'
 
+if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
     <ErrorBoundary>
         <App />
