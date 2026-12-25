@@ -117,9 +117,11 @@ export function progressoKanban(os) {
     return kanbanPrecisaProgramar(os) ? 0 : 15;
 }
 
-/** Porcentagem completa e contadores por estágio de um molde/agrupamento. */
+/** Porcentagem completa e contadores por estágio de um molde/agrupamento.
+ *  Peças reprovadas (Refugo) ficam registradas mas não inflam o % positivo de conclusão do molde.
+ */
 export function progressoMolde(kanbans = []) {
-    const lista = kanbans || [];
+    const lista = (kanbans || []).filter((os) => os?.resultado_afericao !== 'Refugo');
     const total = lista.length;
     if (!total) {
         return { total: 0, done: 0, naFila: 0, aFazer: 0, emSetup: 0, emCorte: 0, emInspecao: 0, pct: 0 };
@@ -228,6 +230,7 @@ export function kanbanEmFila(os) {
 }
 
 export function custoHoraDoSetor(setor, config = {}) {
+    if (setor === 'EXTERNO') return 0;
     const cnc = Number(config.custoHoraCnc) || 80;
     const edm = Number(config.custoHoraEdm) || 120;
     const padrao = Number(config.custoHoraMaquina) || 50;

@@ -534,7 +534,7 @@ export default function ConfigSettings({ onNavigate }) {
                                     </div>
 
                                     <div className="bg-[#111318]/80 p-4 rounded-xl border border-[#262A33]/80">
-                                        <label className={titleClasses}>Custo Padrão / Geral (R$/h)</label>
+                                        <label className={titleClasses}>Convencional / Padrão (R$/h)</label>
                                         <div className="relative mt-2">
                                             <span className="absolute left-3.5 top-3 text-[#7B808F] font-semibold text-sm">R$</span>
                                             <input
@@ -546,6 +546,7 @@ export default function ConfigSettings({ onNavigate }) {
                                                 className={`${inputClasses} pl-10`}
                                             />
                                         </div>
+                                        <p className="text-[10px] text-[#565B68] mt-1.5">Serviço externo não soma hora-máquina interna.</p>
                                     </div>
                                 </div>
 

@@ -337,7 +337,7 @@ export function saudeMoldesAtivos(kanban, moldesDb = [], config = {}) {
     const total = grupos.length + vaziosAtivos.length;
 
     grupos.forEach((g) => {
-        somaPct += progressoMolde(g.kanbans || []);
+        somaPct += progressoMolde(g.kanbans || []).pct || 0;
         if (g.atrasada && !g.tudoPronto) atrasados += 1;
         else if (!g.tudoPronto && (venceHojeOs(g.head) || (g.kanbans || []).some(venceHojeOs))) venceHoje += 1;
         else noPrazo += 1;

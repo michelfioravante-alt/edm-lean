@@ -624,12 +624,20 @@ export const useAppStore = create((set, get) => ({
                     const { data: sess } = await supabase.auth.getSession();
                     const empresaId = useAuthStore.getState().empresaId;
                     if (empresaId && sess?.session) {
-                        await supabase
-                            .from('ordens_servico')
-                            .update({ cliente: nomeNovo })
-                            .eq('empresa_id', empresaId)
-                            .eq('cliente', nomeAntigo);
+                        await Promise.all([
+                            supabase
+                                .from('ordens_servico')
+                                .update({ cliente: nomeNovo })
+                                .eq('empresa_id', empresaId)
+                                .eq('cliente', nomeAntigo),
+                            supabase
+                                .from('moldes')
+                                .update({ cliente: nomeNovo })
+                                .eq('empresa_id', empresaId)
+                                .eq('cliente', nomeAntigo),
+                        ]);
                         useAppStore.getState().fetchKanbanDadosInicial({ merge: true });
+                        useAppStore.getState().fetchMoldes();
                     }
                 } catch (propErr) {
                     console.warn('Propagar nome do cliente nas O.S.:', propErr?.message);
@@ -1486,8 +1494,35 @@ export const useAppStore = create((set, get) => ({
         try {
             const { ok } = await drenarFila(async (item) => {
                 if (item.type === 'move') {
-                    await osService.moveOs(item.osId, item.destCol, item.params || {});
+                    const updatedOs = await osService.moveOs(item.osId, item.destCol, item.params || {});
                     if (item.destCol === 'concluido') {
+                        try {
+                            const st = get();
+                            const setorFinal = updatedOs?.setor || 'CNC';
+                            if (setorFinal !== 'EDM_FIO' && setorFinal !== 'EXTERNO') {
+                                const horasCorte = Number(updatedOs?.tempos_fases?.emCorte)
+                                    || ((Number(updatedOs?.tempo_estimado_corte_horas) || 0)
+                                        + (Number(updatedOs?.tempo_estimado_corte_minutos) || 0) / 60);
+                                const maq = (st.maquinas || []).find((m) => m.nome === updatedOs?.maquina_nome);
+                                const skusOs = (st.ferramentasMaquina || [])
+                                    .filter((fm) => fm.os_id === item.osId && fm.ativo)
+                                    .map((fm) => fm.estoque_item_id)
+                                    .filter(Boolean);
+                                if (horasCorte > 0 && (maq?.id || skusOs.length > 0)) {
+                                    const atualizadas = await ferramentalService.somarHorasUso({
+                                        maquinaId: maq?.id || null,
+                                        horasDelta: horasCorte,
+                                        estoqueItemIds: skusOs,
+                                    });
+                                    if (atualizadas?.length) await st.fetchFerramental().catch(() => {});
+                                }
+                            }
+                        } catch (ferrErr) {
+                            console.warn('flushActionQueue somarHorasUso:', ferrErr?.message);
+                        }
+                        await ferramentasMaquinaService.limparPorOs(item.osId);
+                        await get().fetchFerramentasMaquina();
+                    } else if (item.destCol === 'aFazer') {
                         await ferramentasMaquinaService.limparPorOs(item.osId);
                         await get().fetchFerramentasMaquina();
                     }

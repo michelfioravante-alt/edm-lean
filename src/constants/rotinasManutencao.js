@@ -26,6 +26,10 @@ export const ROTINAS_POR_SETOR = {
     RETIFICA: [
         { id: 'rebolo', label: 'Rebolo / dressagem', dias: 21, hint: 'Perfil e balanceamento.' },
     ],
+    CONVENCIONAL: [
+        { id: 'guias_conv', label: 'Guias, fusos e folga', dias: 30, hint: 'Ajuste de réguas, lubrificação e folga de fuso.' },
+        { id: 'fluido_conv', label: 'Fluido e limpeza geral', dias: 30, hint: 'Bandeja, cavacos e óleo de corte.' },
+    ],
 };
 
 export function rotinasParaSetor(setor) {
@@ -39,6 +43,7 @@ export function rotinaPorId(id, setor) {
 
 export function rotuloSetorMaquina(setor) {
     if (setor === 'EDM_FIO') return 'Eletrofio';
+    if (setor === 'CONVENCIONAL') return 'Convencional';
     if (setor === 'TORNO') return 'Torno';
     if (setor === 'RETIFICA') return 'Retífica';
     if (setor === 'LASER') return 'Laser';

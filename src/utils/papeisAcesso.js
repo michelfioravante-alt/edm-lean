@@ -1,12 +1,15 @@
 export const PAPEIS_CONVITE = [
     { id: 'cnc', label: 'Programador CNC', funcao: 'programmer', setor: 'CNC' },
     { id: 'fio', label: 'Programador eletrofio', funcao: 'programmer', setor: 'EDM_FIO' },
+    { id: 'convencional', label: 'Setor Convencional', funcao: 'programmer', setor: 'CONVENCIONAL' },
     { id: 'gestor', label: 'Gestor', funcao: 'admin', setor: 'TODOS' },
 ];
 
 export function rotuloPapelConvite(convite) {
     if (convite?.funcao === 'admin') return 'Gestor';
-    if (convite?.setor_padrao === 'EDM_FIO' || convite?.setorPadrao === 'EDM_FIO') return 'Eletrofio';
+    const setor = convite?.setor_padrao || convite?.setorPadrao;
+    if (setor === 'EDM_FIO') return 'Eletrofio';
+    if (setor === 'CONVENCIONAL') return 'Convencional';
     return 'CNC';
 }
 
