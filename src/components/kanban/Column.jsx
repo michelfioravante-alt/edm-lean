@@ -20,7 +20,7 @@ const ColumnIcon = ({ iconType, className }) => {
     }
 };
 
-const Column = ({ id, title, cards, onTransitionRequest, onReorderRequest, onPauseRequest, onViewRequest, onProgramarRequest, theme }) => {
+const Column = ({ id, title, cards, onTransitionRequest, onReorderRequest, onPauseRequest, onCorteNoturnoRequest, onViewRequest, onProgramarRequest, theme }) => {
     const sortableRef = useRef(null);
 
     useEffect(() => {
@@ -109,6 +109,7 @@ const Column = ({ id, title, cards, onTransitionRequest, onReorderRequest, onPau
                             <Card
                                 data={card}
                                 onPauseRequest={onPauseRequest}
+                                onCorteNoturnoRequest={onCorteNoturnoRequest}
                                 onViewRequest={onViewRequest}
                                 onProgramarRequest={onProgramarRequest}
                                 onTransitionRequest={onTransitionRequest}

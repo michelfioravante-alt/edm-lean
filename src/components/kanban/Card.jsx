@@ -22,7 +22,7 @@ function observacaoLegivel(obs, maquinas) {
     });
 }
 
-const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseRequest, onProgramarRequest }) => {
+const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseRequest, onCorteNoturnoRequest, onProgramarRequest }) => {
     const destaqueOsId = useAppStore((s) => s.destaqueOsId);
     const isDestaque = destaqueOsId && data.id === destaqueOsId;
     const {
@@ -45,8 +45,6 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
     } = data;
 
     const updateOrdemServico = useAppStore(state => state.updateOrdemServico);
-    const editOrdemServico = useAppStore(state => state.editOrdemServico);
-    const notificarApp = useAppStore(state => state.notificarApp);
     const maquinas = useAppStore(state => state.maquinas);
     const kanban = useAppStore(state => state.kanban);
     const configuracoesGlobais = useAppStore(state => state.configuracoesGlobais);
@@ -92,19 +90,7 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
 
     const handleToggleCorteNoturno = (e) => {
         e.stopPropagation();
-        const novo = !data.corte_noturno;
-        editOrdemServico(data.id, { corte_noturno: novo })
-            .then(() => {
-                notificarApp(
-                    novo
-                        ? 'Corte noturno ativado — ao encerrar o corte, informe as horas reais.'
-                        : 'Corte noturno desativado.',
-                    'sucesso',
-                );
-            })
-            .catch((err) => {
-                notificarApp(err?.message || 'Não foi possível atualizar o modo noturno.');
-            });
+        onCorteNoturnoRequest?.(data);
     };
 
     // Ícone da máquina de acordo com setor

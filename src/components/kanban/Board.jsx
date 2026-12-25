@@ -18,7 +18,7 @@ import SplitModal from './SplitModal';
 import EnviarExternoModal from './EnviarExternoModal';
 import FimCorteNoturnoModal from './FimCorteNoturnoModal';
 import RelatorioEncerramentoModal from './RelatorioEncerramentoModal';
-import { Plus, Lock, Cpu, Zap, RotateCw, Factory, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
+import { Plus, Lock, Cpu, Zap, RotateCw, Factory, AlertTriangle, CheckCircle2, Clock, Moon } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -84,6 +84,8 @@ export default function Board({ onNavigate }) {
     const [pendingEtapaAnterior, setPendingEtapaAnterior] = useState(null);
     const [pendingExternoEnvio, setPendingExternoEnvio] = useState(null);
     const [pendingFimNoturno, setPendingFimNoturno] = useState(null);
+    const [pendingToggleNoturno, setPendingToggleNoturno] = useState(null);
+    const [salvandoNoturno, setSalvandoNoturno] = useState(false);
     const [relatorioEncerramento, setRelatorioEncerramento] = useState(null);
     const destaqueOsId = useAppStore((s) => s.destaqueOsId);
     const limparDestaqueOs = useAppStore((s) => s.limparDestaqueOs);
@@ -320,6 +322,27 @@ export default function Board({ onNavigate }) {
         const maq = (maquinas || []).find((m) => m.nome === os.maquina_nome);
         const decorridoH = (agora.getTime() - entrada.getTime()) / 3600000;
         return !!(maq?.roda_noturno && decorridoH >= 4);
+    };
+
+    const handleConfirmToggleNoturno = async () => {
+        if (!pendingToggleNoturno || salvandoNoturno) return;
+        const os = pendingToggleNoturno;
+        const novo = !os.corte_noturno;
+        setSalvandoNoturno(true);
+        try {
+            await useAppStore.getState().editOrdemServico(os.id, { corte_noturno: novo });
+            setPendingToggleNoturno(null);
+            notificarApp(
+                novo
+                    ? 'Corte noturno ativado — ao mover para Inspeção, informe as horas reais.'
+                    : 'Corte noturno desativado.',
+                'sucesso',
+            );
+        } catch (err) {
+            notificarApp(err?.message || 'Não foi possível atualizar o modo noturno.');
+        } finally {
+            setSalvandoNoturno(false);
+        }
     };
 
     const handleConfirmFimNoturno = (overrideParams = {}) => {
@@ -797,6 +820,7 @@ export default function Board({ onNavigate }) {
                                     const sourceCol = Object.keys(kanban).find(key => kanban[key].some(item => item.id === osData.id));
                                     if (sourceCol) setPauseContext({ osData, colKey: sourceCol });
                                 }}
+                                onCorteNoturnoRequest={(osData) => setPendingToggleNoturno(osData)}
                                 onViewRequest={(osData) => setSelectedOs(osData)}
                                 onProgramarRequest={(osData) => setProgramarOs(osData)}
                             />
@@ -986,6 +1010,77 @@ export default function Board({ onNavigate }) {
                         onConfirm={handleConfirmSplit}
                         onClose={() => setSplitContext(null)}
                     />
+                )}
+
+                {pendingToggleNoturno && (
+                    <Modal
+                        isOpen={!!pendingToggleNoturno}
+                        onClose={() => !salvandoNoturno && setPendingToggleNoturno(null)}
+                        title={pendingToggleNoturno.corte_noturno ? 'Desativar Corte Noturno' : 'Ativar Corte Noturno'}
+                        maxWidth="max-w-md"
+                        noScroll
+                    >
+                        <div className="space-y-4">
+                            <div className="flex items-start gap-3 p-3 rounded-lg bg-[#8B7CF6]/10 border border-[#8B7CF6]/35">
+                                <Moon className="w-5 h-5 text-[#B8AFFF] shrink-0 mt-0.5" />
+                                <div className="text-xs text-[#E7E9ED] leading-relaxed">
+                                    <p className="font-semibold mb-1">
+                                        {pendingToggleNoturno.codigo_peca || 'O.S.'}
+                                        {pendingToggleNoturno.maquina_nome ? ` · ${pendingToggleNoturno.maquina_nome}` : ''}
+                                    </p>
+                                    {pendingToggleNoturno.corte_noturno ? (
+                                        <p className="text-[#9DA2AE]">
+                                            Esta O.S. voltará ao cronômetro contínuo normal até ser movida para a próxima etapa.
+                                        </p>
+                                    ) : (
+                                        <p className="text-[#9DA2AE]">
+                                            Use quando a máquina vai <strong className="text-[#E7E9ED]">continuar rodando sozinha após o fim do turno</strong> (sem operador por perto).
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+
+                            {!pendingToggleNoturno.corte_noturno && (
+                                <ul className="space-y-2 text-xs text-[#9DA2AE] pl-1">
+                                    <li className="flex items-start gap-2">
+                                        <span className="text-[#B8AFFF] font-bold mt-0.5">1.</span>
+                                        <span>O cartão e o painel <strong className="text-[#E7E9ED]">Máquinas ao vivo</strong> ficam sinalizados como <strong className="text-[#E7E9ED]">Corte noturno</strong>.</span>
+                                    </li>
+                                    <li className="flex items-start gap-2">
+                                        <span className="text-[#B8AFFF] font-bold mt-0.5">2.</span>
+                                        <span>Quando o próximo turno mover para <strong className="text-[#E7E9ED]">Inspeção</strong>, o sistema perguntará quantas horas reais ela cortou ou a hora em que parou (ex.: <span className="font-mono text-[#E7E9ED]">02:00</span>).</span>
+                                    </li>
+                                    <li className="flex items-start gap-2">
+                                        <span className="text-[#B8AFFF] font-bold mt-0.5">3.</span>
+                                        <span>As horas paradas de madrugada esperando o turno seguinte são <strong className="text-[#E7E9ED]">descartadas</strong>, mantendo eficiência CAM, custo e vida útil de ferramenta fiéis.</span>
+                                    </li>
+                                </ul>
+                            )}
+
+                            <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="md"
+                                    disabled={salvandoNoturno}
+                                    onClick={() => setPendingToggleNoturno(null)}
+                                >
+                                    Cancelar
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="md"
+                                    disabled={salvandoNoturno}
+                                    onClick={handleConfirmToggleNoturno}
+                                >
+                                    {salvandoNoturno
+                                        ? 'Salvando...'
+                                        : (pendingToggleNoturno.corte_noturno ? 'Desativar' : 'Ativar Corte Noturno')}
+                                </Button>
+                            </div>
+                        </div>
+                    </Modal>
                 )}
 
                 {pendingFimNoturno && (
