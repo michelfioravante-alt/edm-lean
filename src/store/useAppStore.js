@@ -23,6 +23,7 @@ import { novoGrupoId } from '../constants/osWorkflow';
 import { novaOsRow, osPatch } from '../utils/osPayload';
 import { osMovida } from '../utils/relogioOs';
 import { chaveSku, normalizarItemEstoque, parseQtdEstoque, qtdEstoque, setorPermiteFerramental, unidadeEstoque } from '../utils/estoque';
+import { applyChartTheme } from '../utils/chartTheme';
 import {
     drenarFila,
     enfileirarAcao,
@@ -174,8 +175,32 @@ export const useAppStore = create((set, get) => ({
     destaqueOsId: null,
     osDeepLinkId: null,
     setOsDeepLinkId: (id) => set({ osDeepLinkId: id }),
+    programarOsDeepLinkId: null,
+    setProgramarOsDeepLinkId: (id) => set({ programarOsDeepLinkId: id }),
+    moldeDeepLinkCodigo: null,
+    setMoldeDeepLinkCodigo: (cod) => set({ moldeDeepLinkCodigo: cod }),
     carteiraFiltroPedido: null,
-    pedirFiltroCarteira: (filtro) => set({ carteiraFiltroPedido: filtro }),
+    carteiraSetorPedido: null,
+    carteiraFichaPedido: null,
+    pedirFiltroCarteira: (filtro, setor = null, fichaGrupoId = null) => set({
+        carteiraFiltroPedido: filtro,
+        carteiraSetorPedido: setor,
+        carteiraFichaPedido: fichaGrupoId,
+    }),
+    theme: typeof window !== 'undefined' && localStorage.getItem('edm_theme') === 'light' ? 'light' : 'dark',
+    setTheme: (nextTheme) => {
+        const t = nextTheme === 'light' ? 'light' : 'dark';
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('edm_theme', t);
+            document.documentElement.dataset.theme = t;
+        }
+        applyChartTheme(t);
+        set({ theme: t });
+    },
+    toggleTheme: () => {
+        const next = get().theme === 'light' ? 'dark' : 'light';
+        get().setTheme(next);
+    },
 
     irParaKanban: (os) => {
         const setor = os?.setor || 'CNC';

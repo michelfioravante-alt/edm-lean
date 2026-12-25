@@ -85,6 +85,8 @@ export default function Board({ onNavigate }) {
     const limparDestaqueOs = useAppStore((s) => s.limparDestaqueOs);
     const osDeepLinkId = useAppStore((s) => s.osDeepLinkId);
     const setOsDeepLinkId = useAppStore((s) => s.setOsDeepLinkId);
+    const programarOsDeepLinkId = useAppStore((s) => s.programarOsDeepLinkId);
+    const setProgramarOsDeepLinkId = useAppStore((s) => s.setProgramarOsDeepLinkId);
     const irParaKanban = useAppStore((s) => s.irParaKanban);
 
     useEffect(() => {
@@ -101,6 +103,15 @@ export default function Board({ onNavigate }) {
         setSelectedOs(found);
         setOsDeepLinkId(null);
     }, [osDeepLinkId, kanban, irParaKanban, setOsDeepLinkId]);
+
+    useEffect(() => {
+        if (!programarOsDeepLinkId) return;
+        const found = todosKanbans(kanban).find((o) => String(o.id) === String(programarOsDeepLinkId));
+        if (!found) return;
+        irParaKanban(found);
+        setProgramarOs(found);
+        setProgramarOsDeepLinkId(null);
+    }, [programarOsDeepLinkId, kanban, irParaKanban, setProgramarOsDeepLinkId]);
 
     // Memoização simples da contagem de estoque (mesma regra de Home e Estoque)
     const lowStockCount = filtrarEstoqueDoPerfil(estoque || [], role, setorEfetivoProgramador(setorPadrao, activeSector))

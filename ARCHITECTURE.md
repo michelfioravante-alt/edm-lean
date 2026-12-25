@@ -50,6 +50,7 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
 - **Entrada unificada**: criar/editar O.S. ou Molde garante automaticamente o registro em `public.clientes` (`garantirCliente`) e `public.moldes` (`garantirMolde`).
 - **Ferramental CNC & Usinagem**: serializa 1 unidade do SKU (`CNC`, `TORNO` ou `CONVENCIONAL`), suporta ciclo completo (**Alocar na máquina `em_uso` → somar horas de corte ao concluir O.S. → Devolver à ferramentaria / Reafiar zerando horas / Registrar quebra / Remover com opção de devolução ao estoque**).
 - **Estoque & Insumos**: quantidades `numeric(12,3)` suportando decimais (`kg`, `L`, `m`), edição de SKU, auditoria desde o saldo inicial em `movimentacoes_estoque`, bloqueio de saldo negativo na RPC `movimentar_estoque`, troca de consumível encerrando o ciclo anterior com `horas_produzidas` reais da máquina e Realtime ativo em todas as tabelas de insumos/ferramental.
+- **Indicadores, Tema & Demo**: Dashboard com OTD (% no prazo), Composição do Lead Time, Evolução diária de produção, Eficiência CAM, Margem (somente O.S. precificadas), Quebras de ferramenta e Saúde dos Moldes; alternador **Modo Claro / Escuro** no Header (`data-theme` + `chartTheme.js`), atalho da **Calculadora EDM** e gerador/limpador `[DEMO]` em `Configurações` (`demoSeedService.js`).
 
 ---
 

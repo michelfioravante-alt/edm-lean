@@ -101,7 +101,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <Briefcase className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Carteira de O.S.</span>
+                        <span>Ordens de Serviço</span>
                     </button>
                     <button
                         onClick={() => handleNavigate('moldes')}
@@ -126,7 +126,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <ListTodo className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Kanban de Produção</span>
+                        <span>Kanban</span>
                     </button>
 
                     {!isAdmin && (
@@ -139,7 +139,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <LayoutDashboard className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Dashboard do setor</span>
+                        <span>Indicadores</span>
                     </button>
                     )}
 
@@ -152,7 +152,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <History className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Histórico de Registros</span>
+                        <span>Histórico de O.S.</span>
                     </button>
 
                     <button
@@ -164,7 +164,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <Package className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Estoque & Insumos</span>
+                        <span>Insumos & Estoque</span>
                     </button>
 
                     <button
@@ -176,7 +176,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <Wrench className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Ferramental CNC</span>
+                        <span>Ferramental</span>
                     </button>
 
                     {isAdmin && (
@@ -213,7 +213,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                             }`}
                         >
                             <LayoutDashboard className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                            <span>Dashboard Executivo</span>
+                            <span>Indicadores</span>
                         </button>
 
                         <button

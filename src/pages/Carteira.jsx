@@ -14,6 +14,7 @@ import {
     rankingFornecedoresExternos,
     diasEntre,
     todosKanbans,
+    venceHojeOs,
 } from '../constants/osWorkflow';
 import { osService } from '../services/osService';
 import RoteiroFluxo from '../components/kanban/RoteiroFluxo';
@@ -22,11 +23,20 @@ import { formatarMoedaBRL } from '../utils/formatters';
 
 const FILTROS = [
     { id: 'todas', label: 'Todas' },
-    { id: 'atrasando', label: 'Atrasando prazo' },
+    { id: 'atrasando', label: 'Atrasadas / hoje' },
+    { id: 'travadas', label: 'Travadas' },
     { id: 'a_programar', label: 'A programar' },
     { id: 'em_terceiro', label: 'Em terceiro' },
     { id: 'peca_pronta', label: 'Pronta p/ retirada' },
     { id: 'entregues', label: 'Entregues' },
+];
+
+const SETORES_CARTEIRA = [
+    { id: 'TODOS', label: 'Todos setores' },
+    { id: 'CNC', label: 'CNC' },
+    { id: 'EDM_FIO', label: 'Fio' },
+    { id: 'CONVENCIONAL', label: 'Convencional' },
+    { id: 'EXTERNO', label: 'Externo' },
 ];
 
 function gargaloTexto(row) {
@@ -60,18 +70,22 @@ export default function Carteira({ onNavigate }) {
     const notificarApp = useAppStore((s) => s.notificarApp);
     const [salvandoEntrega, setSalvandoEntrega] = useState(false);
     const [filtro, setFiltro] = useState('todas');
+    const [setorFiltro, setSetorFiltro] = useState('TODOS');
     const [busca, setBusca] = useState('');
     const [ficha, setFicha] = useState(null);
     const [novaOs, setNovaOs] = useState(false);
     const [envioExterno, setEnvioExterno] = useState(null);
     const [entreguesBanco, setEntreguesBanco] = useState([]);
     const filtroPedido = useAppStore((s) => s.carteiraFiltroPedido);
+    const setorPedido = useAppStore((s) => s.carteiraSetorPedido);
+    const fichaPedido = useAppStore((s) => s.carteiraFichaPedido);
 
     useEffect(() => {
-        if (!filtroPedido) return;
-        setFiltro(filtroPedido);
-        useAppStore.setState({ carteiraFiltroPedido: null });
-    }, [filtroPedido]);
+        if (!filtroPedido && !setorPedido) return;
+        if (filtroPedido) setFiltro(filtroPedido);
+        if (setorPedido) setSetorFiltro(setorPedido);
+        useAppStore.setState({ carteiraFiltroPedido: null, carteiraSetorPedido: null });
+    }, [filtroPedido, setorPedido]);
 
     useEffect(() => {
         if (filtro !== 'entregues') return undefined;
@@ -94,43 +108,40 @@ export default function Carteira({ onNavigate }) {
 
     const carteira = useMemo(() => agruparCarteira(kanbanComEntregues, config || {}), [kanbanComEntregues, config]);
 
+    useEffect(() => {
+        if (!fichaPedido || !carteira.length) return;
+        const found = carteira.find((r) => r.grupoId === fichaPedido);
+        if (found) setFicha(found);
+        useAppStore.setState({ carteiraFichaPedido: null });
+    }, [fichaPedido, carteira]);
+
     const linhas = useMemo(() => {
         const q = busca.trim().toLowerCase();
         return carteira.filter((row) => {
+            if (setorFiltro !== 'TODOS') {
+                const temSetor = (row.kanbans || []).some((k) => (k.setor || 'CNC') === setorFiltro);
+                if (!temSetor) return false;
+            }
             if (filtro === 'todas' && row.entregue) return false;
-            if (filtro === 'atrasando' && !row.atrasada) return false;
+            if (filtro === 'atrasando') {
+                const venceHj = !row.tudoPronto && (venceHojeOs(row.head) || (row.kanbans || []).some(venceHojeOs));
+                if (!row.atrasada && !venceHj) return false;
+            }
+            if (filtro === 'travadas') {
+                const pausada = (row.kanbans || []).some((k) => k.is_pausado && k.status !== 'Concluído');
+                if (row.tudoPronto || !(row.aProgramar || row.emTerceiro || pausada)) return false;
+            }
             if (filtro === 'a_programar' && !row.aProgramar) return false;
             if (filtro === 'em_terceiro' && !row.emTerceiro) return false;
             if (filtro === 'peca_pronta' && !((row.pecaPronta || row.tudoPronto) && !row.entregue)) return false;
             if (filtro === 'entregues' && !row.entregue) return false;
             if (!q) return true;
-            const alternarEntregaFicha = async (row, entregar) => {
-        if (!row || salvandoEntrega) return;
-        setSalvandoEntrega(true);
-        try {
-            await marcarEntregueGrupo(row.kanbans, entregar);
-            if (row.isMolde) {
-                const cod = String(row.head?.codigo_molde || row.titulo || '').trim().toUpperCase();
-                const moldeRow = (moldes || []).find((m) => String(m.codigo || '').trim().toUpperCase() === cod);
-                if (moldeRow && row.tudoPronto) {
-                    await updateMolde(moldeRow.id, { status: entregar ? 'entregue' : 'ativo' });
-                }
-            }
-            notificarApp(entregar ? `${row.titulo} marcado como entregue.` : `Entrega de ${row.titulo} reaberta.`, 'sucesso');
-            setFicha(null);
-        } catch (err) {
-            notificarApp(err?.message || 'Não foi possível atualizar a entrega.');
-        } finally {
-            setSalvandoEntrega(false);
-        }
-    };
-
-    return (
+            return (
                 (row.titulo || '').toLowerCase().includes(q)
                 || (row.cliente || '').toLowerCase().includes(q)
             );
         });
-    }, [carteira, filtro, busca]);
+    }, [carteira, filtro, setorFiltro, busca]);
 
     const filaExterna = useMemo(() => {
         return carteira.flatMap((row) =>
@@ -201,9 +212,9 @@ export default function Carteira({ onNavigate }) {
         <div className="flex flex-col gap-4">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
                 <div>
-                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Carteira de O.S.</h1>
+                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Ordens de Serviço</h1>
                     <p className="text-xs text-[#7B808F] mt-1">
-                        Acompanha todas as ordens de serviço ativas e concluídas da fábrica.
+                        Acompanha todas as ordens de serviço ativas, prontas para retirada e entregues.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -217,21 +228,32 @@ export default function Carteira({ onNavigate }) {
                 </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-                {FILTROS.map((f) => (
-                    <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setFiltro(f.id)}
-                        className={`px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer ${
-                            filtro === f.id
-                                ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
-                                : 'border-[#262A33] text-[#7B808F] bg-[#181B22]'
-                        }`}
-                    >
-                        {f.label}
-                    </button>
-                ))}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                    {FILTROS.map((f) => (
+                        <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFiltro(f.id)}
+                            className={`px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer ${
+                                filtro === f.id
+                                    ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
+                                    : 'border-[#262A33] text-[#7B808F] bg-[#181B22]'
+                            }`}
+                        >
+                            {f.label}
+                        </button>
+                    ))}
+                </div>
+                <select
+                    value={setorFiltro}
+                    onChange={(e) => setSetorFiltro(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-[6px] text-xs border border-[#262A33] bg-[#181B22] text-[#E7E9ED] cursor-pointer self-start sm:self-auto"
+                >
+                    {SETORES_CARTEIRA.map((s) => (
+                        <option key={s.id} value={s.id}>{s.label}</option>
+                    ))}
+                </select>
             </div>
 
             <input
@@ -303,8 +325,43 @@ export default function Carteira({ onNavigate }) {
                     {linhas.length === 0 ? (
                         <p className="p-6 text-sm text-[#7B808F]">Nenhuma O.S. neste filtro. Crie uma O.S. ou solte o filtro.</p>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm text-left">
+                        <>
+                            {/* Cartões mobile (< md) */}
+                            <div className="md:hidden divide-y divide-[#262A33]">
+                                {linhas.map((row) => (
+                                    <button
+                                        key={row.grupoId}
+                                        type="button"
+                                        onClick={() => setFicha(row)}
+                                        className={`w-full text-left p-3.5 space-y-1.5 cursor-pointer hover:bg-[#1F232B]/70 ${row.atrasada ? 'bg-[rgba(200,85,88,0.06)]' : ''}`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="font-medium text-sm text-[#E7E9ED] truncate">{row.titulo || 'S/N'}</div>
+                                                <div className="text-[11px] text-[#7B808F] truncate">
+                                                    {row.cliente || '—'} · {row.isMolde ? `Molde (${row.kanbans.length})` : 'Avulsa'}
+                                                </div>
+                                            </div>
+                                            {row.prazo && (
+                                                <span className={`text-[11px] font-mono shrink-0 ${row.atrasada ? 'text-[#C85558] font-semibold' : 'text-[#9DA2AE]'}`}>
+                                                    {String(row.prazo).slice(0, 10)}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="text-xs text-[#9DA2AE] truncate">{gargaloTexto(row)}</div>
+                                        <div className="flex items-center justify-between text-xs pt-0.5">
+                                            <span className="text-[#D97D3D] font-mono">{formatarMoedaBRL(row.custoHora)}</span>
+                                            {row.orcado != null && (
+                                                <span className="text-[#565B68] font-mono">Orç. {formatarMoedaBRL(row.orcado)}</span>
+                                            )}
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Tabela desktop (md+) */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="w-full text-sm text-left">
                                 <thead className="text-[10px] uppercase text-[#565B68] bg-[#1F232B]">
                                     <tr>
                                         <th className="px-3 py-2 font-medium">O.S.</th>
@@ -348,7 +405,8 @@ export default function Carteira({ onNavigate }) {
                                     ))}
                                 </tbody>
                             </table>
-                        </div>
+                            </div>
+                        </>
                     )}
                 </div>
             )}

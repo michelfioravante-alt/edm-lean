@@ -4,10 +4,10 @@ import { brl } from '../../utils/dashboardMetrics';
 import { barOpts, CHART, vGradient } from '../../utils/chartTheme';
 import ChartCard, { ChartEmpty } from './ChartCard';
 
-export default function OrcadoVsCustoChart({ orcado, custo, margem }) {
+export default function OrcadoVsCustoChart({ orcado = 0, custo = 0, margem = 0, comOrcado = 0, semOrcado = 0 }) {
     const colors = [CHART.ok, CHART.brand, margem >= 0 ? '#7B9EC9' : CHART.alert];
     const data = {
-        labels: ['Orçado', 'Máquina', 'Margem'],
+        labels: ['Orçado', 'Custo máq.', 'Margem'],
         datasets: [{
             data: [orcado, custo, margem],
             backgroundColor: (ctx) => {
@@ -25,12 +25,16 @@ export default function OrcadoVsCustoChart({ orcado, custo, margem }) {
         },
     };
 
+    const subtitle = comOrcado > 0
+        ? `Apenas ${comOrcado} O.S. com valor orçado${semOrcado > 0 ? ` (${semOrcado} sem preço fora do cálculo)` : ''}`
+        : 'Valor orçado contra horas × tarifa nas O.S. precificadas';
+
     return (
-        <ChartCard title="Orçado × máquina" subtitle="Valor da O.S. contra horas × tarifa do setor" badge="R$">
-            {orcado > 0 || custo > 0 ? (
+        <ChartCard title="Orçado × custo (margem)" subtitle={subtitle} badge="R$">
+            {comOrcado > 0 ? (
                 <Bar data={data} options={options} />
             ) : (
-                <ChartEmpty>Preencha o orçado na carteira para ver margem neste recorte.</ChartEmpty>
+                <ChartEmpty>Preencha o valor orçado nas O.S. para acompanhar a margem real.</ChartEmpty>
             )}
         </ChartCard>
     );

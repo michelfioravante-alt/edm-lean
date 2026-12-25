@@ -1,4 +1,12 @@
-import { horasKanban, custoHoraKanban, rankingFornecedoresExternos, atrasadaOs } from '../constants/osWorkflow';
+import {
+    agruparCarteira,
+    atrasadaOs,
+    custoHoraKanban,
+    horasKanban,
+    progressoMolde,
+    rankingFornecedoresExternos,
+    venceHojeOs,
+} from '../constants/osWorkflow';
 
 export function setorDaOs(os) {
     return os?.setor || 'CNC';
@@ -58,7 +66,7 @@ export function ehRefugo(os) {
 
 export function horasPausaOs(os, agoraMs = Date.now()) {
     const hist = os?.historico_pausas || [];
-    let h = hist.reduce((s, p) => s + Math.max(0, Number(p.duracaoHoras ?? p.duracaoHoras ?? p.duracao_horas) || 0), 0);
+    let h = hist.reduce((s, p) => s + Math.max(0, Number(p.duracaoHoras ?? p.duracao_horas) || 0), 0);
     if (os?.is_pausado) {
         const t = new Date(os.data_pausa).getTime();
         if (!Number.isNaN(t)) h += Math.max(0, (agoraMs - t) / (1000 * 60 * 60));
@@ -90,13 +98,24 @@ export function pipelineWip(kanban, setor) {
         { key: 'aFazer', label: 'Fila' },
         { key: 'setup', label: 'Set-up' },
         { key: 'emCorte', label: 'Máquina' },
-        { key: 'afericao', label: 'Aferição' },
+        { key: 'afericao', label: 'Inspeção' },
     ];
     return cols.map((c) => {
         const list = kanban[c.key] || [];
         const n = setor && setor !== 'TODOS' ? list.filter((os) => setorDaOs(os) === setor).length : list.length;
         return { ...c, n };
     });
+}
+
+function fimDoDiaPrazo(prazoRaw) {
+    if (!prazoRaw) return null;
+    const s = String(prazoRaw).trim();
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(s)
+        ? new Date(`${s}T23:59:59.999`)
+        : new Date(s);
+    if (Number.isNaN(d.getTime())) return null;
+    if (!/T\d{2}:/.test(s)) d.setHours(23, 59, 59, 999);
+    return d;
 }
 
 export function agregarKpis(concluidas, ativas, config) {
@@ -108,18 +127,72 @@ export function agregarKpis(concluidas, ativas, config) {
     let valorPausa = 0;
     let orcado = 0;
     let custoMaquina = 0;
+    let custoDasOrcadas = 0;
+    let osComOrcadoN = 0;
+    let osSemOrcadoN = 0;
+    let noPrazoN = 0;
+    let atrasadasConcluidasN = 0;
+    let retrabalhoN = 0;
+    let custoRetrabalho = 0;
+    let pecasConcluidas = 0;
+
+    // Acumuladores de composição do Lead Time
+    let sumFila = 0;
+    let sumSetup = 0;
+    let sumCorte = 0;
+    let sumInspecao = 0;
+    let sumPausa = 0;
+    let leadCount = 0;
+
+    const evolucaoMapa = new Map();
     const camSeries = [];
 
-    concluidas.forEach((os) => {
+    const concluidasOrd = [...(concluidas || [])].sort((a, b) => {
+        const ta = dataConclusao(a)?.getTime() || 0;
+        const tb = dataConclusao(b)?.getTime() || 0;
+        return ta - tb;
+    });
+
+    concluidasOrd.forEach((os) => {
         const h = horasKanban(os);
         const $ = custoHoraKanban(os, config);
         const realCam = h.setupReal + h.corteReal;
-        planH += h.estimadas;
-        realCamH += realCam;
+        const pausaH = horasPausaOs(os);
+        const qtd = Math.max(1, Number(os.quantidade) || 1);
+        pecasConcluidas += qtd;
+
+        // Só entra em eficiência CAM os setores que usam CAM (CNC / EDM_FIO)
+        const sOs = setorDaOs(os);
+        if (sOs !== 'CONVENCIONAL' && sOs !== 'EXTERNO') {
+            planH += h.estimadas;
+            realCamH += realCam;
+            if (h.estimadas > 0 || realCam > 0) {
+                camSeries.push({
+                    label: os.codigo_peca || String(os.id).slice(-4),
+                    cam: Number(h.estimadas.toFixed(2)),
+                    real: Number(realCam.toFixed(2)),
+                    eficiencia: h.eficienciaCam,
+                });
+            }
+        }
+
         custoMaquina += $.custo;
         const vo = Number(os.valor_orcado);
-        if (Number.isFinite(vo) && vo > 0) orcado += vo;
-        valorPausa += horasPausaOs(os) * $.rate;
+        if (Number.isFinite(vo) && vo > 0) {
+            orcado += vo;
+            custoDasOrcadas += $.custo;
+            osComOrcadoN += 1;
+        } else {
+            osSemOrcadoN += 1;
+        }
+
+        valorPausa += pausaH * $.rate;
+
+        if (os.is_retrabalho) {
+            retrabalhoN += 1;
+            custoRetrabalho += $.custo;
+        }
+
         if (ehAprovada(os)) {
             valorCorte += h.corteReal * $.rate;
             valorTrabalho += realCam * $.rate;
@@ -128,12 +201,40 @@ export function agregarKpis(concluidas, ativas, config) {
         } else {
             valorTrabalho += realCam * $.rate;
         }
-        camSeries.push({
-            label: os.codigo_peca || String(os.id).slice(-4),
-            cam: Number(h.estimadas.toFixed(2)),
-            real: Number(realCam.toFixed(2)),
-            eficiencia: h.eficienciaCam,
-        });
+
+        // OTD (no prazo vs atrasada)
+        const dtFim = dataConclusao(os);
+        const dtPrazo = fimDoDiaPrazo(os.prazo_entrega);
+        if (dtFim && dtPrazo) {
+            if (dtFim.getTime() <= dtPrazo.getTime()) noPrazoN += 1;
+            else atrasadasConcluidasN += 1;
+        }
+
+        // Composição do Lead Time
+        if (os.created_at && os.timestamp_entrada_concluido) {
+            const totalHrs = (new Date(os.timestamp_entrada_concluido) - new Date(os.created_at)) / 3600000;
+            if (Number.isFinite(totalHrs) && totalHrs >= 0) {
+                const execTotal = h.setupReal + h.corteReal + h.afericaoReal + pausaH;
+                const filaH = Math.max(0, totalHrs - execTotal);
+                sumFila += filaH;
+                sumSetup += h.setupReal;
+                sumCorte += h.corteReal;
+                sumInspecao += h.afericaoReal;
+                sumPausa += pausaH;
+                leadCount += 1;
+            }
+        }
+
+        // Evolução diária
+        if (dtFim) {
+            const chave = `${dtFim.getFullYear()}-${String(dtFim.getMonth() + 1).padStart(2, '0')}-${String(dtFim.getDate()).padStart(2, '0')}`;
+            const label = `${String(dtFim.getDate()).padStart(2, '0')}/${String(dtFim.getMonth() + 1).padStart(2, '0')}`;
+            const prev = evolucaoMapa.get(chave) || { chave, label, os: 0, pecas: 0, horas: 0 };
+            prev.os += 1;
+            prev.pecas += qtd;
+            prev.horas += realCam;
+            evolucaoMapa.set(chave, prev);
+        }
     });
 
     ativas.forEach((os) => {
@@ -143,9 +244,11 @@ export function agregarKpis(concluidas, ativas, config) {
 
     const aprovadas = concluidas.filter(ehAprovada).length;
     const aferidas = concluidas.filter((o) => resultadoAfericao(o)).length;
-    // Sem aferição / sem horas CAM+reais → null (UI mostra "—", não infla com 100%)
     const fpy = aferidas > 0 ? (aprovadas / aferidas) * 100 : null;
     const oee = planH > 0 && realCamH > 0 ? Math.min((planH / realCamH) * 100, 999) : null;
+    const comPrazoN = noPrazoN + atrasadasConcluidasN;
+    const otd = comPrazoN > 0 ? (noPrazoN / comPrazoN) * 100 : null;
+    const taxaRetrabalho = concluidas.length > 0 ? (retrabalhoN / concluidas.length) * 100 : null;
 
     const leads = concluidas.map((os) => {
         const ini = os.created_at;
@@ -156,23 +259,49 @@ export function agregarKpis(concluidas, ativas, config) {
     }).filter((x) => x != null);
     const leadMedio = leads.length ? leads.reduce((a, b) => a + b, 0) / leads.length : 0;
 
+    const composicaoLead = leadCount > 0 ? {
+        amostras: leadCount,
+        fila: Number((sumFila / leadCount).toFixed(2)),
+        setup: Number((sumSetup / leadCount).toFixed(2)),
+        corte: Number((sumCorte / leadCount).toFixed(2)),
+        inspecao: Number((sumInspecao / leadCount).toFixed(2)),
+        pausa: Number((sumPausa / leadCount).toFixed(2)),
+    } : null;
+
+    const evolucaoSerie = Array.from(evolucaoMapa.values())
+        .sort((a, b) => a.chave.localeCompare(b.chave))
+        .slice(-14)
+        .map((r) => ({ ...r, horas: Number(r.horas.toFixed(2)) }));
+
     return {
         planH,
         realCamH,
         oee,
         fpy,
+        otd,
+        noPrazoN,
+        atrasadasConcluidasN,
+        retrabalhoN,
+        taxaRetrabalho,
+        custoRetrabalho,
         valorCorte,
         valorTrabalho,
         valorRefugo,
         valorPausa,
         orcado,
         custoMaquina,
+        custoDasOrcadas,
+        osComOrcadoN,
+        osSemOrcadoN,
+        margem: osComOrcadoN > 0 ? orcado - custoDasOrcadas : 0,
         leadMedio,
+        composicaoLead,
+        evolucaoSerie,
         camSeries: camSeries.slice(-12),
         atrasadas: ativas.filter(atrasadaOs).length,
         wip: ativas.length,
         concluidasN: concluidas.length,
-        margem: orcado - custoMaquina,
+        pecasConcluidas,
     };
 }
 
@@ -183,8 +312,51 @@ export function metricasPorSetor(concluidas, config) {
     });
 }
 
-export function rankingFornecedoresDash(kanban) {
-    return rankingFornecedoresExternos(kanban);
+export function rankingFornecedoresDash(concluidas = [], ativas = []) {
+    return rankingFornecedoresExternos({
+        concluido: concluidas,
+        aFazer: ativas.filter((o) => o.status === 'A fazer'),
+        setup: ativas.filter((o) => o.status === 'Set-up'),
+        emCorte: ativas.filter((o) => o.status === 'Em Usinagem'),
+        afericao: ativas.filter((o) => o.status === 'Inspeção'),
+    });
+}
+
+export function saudeMoldesAtivos(kanban, moldesDb = [], config = {}) {
+    const grupos = agruparCarteira(kanban, config).filter((g) => g.isMolde && !g.entregue);
+    const codigos = new Set(grupos.map((g) => String(g.head?.codigo_molde || g.titulo || '').trim().toUpperCase()));
+    const vaziosAtivos = (moldesDb || []).filter((m) => {
+        const cod = String(m.codigo || '').trim().toUpperCase();
+        return cod && !codigos.has(cod) && m.status !== 'entregue' && m.status !== 'arquivado';
+    });
+
+    let noPrazo = 0;
+    let venceHoje = 0;
+    let atrasados = 0;
+    let somaPct = 0;
+    const total = grupos.length + vaziosAtivos.length;
+
+    grupos.forEach((g) => {
+        somaPct += progressoMolde(g.kanbans || []);
+        if (g.atrasada && !g.tudoPronto) atrasados += 1;
+        else if (!g.tudoPronto && (venceHojeOs(g.head) || (g.kanbans || []).some(venceHojeOs))) venceHoje += 1;
+        else noPrazo += 1;
+    });
+
+    vaziosAtivos.forEach((m) => {
+        const fake = { prazo_entrega: m.prazo_entrega, status: 'A fazer' };
+        if (atrasadaOs(fake)) atrasados += 1;
+        else if (venceHojeOs(fake)) venceHoje += 1;
+        else noPrazo += 1;
+    });
+
+    return {
+        total,
+        noPrazo,
+        venceHoje,
+        atrasados,
+        progressoMedio: total > 0 ? Math.round(somaPct / total) : 0,
+    };
 }
 
 export function mesesPassados(n = 6) {

@@ -462,3 +462,136 @@ input[type="date"].edm-date-input::-webkit-calendar-picker-indicator {
 input[type="date"].edm-date-input::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
 }
+
+/* ============================================================================
+   MODO CLARO (html[data-theme="light"])
+   Mapeia tokens e classes escuras usadas no app mantendo alto contraste
+   ============================================================================ */
+html[data-theme="light"] {
+  --bg-base: #F3F5F8;
+  --bg-surface: #FFFFFF;
+  --bg-raised: #E9EEF5;
+  --border: #DCE2EC;
+  --border-strong: #C5CEDD;
+  --text-primary: #141821;
+  --text-secondary: #4D5566;
+  --text-tertiary: #6C7588;
+  --text-mono: #364052;
+  --brand: #C96B2B;
+  --ok: #2E855A;
+  --alert: #C03F43;
+  --warn: #B57F26;
+  color-scheme: light;
+}
+
+html[data-theme="light"] body {
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+}
+
+html[data-theme="light"] input:-webkit-autofill,
+html[data-theme="light"] input:-webkit-autofill:hover,
+html[data-theme="light"] input:-webkit-autofill:focus,
+html[data-theme="light"] input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 30px #FFFFFF inset !important;
+  -webkit-text-fill-color: #141821 !important;
+}
+
+html[data-theme="light"] input[type="date"].edm-date-input {
+  color-scheme: light;
+}
+html[data-theme="light"] input[type="date"].edm-date-input::-webkit-calendar-picker-indicator {
+  filter: none;
+}
+
+/* Superfícies */
+html[data-theme="light"] .bg-\[\#111318\],
+html[data-theme="light"] .bg-\[\#0e1014\],
+html[data-theme="light"] .bg-\[\#111318\]\/80,
+html[data-theme="light"] .bg-\[\#111318\]\/90 {
+  background-color: #F3F5F8 !important;
+}
+
+html[data-theme="light"] .bg-\[\#181B22\],
+html[data-theme="light"] .bg-\[\#181B22\]\/80,
+html[data-theme="light"] .bg-\[\#181B22\]\/95,
+html[data-theme="light"] .bg-\[\#181B22\]\/70,
+html[data-theme="light"] .bg-\[\#181B22\]\/60 {
+  background-color: #FFFFFF !important;
+}
+
+html[data-theme="light"] .bg-\[\#1F232B\],
+html[data-theme="light"] .hover\:bg-\[\#1F232B\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#181B22\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#181B22\]\/70:hover {
+  background-color: #E9EEF5 !important;
+}
+
+/* Inputs, selects e textareas sempre brancos no modo claro */
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+  background-color: #FFFFFF !important;
+  color: #141821 !important;
+  border-color: #CBD4E1 !important;
+  color-scheme: light;
+}
+
+/* Bordas e divisores */
+html[data-theme="light"] .border-\[\#262A33\],
+html[data-theme="light"] .divide-\[\#262A33\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #DCE2EC !important;
+}
+
+html[data-theme="light"] .border-\[\#333844\],
+html[data-theme="light"] .hover\:border-\[\#333844\]:hover,
+html[data-theme="light"] .hover\:border-\[\#424856\]:hover {
+  border-color: #C5CEDD !important;
+}
+
+/* Tipografia */
+html[data-theme="light"] .text-\[\#E7E9ED\],
+html[data-theme="light"] .hover\:text-\[\#E7E9ED\]:hover,
+html[data-theme="light"] .text-\[\#C5C8D0\] {
+  color: #141821 !important;
+}
+
+html[data-theme="light"] .text-white:not(.bg-\[\#C85558\]):not(.bg-red-500):not(.bg-\[\#7B808F\]):not(.bg-kanban-green):not(.bg-\[\#4A9D74\]) {
+  color: #141821 !important;
+}
+
+html[data-theme="light"] .text-\[\#9DA2AE\],
+html[data-theme="light"] .hover\:text-\[\#9DA2AE\]:hover,
+html[data-theme="light"] .text-\[\#8B90A0\] {
+  color: #3D4657 !important;
+}
+
+html[data-theme="light"] .text-\[\#7B808F\],
+html[data-theme="light"] .text-\[\#6B7080\] {
+  color: #545E72 !important;
+}
+
+html[data-theme="light"] .text-\[\#565B68\] {
+  color: #6B7488 !important;
+}
+
+/* Preserva texto escuro legível em botões primários âmbar e branco em botões de perigo */
+html[data-theme="light"] .bg-\[\#D97D3D\],
+html[data-theme="light"] .bg-kanban-amber {
+  color: #111318 !important;
+}
+html[data-theme="light"] .bg-\[\#C85558\],
+html[data-theme="light"] .bg-red-500 {
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] .chart-card {
+  background: #FFFFFF;
+  border-color: #DCE2EC;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="light"] .bg-amber-950,
+html[data-theme="light"] .bg-amber-950\/80 {
+  background-color: rgba(217, 125, 61, 0.14) !important;
+}

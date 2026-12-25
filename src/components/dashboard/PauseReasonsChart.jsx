@@ -3,27 +3,29 @@ import { Bar } from 'react-chartjs-2';
 import { barOpts, hGradient } from '../../utils/chartTheme';
 import ChartCard, { ChartEmpty } from './ChartCard';
 
-export default function PauseReasonsChart({ concluidas = [], kanban = {} }) {
+export default function PauseReasonsChart({ concluidas = [], ativas = [] }) {
     const motivoHoras = {};
     const add = (pausas) => {
         (pausas || []).forEach((p) => {
             const motivo = p.motivo?.trim() || 'Não informado';
-            const h = Number(p.duracaoHoras ?? p.duracaoHoras ?? p.duracao_horas) || 0;
+            const h = Number(p.duracaoHoras ?? p.duracao_horas) || 0;
             motivoHoras[motivo] = (motivoHoras[motivo] || 0) + h;
         });
     };
+
     concluidas.forEach((os) => add(os.historico_pausas));
-    const ativas = [...(kanban.setup || []), ...(kanban.emCorte || []), ...(kanban.afericao || [])];
+
     const now = Date.now();
-    ativas.forEach((os) => {
-        if (!(os.is_pausado)) return;
-        const dataPausa = os.data_pausa;
-        if (!dataPausa) return;
-        const t = new Date(dataPausa).getTime();
+    (ativas || []).forEach((os) => {
+        // Inclui pausas já encerradas de O.S. ainda ativas (alinha com KPI Custo de pausas)
+        add(os.historico_pausas);
+        if (!os.is_pausado || !os.data_pausa) return;
+        const t = new Date(os.data_pausa).getTime();
         if (Number.isNaN(t)) return;
         const motivo = os.motivo_pausa || 'Não informado';
         motivoHoras[motivo] = (motivoHoras[motivo] || 0) + Math.max(0, (now - t) / 3600000);
     });
+
     const sorted = Object.entries(motivoHoras).filter(([, h]) => h > 0).sort((a, b) => b[1] - a[1]).slice(0, 7);
 
     const data = {
@@ -43,7 +45,7 @@ export default function PauseReasonsChart({ concluidas = [], kanban = {} }) {
     };
 
     return (
-        <ChartCard title="Tempo morto" subtitle="Horas de pausa por motivo" badge="parada">
+        <ChartCard title="Tempo morto" subtitle="Horas de pausa por motivo (alinhado ao filtro)" badge="parada">
             {sorted.length ? <Bar options={options} data={data} /> : <ChartEmpty>Nenhuma pausa neste recorte.</ChartEmpty>}
         </ChartCard>
     );

@@ -17,8 +17,6 @@ import {
     stepUnidadeEstoque,
     unidadeEstoque,
 } from '../utils/estoque';
-import InsumosLifeChart from '../components/dashboard/InsumosLifeChart';
-import MachineConsumptionChart from '../components/dashboard/MachineConsumptionChart';
 import ConfirmDeleteEstoqueModal from '../components/estoque/ConfirmDeleteEstoqueModal';
 import MovimentarEstoqueModal from '../components/estoque/MovimentarEstoqueModal';
 import EditEstoqueModal from '../components/estoque/EditEstoqueModal';
@@ -31,7 +29,7 @@ function formatarHoraCurta(val) {
     return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function Estoque() {
+export default function Estoque({ onNavigate }) {
     const {
         estoque,
         addEstoqueItem,
@@ -735,12 +733,20 @@ export default function Estoque() {
                 </div>
             </div>
 
-            {/* ---------- RELATÓRIOS ANALÍTICOS DE INSUMOS ---------- */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 pt-6 border-t border-[#262A33]">
-                {((isProgrammerLocked && effectiveSector === 'EDM_FIO') || (!isProgrammerLocked && (setorFiltro === 'TODOS' || setorFiltro === 'EDM_FIO'))) && (
-                    <InsumosLifeChart />
+            {/* Atalho limpo para os gráficos no Dashboard (evita duplicar os mesmos gráficos aqui) */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[#181B22] border border-[#262A33] rounded-xl px-4 py-3">
+                <p className="text-xs text-[#9DA2AE]">
+                    Gráficos de vida útil de consumíveis, trocas por máquina e ranking de quebras estão centralizados em <strong className="text-[#E7E9ED]">Indicadores</strong>.
+                </p>
+                {onNavigate && (
+                    <button
+                        type="button"
+                        onClick={() => onNavigate('dashboard')}
+                        className="text-xs font-semibold text-[#D97D3D] hover:underline shrink-0 cursor-pointer"
+                    >
+                        Abrir Indicadores →
+                    </button>
                 )}
-                <MachineConsumptionChart />
             </div>
 
             <ConfirmDeleteEstoqueModal

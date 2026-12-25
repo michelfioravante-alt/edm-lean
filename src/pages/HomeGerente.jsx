@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
     AlertTriangle, ArrowRight, Bell, CheckCircle2, Clock,
-    CircleHelp, Package, PauseCircle, Plus,
+    CircleHelp, Cpu, Package, PauseCircle, Plus,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import NovaOSForm from '../components/kanban/NovaOSForm';
-import { kanbanPrecisaProgramar, labelSetor } from '../constants/osWorkflow';
+import { kanbanEmFila, kanbanPrecisaProgramar, labelSetor } from '../constants/osWorkflow';
 import { formatarMoedaBRL } from '../utils/formatters';
-import { montarHomeGerente } from '../utils/homeGerente';
+import { montarHomeGerente, montarMaquinasAoVivo } from '../utils/homeGerente';
 
 const TONE_CLS = {
     danger: 'border-[#C85558]/40 bg-[rgba(200,85,88,0.08)]',
@@ -25,6 +25,13 @@ const VALUE_CLS = {
     neutral: 'text-[#E7E9ED]',
 };
 
+const MAQ_ESTADO_CLS = {
+    corte: { dot: 'bg-[#4A9D74]', badge: 'text-[#4A9D74] border-[#4A9D74]/40 bg-[#4A9D74]/10' },
+    setup: { dot: 'bg-[#C99A4A]', badge: 'text-[#C99A4A] border-[#C99A4A]/40 bg-[#C99A4A]/10' },
+    pausada: { dot: 'bg-[#C85558]', badge: 'text-[#C85558] border-[#C85558]/40 bg-[#C85558]/10' },
+    livre: { dot: 'bg-[#565B68]', badge: 'text-[#7B808F] border-[#262A33] bg-[#111318]' },
+};
+
 function gargaloCurto(row) {
     if (row.tudoPronto) return 'Conjunto pronto';
     if (row.passoAberto?.kind === 'marco') return `${row.passoAberto.label} (marco)`;
@@ -39,7 +46,7 @@ function QueueCard({ titulo, vazio, itens, onOpen, onVerTodas }) {
         <div className="border border-[#262A33] rounded-[10px] bg-[#181B22] flex flex-col min-h-[220px]">
             <div className="px-3.5 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">{titulo}</h3>
-                <button type="button" onClick={onVerTodas} className="text-[10px] text-[#D97D3D] font-semibold cursor-pointer">
+                <button type="button" onClick={onVerTodas} className="text-[10px] text-[#D97D3D] font-semibold cursor-pointer hover:underline">
                     Ver todas
                 </button>
             </div>
@@ -92,12 +99,15 @@ function ChaoAgoraPainel({ faixa, onSetor, setorFiltro }) {
 
     return (
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-[#565B68]">
-            <span className="text-[10px] uppercase tracking-wider text-[#7B808F]">Chão</span>
+            <span className="text-[10px] uppercase tracking-wider text-[#7B808F]">
+                Chão <span className="normal-case text-[#565B68]">(Fila · Setup · Corte · Insp.)</span>
+            </span>
             {linhas.map((l) => (
                 <button
                     key={l.id}
                     type="button"
                     onClick={() => onSetor(l.id)}
+                    title={`Abrir Kanban de ${l.label}`}
                     className="inline-flex items-baseline gap-1.5 hover:text-[#9DA2AE] transition-colors cursor-pointer"
                 >
                     <span>{l.label}</span>
@@ -105,7 +115,7 @@ function ChaoAgoraPainel({ faixa, onSetor, setorFiltro }) {
                         {l.nums.map((n, i) => (
                             <React.Fragment key={i}>
                                 {i > 0 ? <span className="text-[#333844] mx-0.5">·</span> : null}
-                                <span className={n > 0 ? 'text-[#9DA2AE]' : ''}>{n}</span>
+                                <span className={n > 0 ? 'text-[#9DA2AE] font-semibold' : ''}>{n}</span>
                             </React.Fragment>
                         ))}
                     </span>
@@ -118,10 +128,14 @@ function ChaoAgoraPainel({ faixa, onSetor, setorFiltro }) {
 export default function HomeGerente({ onNavigate }) {
     const kanban = useAppStore((s) => s.kanban);
     const estoque = useAppStore((s) => s.estoque);
+    const maquinas = useAppStore((s) => s.maquinas);
     const config = useAppStore((s) => s.configuracoesGlobais);
     const irParaKanban = useAppStore((s) => s.irParaKanban);
     const setActiveSector = useAppStore((s) => s.setActiveSector);
     const pedirFiltroCarteira = useAppStore((s) => s.pedirFiltroCarteira);
+    const setMoldeDeepLinkCodigo = useAppStore((s) => s.setMoldeDeepLinkCodigo);
+    const setOsDeepLinkId = useAppStore((s) => s.setOsDeepLinkId);
+    const setProgramarOsDeepLinkId = useAppStore((s) => s.setProgramarOsDeepLinkId);
     const [novaOs, setNovaOs] = useState(false);
     const [setorFiltro, setSetorFiltro] = useState('TODOS');
 
@@ -130,19 +144,55 @@ export default function HomeGerente({ onNavigate }) {
         [kanban, estoque, config, setorFiltro],
     );
 
-    const irCarteira = (filtro) => {
-        if (filtro) pedirFiltroCarteira(filtro);
+    const maquinasAoVivo = useMemo(
+        () => montarMaquinasAoVivo(maquinas, kanban, setorFiltro),
+        [maquinas, kanban, setorFiltro],
+    );
+
+    const setorParaCarteira = setorFiltro !== 'TODOS' ? setorFiltro : null;
+
+    const irCarteira = (filtro, fichaGrupoId = null) => {
+        pedirFiltroCarteira(filtro || 'todas', setorParaCarteira, fichaGrupoId);
         onNavigate?.('carteira');
     };
 
+    const abrirMolde = (codigo) => {
+        if (codigo) setMoldeDeepLinkCodigo(String(codigo).trim().toUpperCase());
+        onNavigate?.('moldes');
+    };
+
     const openBoard = (os) => {
+        if (os && kanbanEmFila(os) && os.codigo_molde) {
+            abrirMolde(os.codigo_molde);
+            return;
+        }
         if (os) irParaKanban(os);
         onNavigate?.('kanban');
     };
 
+    const abrirRow = (row) => {
+        const alvo = row.gargalo || row.head;
+        if (row.isMolde && (!alvo || kanbanEmFila(alvo))) {
+            abrirMolde(row.head?.codigo_molde || row.titulo);
+            return;
+        }
+        openBoard(alvo);
+    };
+
     const clicarKpi = (kpi) => {
+        if (kpi.view === 'dashboard') {
+            onNavigate?.('dashboard');
+            return;
+        }
         if (kpi.view === 'kanban') {
-            if (setorFiltro !== 'TODOS') setActiveSector(setorFiltro);
+            if (setorFiltro !== 'TODOS') {
+                setActiveSector(setorFiltro);
+            } else {
+                // Escolhe automaticamente o primeiro setor que realmente tem máquina operando agora
+                const ativa = (kanban.emCorte || []).find((o) => o.setor && o.setor !== 'EXTERNO')
+                    || (kanban.setup || []).find((o) => o.setor && o.setor !== 'EXTERNO');
+                if (ativa?.setor) setActiveSector(ativa.setor);
+            }
             onNavigate?.('kanban');
             return;
         }
@@ -160,7 +210,25 @@ export default function HomeGerente({ onNavigate }) {
             return;
         }
         if (aviso.view === 'carteira') {
-            irCarteira(aviso.filtroCarteira);
+            irCarteira(aviso.filtroCarteira, aviso.fichaGrupoId || null);
+            return;
+        }
+        if (aviso.abrirFicha && aviso.os?.id) {
+            setOsDeepLinkId(aviso.os.id);
+            onNavigate?.('kanban');
+            return;
+        }
+        if (aviso.abrirProgramar && aviso.os?.id) {
+            if (kanbanEmFila(aviso.os) && aviso.os.codigo_molde) {
+                abrirMolde(aviso.os.codigo_molde);
+                return;
+            }
+            setProgramarOsDeepLinkId(aviso.os.id);
+            onNavigate?.('kanban');
+            return;
+        }
+        if (aviso.os && kanbanEmFila(aviso.os) && aviso.os.codigo_molde) {
+            abrirMolde(aviso.os.codigo_molde);
             return;
         }
         openBoard(aviso.os);
@@ -183,7 +251,7 @@ export default function HomeGerente({ onNavigate }) {
                             onClick={() => irCarteira('todas')}
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-semibold cursor-pointer"
                         >
-                            Carteira completa
+                            Ordens de Serviço
                         </button>
                         <button
                             type="button"
@@ -216,7 +284,7 @@ export default function HomeGerente({ onNavigate }) {
                         key={kpi.id}
                         type="button"
                         onClick={() => clicarKpi(kpi)}
-                        className={`text-left rounded-[10px] border px-3 py-3 cursor-pointer hover:border-[#333844] ${TONE_CLS[kpi.tone] || TONE_CLS.neutral}`}
+                        className={`text-left rounded-[10px] border px-3 py-3 cursor-pointer hover:border-[#333844] transition-colors ${TONE_CLS[kpi.tone] || TONE_CLS.neutral}`}
                     >
                         <div className="flex items-start justify-between gap-1.5">
                             <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold leading-snug">{kpi.label}</div>
@@ -246,6 +314,53 @@ export default function HomeGerente({ onNavigate }) {
             </div>
 
             <ChaoAgoraPainel faixa={painel.faixa} onSetor={openSetorKanban} setorFiltro={setorFiltro} />
+
+            {/* VISÃO MÁQUINAS AO VIVO */}
+            {maquinasAoVivo.length > 0 && (
+                <div className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
+                    <div className="px-3.5 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <Cpu className="w-3.5 h-3.5 text-[#4A9D74]" />
+                            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">Máquinas ao vivo</h2>
+                        </div>
+                        <span className="text-[10px] font-mono text-[#565B68]">
+                            {maquinasAoVivo.filter((m) => m.estado !== 'livre').length}/{maquinasAoVivo.length} ocupadas
+                        </span>
+                    </div>
+                    <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {maquinasAoVivo.map((m) => {
+                            const st = MAQ_ESTADO_CLS[m.estado] || MAQ_ESTADO_CLS.livre;
+                            return (
+                                <button
+                                    key={m.id}
+                                    type="button"
+                                    onClick={() => (m.os ? openBoard(m.os) : openSetorKanban(m.setor))}
+                                    className="text-left p-2.5 rounded-lg border border-[#262A33] bg-[#111318] hover:border-[#333844] transition-colors cursor-pointer flex flex-col gap-1.5"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-[#E7E9ED] truncate flex items-center gap-1.5">
+                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${st.dot}`} />
+                                            {m.nome}
+                                        </span>
+                                        <span className="text-[9px] font-mono uppercase text-[#565B68] shrink-0">{labelSetor(m.setor)}</span>
+                                    </div>
+                                    <span className={`self-start text-[10px] font-semibold px-1.5 py-0.5 rounded border truncate max-w-full ${st.badge}`}>
+                                        {m.label}
+                                    </span>
+                                    {m.os ? (
+                                        <p className="text-[11px] text-[#9DA2AE] truncate">
+                                            <strong className="text-[#E7E9ED]">{m.os.codigo_peca || 'O.S.'}</strong>
+                                            {m.os.operador_atual ? ` · ${m.os.operador_atual}` : ''}
+                                        </p>
+                                    ) : (
+                                        <p className="text-[11px] text-[#565B68]">Disponível para setup</p>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
                 <div className="xl:col-span-2 border border-[#262A33] rounded-[10px] bg-[#181B22]">
@@ -294,21 +409,21 @@ export default function HomeGerente({ onNavigate }) {
                         titulo="Atrasando / vence hoje"
                         vazio="Nenhum prazo no vermelho hoje."
                         itens={painel.filas.prazo}
-                        onOpen={(row) => openBoard(row.gargalo || row.head)}
+                        onOpen={abrirRow}
                         onVerTodas={() => irCarteira('atrasando')}
                     />
                     <QueueCard
                         titulo="Travadas"
                         vazio="Nada parado em CAM, pausa ou terceiro."
                         itens={painel.filas.travadas}
-                        onOpen={(row) => openBoard(row.gargalo || row.head)}
-                        onVerTodas={() => irCarteira('a_programar')}
+                        onOpen={abrirRow}
+                        onVerTodas={() => irCarteira('travadas')}
                     />
                     <QueueCard
                         titulo="Pronto / a cobrar"
                         vazio="Nenhuma peça pronta para retirada."
                         itens={painel.filas.prontas}
-                        onOpen={(row) => irCarteira('peca_pronta')}
+                        onOpen={(row) => irCarteira('peca_pronta', row.grupoId)}
                         onVerTodas={() => irCarteira('peca_pronta')}
                     />
                 </div>
@@ -316,7 +431,7 @@ export default function HomeGerente({ onNavigate }) {
 
             <p className="text-[10px] text-[#565B68] flex items-center gap-1.5">
                 <Clock className="w-3 h-3" />
-                Histórico de movimentos continua em Registros. Gráficos da semana ficam no Dashboard executivo.
+                Histórico completo fica em Histórico de O.S. · Gráficos do mês ficam em Indicadores.
             </p>
 
             <NovaOSForm

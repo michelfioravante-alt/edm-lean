@@ -335,7 +335,7 @@ export default function Ferramental() {
                     <Wrench className="text-kanban-amber w-5 h-5" />
                 </div>
                 <div>
-                    <h1 className="text-xl font-semibold text-white">Ferramental CNC & Usinagem</h1>
+                    <h1 className="text-xl font-semibold text-white">Ferramental</h1>
                     <p className="text-[#7B808F] text-xs mt-0.5 max-w-2xl">
                         Peça física (fresa, broca, inserto, macho) com vida útil, alocação em máquina e reafiação. Aceita SKUs de CNC, Torno e Convencional. Quando alocada em uma máquina, soma automaticamente as horas de corte das O.S. concluídas.
                     </p>

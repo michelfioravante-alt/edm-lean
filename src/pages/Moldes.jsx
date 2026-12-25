@@ -219,6 +219,8 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
 export default function Moldes({ onNavigate }) {
     const kanban = useAppStore((s) => s.kanban);
     const moldesDb = useAppStore((s) => s.moldes);
+    const moldeDeepLinkCodigo = useAppStore((s) => s.moldeDeepLinkCodigo);
+    const setMoldeDeepLinkCodigo = useAppStore((s) => s.setMoldeDeepLinkCodigo);
     const clientes = useAppStore((s) => s.clientes);
     const config = useAppStore((s) => s.configuracoesGlobais);
     const editOrdemServico = useAppStore((s) => s.editOrdemServico);
@@ -348,6 +350,18 @@ export default function Moldes({ onNavigate }) {
 
     const contagemAtivos = useMemo(() => grupos.filter((g) => g.moldeStatus !== 'entregue').length, [grupos]);
     const contagemEntregues = useMemo(() => grupos.filter((g) => g.moldeStatus === 'entregue').length, [grupos]);
+
+    useEffect(() => {
+        if (!moldeDeepLinkCodigo || !grupos.length) return;
+        const cod = String(moldeDeepLinkCodigo).trim().toUpperCase();
+        const alvo = grupos.find((g) => g.codigo === cod);
+        if (alvo) {
+            setAbaStatus(alvo.moldeStatus === 'entregue' ? 'entregues' : 'ativos');
+            setBusca('');
+            setSelecionado(alvo.grupoId);
+        }
+        setMoldeDeepLinkCodigo(null);
+    }, [moldeDeepLinkCodigo, grupos, setMoldeDeepLinkCodigo]);
 
     useEffect(() => {
         if (!gruposFiltrados.length) {

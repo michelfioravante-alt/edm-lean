@@ -176,9 +176,9 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             value: wipRs,
             money: true,
             hint: `${open.length} kanban(s) abertos`,
-            legend: 'Dinheiro parado no chão: horas (reais se já cronometrou, senão CAM) × tarifa do setor — setup+corte+aferição. Diferente do Dashboard, que mostra WIP em quantidade de peças.',
+            legend: 'Dinheiro parado no chão: horas (reais se já cronometrou, senão CAM) × tarifa do setor — setup+corte+aferição. Clique para ver indicadores completos.',
             tone: 'neutral',
-            filtroCarteira: 'todas',
+            view: 'dashboard',
         },
     ];
 
@@ -204,6 +204,9 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             detalhe: row.aProgramar ? 'Ainda está a programar' : (row.cliente || ''),
             acao: row.aProgramar ? 'Programar' : 'Ver quadro',
             os: row.gargalo || row.head,
+            isMolde: row.isMolde,
+            codigoMolde: row.head?.codigo_molde || null,
+            abrirProgramar: !!row.aProgramar,
             view: 'kanban',
         });
     });
@@ -231,6 +234,7 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             detalhe: os.motivo_refugo || os.cliente || '',
             acao: 'Ver ficha',
             os,
+            abrirFicha: true,
             view: 'kanban',
         });
     });
@@ -247,6 +251,7 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             detalhe: 'Sem programação e o relógio do cliente corre',
             acao: 'Programar',
             os: row.gargalo || row.head,
+            abrirProgramar: true,
             view: 'kanban',
         });
     });
@@ -287,8 +292,9 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             sev: 'blue',
             titulo: `Conjunto pronto — ${rowTitle(row)}`,
             detalhe: row.cliente ? `Avisar ${row.cliente} / liberar retirada` : 'Liberar retirada',
-            acao: 'Ver carteira',
+            acao: 'Abrir ficha',
             os: row.head,
+            fichaGrupoId: row.grupoId,
             view: 'carteira',
             filtroCarteira: 'peca_pronta',
         });
@@ -312,4 +318,44 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
         faixa,
         silencioso: avisos.filter((a) => a.sev !== 'blue').length === 0,
     };
+}
+
+/** Estado em tempo real de cada máquina cadastrada para a visão "Máquinas ao vivo" da Home. */
+export function montarMaquinasAoVivo(maquinas = [], kanban = {}, setorFiltro = 'TODOS') {
+    const lista = (maquinas || []).filter((m) => {
+        if (!setorFiltro || setorFiltro === 'TODOS') return true;
+        return (m.setor || m.tipo || 'CNC') === setorFiltro;
+    });
+    const emCorte = kanban.emCorte || [];
+    const emSetup = kanban.setup || [];
+
+    return lista.map((m) => {
+        const setor = m.setor || m.tipo || 'CNC';
+        const osCorte = emCorte.find((o) => o.maquina_nome === m.nome && !o.is_pausado)
+            || emCorte.find((o) => o.maquina_nome === m.nome);
+        const osSetup = !osCorte
+            ? (emSetup.find((o) => o.maquina_nome === m.nome && !o.is_pausado)
+                || emSetup.find((o) => o.maquina_nome === m.nome))
+            : null;
+        const os = osCorte || osSetup || null;
+
+        let estado = 'livre';
+        let label = 'Livre';
+        if (os) {
+            if (os.is_pausado) {
+                estado = 'pausada';
+                label = os.motivo_pausa ? `Pausada · ${os.motivo_pausa}` : 'Pausada';
+            } else if (osCorte) {
+                estado = 'corte';
+                label = 'Em corte';
+            } else {
+                estado = 'setup';
+                label = 'Em set-up';
+            }
+        }
+        return { id: m.id, nome: m.nome, setor, estado, label, os };
+    }).sort((a, b) => {
+        const rank = { pausada: 0, corte: 1, setup: 2, livre: 3 };
+        return (rank[a.estado] ?? 9) - (rank[b.estado] ?? 9) || String(a.nome).localeCompare(String(b.nome), 'pt-BR');
+    });
 }

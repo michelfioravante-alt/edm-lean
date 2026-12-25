@@ -106,7 +106,15 @@ export default function Layout({ children, activeView, onViewChange }) {
                 onMenuToggle={() => setIsSidebarOpen((prev) => !prev)}
             />
 
-            <div className="flex flex-1 pb-[60px] md:pb-0 relative">
+            <div className="flex flex-1 pb-[76px] md:pb-0 relative">
+                {isSidebarOpen && (
+                    <button
+                        type="button"
+                        aria-label="Fechar menu"
+                        onClick={() => setIsSidebarOpen(false)}
+                        className="md:hidden fixed inset-0 top-[52px] z-30 bg-black/45"
+                    />
+                )}
                 <Sidebar
                     isOpen={isSidebarOpen}
                     onClose={() => setIsSidebarOpen(false)}

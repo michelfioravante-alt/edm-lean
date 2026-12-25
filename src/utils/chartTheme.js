@@ -25,35 +25,66 @@ ChartJS.register(
     Title,
 );
 
-export const CHART = {
-    brand: '#D97D3D',
-    brandSoft: 'rgba(217,125,61,0.18)',
-    ink: '#E7E9ED',
-    muted: '#7B808F',
-    faint: '#565B68',
-    grid: 'rgba(255,255,255,0.045)',
-    surface: '#111318',
-    ok: '#4A9D74',
-    alert: '#C85558',
-    warn: '#C99A4A',
-    steel: '#8B90A0',
-    series: ['#D97D3D', '#4A9D74', '#7B9EC9', '#C99A4A', '#C85558', '#8A6A4A', '#6B7080'],
+const PALETAS = {
+    dark: {
+        brand: '#D97D3D',
+        brandSoft: 'rgba(217,125,61,0.18)',
+        ink: '#E7E9ED',
+        muted: '#7B808F',
+        faint: '#565B68',
+        grid: 'rgba(255,255,255,0.045)',
+        surface: '#111318',
+        tooltipBg: 'rgba(18, 21, 28, 0.94)',
+        tooltipBody: '#C5C8D0',
+        tooltipBorder: 'rgba(255,255,255,0.08)',
+        ok: '#4A9D74',
+        alert: '#C85558',
+        warn: '#C99A4A',
+        steel: '#8B90A0',
+    },
+    light: {
+        brand: '#C96B2B',
+        brandSoft: 'rgba(201,107,43,0.16)',
+        ink: '#141821',
+        muted: '#4D5566',
+        faint: '#6C7588',
+        grid: 'rgba(20,24,33,0.07)',
+        surface: '#FFFFFF',
+        tooltipBg: 'rgba(20, 24, 33, 0.94)',
+        tooltipBody: '#E7E9ED',
+        tooltipBorder: 'rgba(20,24,33,0.12)',
+        ok: '#2E855A',
+        alert: '#C03F43',
+        warn: '#B57F26',
+        steel: '#647085',
+    },
 };
-CHART.ok = CHART.ok;
-CHART.alert = CHART.alert;
-CHART.brand = CHART.brand;
-CHART.steel = CHART.steel;
+
+export const CHART = {
+    ...PALETAS.dark,
+    series: ['#D97D3D', '#4A9D74', '#5B8DEF', '#C99A4A', '#C85558', '#8A6A4A', '#6B7080'],
+};
 
 const FONT = "'IBM Plex Sans', sans-serif";
 const MONO = "'IBM Plex Mono', ui-monospace, monospace";
 
-ChartJS.defaults.color = CHART.muted;
+export function applyChartTheme(mode = 'dark') {
+    const p = mode === 'light' ? PALETAS.light : PALETAS.dark;
+    Object.assign(CHART, p);
+    ChartJS.defaults.color = p.muted;
+    ChartJS.defaults.plugins.legend.labels.color = p.muted;
+    ChartJS.defaults.plugins.tooltip.backgroundColor = p.tooltipBg;
+    ChartJS.defaults.plugins.tooltip.titleColor = '#F3F5F8';
+    ChartJS.defaults.plugins.tooltip.bodyColor = p.tooltipBody;
+    ChartJS.defaults.plugins.tooltip.borderColor = p.tooltipBorder;
+}
+
 ChartJS.defaults.font.family = FONT;
 ChartJS.defaults.font.size = 11;
 ChartJS.defaults.font.weight = '500';
 ChartJS.defaults.borderColor = 'transparent';
 ChartJS.defaults.animation = {
-    duration: 720,
+    duration: 600,
     easing: 'easeOutQuart',
 };
 ChartJS.defaults.layout.padding = { top: 4, right: 4, bottom: 2, left: 2 };
@@ -62,12 +93,7 @@ ChartJS.defaults.plugins.legend.labels.pointStyle = 'rectRounded';
 ChartJS.defaults.plugins.legend.labels.boxWidth = 8;
 ChartJS.defaults.plugins.legend.labels.boxHeight = 8;
 ChartJS.defaults.plugins.legend.labels.padding = 16;
-ChartJS.defaults.plugins.legend.labels.color = CHART.muted;
 ChartJS.defaults.plugins.tooltip.enabled = true;
-ChartJS.defaults.plugins.tooltip.backgroundColor = 'rgba(18, 21, 28, 0.94)';
-ChartJS.defaults.plugins.tooltip.titleColor = CHART.ink;
-ChartJS.defaults.plugins.tooltip.bodyColor = '#C5C8D0';
-ChartJS.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,0.08)';
 ChartJS.defaults.plugins.tooltip.borderWidth = 1;
 ChartJS.defaults.plugins.tooltip.cornerRadius = 8;
 ChartJS.defaults.plugins.tooltip.padding = 12;
@@ -83,6 +109,14 @@ ChartJS.defaults.elements.point.radius = 0;
 ChartJS.defaults.elements.point.hoverRadius = 5;
 ChartJS.defaults.elements.point.hitRadius = 12;
 ChartJS.defaults.elements.point.hoverBorderWidth = 2;
+
+if (typeof window !== 'undefined') {
+    const initial = localStorage.getItem('edm_theme') === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = initial;
+    applyChartTheme(initial);
+} else {
+    applyChartTheme('dark');
+}
 
 export function vGradient(ctx, from, to) {
     const { chart, chartArea } = ctx;
@@ -177,6 +211,6 @@ export function doughnutOpts({ cutout = '74%' } = {}) {
                 labels: { padding: 14, color: CHART.muted },
             },
         },
-        animation: { animateRotate: true, animateScale: true, duration: 800 },
+        animation: { animateRotate: true, animateScale: true, duration: 700 },
     };
 }

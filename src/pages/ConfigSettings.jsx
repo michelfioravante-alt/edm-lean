@@ -4,14 +4,15 @@ import { useAuthStore } from '../store/useAuthStore';
 import Button from '../components/common/Button';
 import { 
     Plus, Trash2, Settings2, Zap, ShieldCheck, Users, Monitor, 
-    DollarSign, Copy, Wrench, Clock, RefreshCw, Cpu, Layers 
+    DollarSign, Copy, Wrench, Clock, RefreshCw, Cpu, Layers, Sparkles, Database,
 } from 'lucide-react';
+import { demoSeedService } from '../services/demoSeedService';
 import { ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../constants/cncProcess';
 import { TIPOS_SERVICO_EXTERNO, rotuloTipoServicoExterno, slugEtapaPersonalizada } from '../constants/osWorkflow';
 import { PAPEIS_CONVITE, papelFromId, rotuloPapelConvite, gerarPinConvite, pinConviteLivre } from '../utils/papeisAcesso';
 import { rotinasParaSetor, rotinaPorId, rotuloSetorMaquina, agruparMaquinasPorSetor } from '../constants/rotinasManutencao';
 
-export default function ConfigSettings() {
+export default function ConfigSettings({ onNavigate }) {
     const {
         configuracoesGlobais, salvarConfiguracoes, salvarEtapasPersonalizadas,
         fetchConfiguracoes, fetchMaquinas, fetchOperadores, fetchProgramadores, fetchAutoKanbans, fetchUsuarios, fetchConvites,
@@ -56,6 +57,65 @@ export default function ConfigSettings() {
     const [modoMagazineLocal, setModoMagazineLocal] = useState(configuracoesGlobais?.modoMagazineDefault || 'individual');
     const [baixaEstoqueSetupLocal, setBaixaEstoqueSetupLocal] = useState(configuracoesGlobais?.baixaEstoqueNoSetup ?? false);
     const [novaEtapaCfg, setNovaEtapaCfg] = useState('');
+    const [demoBusy, setDemoBusy] = useState(false);
+    const [temDemo, setTemDemo] = useState(false);
+
+    useEffect(() => {
+        demoSeedService.temDadosDemo().then(setTemDemo).catch(() => {});
+    }, []);
+
+    const recarregarTudoAposDemo = async () => {
+        const s = useAppStore.getState();
+        await Promise.all([
+            s.fetchMaquinas?.(),
+            s.fetchOperadores?.(),
+            s.fetchProgramadores?.(),
+            s.fetchClientes?.(),
+            s.fetchFornecedores?.(),
+            s.fetchMoldes?.(),
+            s.fetchEstoque?.(),
+            s.fetchMovimentacoesEstoque?.(),
+            s.fetchHistoricoConsumiveis?.(),
+            s.fetchHistoricoQuebrasEstoque?.(),
+            s.fetchFerramentasMaquina?.(),
+            s.fetchFerramental?.().catch(() => {}),
+            s.fetchKanbanDadosInicial?.(),
+        ]);
+    };
+
+    const handlePreencherDemo = async () => {
+        if (demoBusy) return;
+        setDemoBusy(true);
+        try {
+            const res = await demoSeedService.preencherDadosDemo();
+            await recarregarTudoAposDemo();
+            setTemDemo(true);
+            setToastMsg(`Dados de exemplo carregados (${res.totalOs} O.S., moldes, máquinas, insumos e ferramental).`);
+            setTimeout(() => setToastMsg(''), 5000);
+        } catch (err) {
+            setToastMsg('Erro ao gerar dados de exemplo: ' + (err?.message || 'falha inesperada'));
+            setTimeout(() => setToastMsg(''), 5000);
+        } finally {
+            setDemoBusy(false);
+        }
+    };
+
+    const handleLimparDemo = async () => {
+        if (demoBusy) return;
+        setDemoBusy(true);
+        try {
+            await demoSeedService.limparDadosDemo();
+            await recarregarTudoAposDemo();
+            setTemDemo(false);
+            setToastMsg('Todos os dados de exemplo [DEMO] foram removidos.');
+            setTimeout(() => setToastMsg(''), 4000);
+        } catch (err) {
+            setToastMsg('Erro ao limpar dados de exemplo: ' + (err?.message || 'falha inesperada'));
+            setTimeout(() => setToastMsg(''), 5000);
+        } finally {
+            setDemoBusy(false);
+        }
+    };
 
     // Sincroniza o estado local sempre que configuracoesGlobais for carregado/atualizado
     useEffect(() => {
@@ -712,6 +772,63 @@ export default function ConfigSettings() {
                                     </Button>
                                 </div>
                             </form>
+                        </div>
+                    </div>
+
+                    {/* Dados de demonstração para validar gráficos e telas */}
+                    <div className={cardClasses}>
+                        <div className={headerClasses}>
+                            <div className="flex items-center gap-3">
+                                <Sparkles className="text-kanban-amber w-5 h-5" />
+                                <div>
+                                    <h3 className="text-sm font-semibold text-white">Dados de demonstração (testar gráficos)</h3>
+                                    <p className="text-xs text-[#7B808F]">
+                                        Cria O.S., moldes, máquinas, pausas, refugo, insumos e ferramental fictícios marcados com <code className="font-mono text-[#D97D3D]">[DEMO]</code>.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <p className="text-xs text-[#9DA2AE] max-w-2xl leading-relaxed">
+                                Ideal para visualizar todos os indicadores (OTD, Composição do Lead Time, Evolução de produção, Margem, Pausas, Quebras e Máquinas ao vivo) sem afetar seus registros reais. Quando terminar, clique em <strong>Limpar dados [DEMO]</strong> para apagar somente os itens de teste.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="md"
+                                    disabled={demoBusy}
+                                    onClick={handlePreencherDemo}
+                                >
+                                    <Database className="w-4 h-4 mr-1.5" />
+                                    {demoBusy ? 'Processando…' : (temDemo ? 'Recriar dados de exemplo' : 'Preencher dados de exemplo')}
+                                </Button>
+                                {temDemo && (
+                                    <>
+                                        {onNavigate && (
+                                            <Button
+                                                type="button"
+                                                variant="secondary"
+                                                size="md"
+                                                disabled={demoBusy}
+                                                onClick={() => onNavigate('dashboard')}
+                                            >
+                                                Ver Indicadores
+                                            </Button>
+                                        )}
+                                        <Button
+                                            type="button"
+                                            variant="danger"
+                                            size="md"
+                                            disabled={demoBusy}
+                                            onClick={handleLimparDemo}
+                                        >
+                                            <Trash2 className="w-4 h-4 mr-1.5" />
+                                            Limpar dados [DEMO]
+                                        </Button>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>

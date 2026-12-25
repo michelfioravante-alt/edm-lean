@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import Button from './Button';
-import { Calculator, Plus, Trash2 } from 'lucide-react';
+import { Calculator, Plus } from 'lucide-react';
 import { calcularTempoPorPasses } from '../../utils/calculadoraEdm';
+import { useAppStore } from '../../store/useAppStore';
+import { formatarMoedaBRL } from '../../utils/formatters';
 
 export default function CalculadoraTempoModal({ onCalculate, onClose, initialQuantidade = 1 }) {
+    const custoHoraEdm = useAppStore((s) => Number(s.configuracoesGlobais?.custoHoraEdm) || 120);
     const [perimetro, setPerimetro] = useState('');
     const [passes, setPasses] = useState([{ id: 1, rendimento: '' }]);
     const [percentual, setPercentual] = useState(100);
@@ -130,12 +133,13 @@ export default function CalculadoraTempoModal({ onCalculate, onClose, initialQua
                 </div>
             </div>
 
-            <div className="bg-[#181B22] border-2 border-[#333844] rounded-xl p-4 flex justify-between items-center shadow-lg mt-4">
+            <div className="bg-[#181B22] border-2 border-[#333844] rounded-xl p-4 flex flex-wrap justify-between items-center gap-3 shadow-lg mt-4">
                 <div className="flex flex-col">
-                    <span className="text-sm font-bold text-[#E7E9ED] mb-1">Tempo Total Estimado (Lote):</span>
-                    {passes.length > 1 && (
-                        <span className="text-xs text-[#565B68]">Soma de {passes.length} passes p/ {quantidade} peças</span>
-                    )}
+                    <span className="text-sm font-bold text-[#E7E9ED] mb-0.5">Tempo Total Estimado (Lote):</span>
+                    <span className="text-xs text-[#7B808F]">
+                        {passes.length > 1 ? `${passes.length} passes p/ ${quantidade} peça(s) · ` : ''}
+                        Custo est. EDM: <strong className="text-[#4A9D74]">{formatarMoedaBRL(((resultado.totalMinutos || 0) / 60) * custoHoraEdm)}</strong>
+                    </span>
                 </div>
                 <span className="text-2xl font-semibold text-white bg-[#1F232B] border-2 border-[#333844] px-4 py-1.5 rounded-lg shadow-inner">
                     {resultado.horas}h {resultado.minutos.toString().padStart(2, '0')}m
@@ -143,8 +147,10 @@ export default function CalculadoraTempoModal({ onCalculate, onClose, initialQua
             </div>
 
             <div className="pt-4 flex justify-end gap-3 border-t border-[#262A33] mt-5">
-                <Button variant="outline" size="md" onClick={onClose} className="w-1/3">Fechar</Button>
-                <Button variant="primary" size="md" onClick={handleApply} className="w-2/3 shadow-md">Aplicar na Ordem</Button>
+                <Button variant="outline" size="md" onClick={onClose} className={onCalculate ? 'w-1/3' : 'w-full'}>Fechar</Button>
+                {onCalculate && (
+                    <Button variant="primary" size="md" onClick={handleApply} className="w-2/3 shadow-md">Aplicar na Ordem</Button>
+                )}
             </div>
         </div>
     );

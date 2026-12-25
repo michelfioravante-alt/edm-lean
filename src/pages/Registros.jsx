@@ -208,11 +208,11 @@ export default function Registros() {
                         <History className="w-5 h-5 text-kanban-amber" />
                     </div>
                     <div>
-                        <h2 className="text-xl font-semibold text-white">Histórico e registros</h2>
+                        <h2 className="text-xl font-semibold text-white">Histórico de O.S.</h2>
                         <p className="text-xs text-[#7B808F] mt-0.5">
                             {role === 'admin'
-                                ? 'Todas as O.S. da fábrica.'
-                                : `Somente o setor ${activeSector === 'EDM_FIO' ? 'eletrofio' : 'CNC'}. O histórico completo fica com o gestor.`}
+                                ? 'Todas as O.S. da fábrica (ativas, concluídas e canceladas).'
+                                : `Somente o setor ${activeSector === 'EDM_FIO' ? 'eletrofio' : activeSector === 'CONVENCIONAL' ? 'convencional' : 'CNC'}. O histórico completo fica com o gestor.`}
                         </p>
                     </div>
                 </div>

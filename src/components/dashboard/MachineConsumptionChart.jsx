@@ -10,12 +10,21 @@ function nomeMaquina(maquinas, id) {
     return maquinas.find((m) => m.id === id)?.nome || 'Removida';
 }
 
-export default function MachineConsumptionChart({ periodo }) {
+export default function MachineConsumptionChart({ periodo, setorFilter = 'TODOS' }) {
     const historicoConsumiveis = useAppStore((s) => s.historicoConsumiveis);
     const maquinas = useAppStore((s) => s.maquinas);
 
+    const idsMaquinasSetor = useMemo(() => {
+        if (!setorFilter || setorFilter === 'TODOS') return null;
+        return new Set((maquinas || []).filter((m) => (m.setor || m.tipo || 'CNC') === setorFilter).map((m) => m.id));
+    }, [maquinas, setorFilter]);
+
     const logs = useMemo(() => {
-        const all = historicoConsumiveis || [];
+        const all = (historicoConsumiveis || []).filter((log) => {
+            if (!idsMaquinasSetor) return true;
+            const id = log.maquinaId || log.maquina_id;
+            return id && idsMaquinasSetor.has(id);
+        });
         if (!periodo) return all;
         const now = new Date();
         return all.filter((log) => {
@@ -32,7 +41,7 @@ export default function MachineConsumptionChart({ periodo }) {
             }
             return true;
         });
-    }, [historicoConsumiveis, periodo]);
+    }, [historicoConsumiveis, periodo, idsMaquinasSetor]);
 
     const counts = {};
     logs.forEach((log) => {

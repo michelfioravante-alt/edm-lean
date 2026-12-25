@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     Home, ListTodo, LayoutDashboard, History, Package, Briefcase,
-    ClipboardList, Settings2, Play, Ruler, CheckCircle2, Wrench,
+    ClipboardList, Settings, Settings2, Play, Ruler, CheckCircle2, Wrench,
     FolderKanban, MoreHorizontal, X, Layers,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -21,26 +21,27 @@ function navPorPapel(role) {
                 { id: 'home', label: 'Início', icon: Home },
                 { id: 'kanban', label: 'Kanban', icon: ListTodo },
                 { id: 'moldes', label: 'Moldes', icon: FolderKanban },
-                { id: 'estoque', label: 'Estoque', icon: Package },
+                { id: 'estoque', label: 'Insumos', icon: Package },
             ],
             more: [
-                { id: 'carteira', label: 'Carteira de O.S.', icon: Briefcase },
-                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-                { id: 'registros', label: 'Registros', icon: History },
-                { id: 'ferramental', label: 'Ferramental CNC', icon: Wrench },
+                { id: 'carteira', label: 'Ordens de Serviço', icon: Briefcase },
+                { id: 'dashboard', label: 'Indicadores', icon: LayoutDashboard },
+                { id: 'registros', label: 'Histórico de O.S.', icon: History },
+                { id: 'ferramental', label: 'Ferramental', icon: Wrench },
                 { id: 'clientes', label: 'Clientes', icon: Briefcase },
+                { id: 'configuracoes', label: 'Configurações', icon: Settings },
             ],
         };
     }
     return {
         primary: [
             { id: 'kanban', label: 'Kanban', icon: ListTodo },
-            { id: 'dashboard', label: 'Dash', icon: LayoutDashboard },
-            { id: 'estoque', label: 'Estoque', icon: Package },
+            { id: 'dashboard', label: 'Indicadores', icon: LayoutDashboard },
+            { id: 'estoque', label: 'Insumos', icon: Package },
             { id: 'registros', label: 'Histórico', icon: History },
         ],
         more: [
-            { id: 'ferramental', label: 'Ferramental CNC', icon: Wrench },
+            { id: 'ferramental', label: 'Ferramental', icon: Wrench },
         ],
     };
 }
