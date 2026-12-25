@@ -32,6 +32,7 @@ export default function Board({ onNavigate }) {
     const estoque = useAppStore(state => state.estoque);
     const fornecedores = useAppStore(state => state.fornecedores);
     const kanbanStage = useAppStore(state => state.kanbanStage);
+    const setKanbanStage = useAppStore(state => state.setKanbanStage);
     const activeSector = useAppStore(state => state.activeSector);
     const setActiveSector = useAppStore(state => state.setActiveSector);
 
@@ -597,14 +598,51 @@ export default function Board({ onNavigate }) {
                     </div>
                 </div>
 
+                {/* 2.5 SELETOR DE ETAPAS NO MOBILE (fixo no topo do Kanban — sem mudar o menu inferior) */}
+                <div className="md:hidden sticky top-[52px] z-20 -mx-2.5 px-2.5 py-2 bg-[#111318]/95 backdrop-blur-sm border-y border-[#262A33]">
+                    <div className="grid grid-cols-5 gap-1">
+                        {[
+                            { key: 'aFazer', short: 'Fila' },
+                            { key: 'setup', short: 'Setup' },
+                            { key: 'emCorte', short: 'Corte' },
+                            { key: 'afericao', short: 'Insp.' },
+                            { key: 'concluido', short: 'OK' },
+                        ].map((st) => {
+                            const count = getFilteredCards(st.key, kanban[st.key] || []).length;
+                            const ativo = kanbanStage === st.key;
+                            return (
+                                <button
+                                    key={st.key}
+                                    type="button"
+                                    onClick={() => setKanbanStage(st.key)}
+                                    className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-lg border text-center transition-colors cursor-pointer ${
+                                        ativo
+                                            ? 'bg-[#1F232B] border-[#D97D3D] text-[#E7E9ED]'
+                                            : 'bg-[#181B22] border-[#262A33] text-[#7B808F]'
+                                    }`}
+                                >
+                                    <span className={`text-[10px] leading-tight truncate max-w-full ${ativo ? 'font-semibold text-[#D97D3D]' : 'font-medium'}`}>
+                                        {st.short}
+                                    </span>
+                                    <span className={`text-[11px] font-mono font-semibold leading-tight mt-0.5 ${ativo ? 'text-[#E7E9ED]' : 'text-[#565B68]'}`}>
+                                        {count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
                 {/* 3. KANBAN COLUMNS */}
                 <div className="w-full min-w-0 overflow-x-auto overflow-y-visible pb-4">
                 <div className="flex flex-col md:flex-row gap-3 pb-8 items-stretch w-full md:w-max md:min-w-full">
                     {Object.entries(COLUMN_TITLES)
-                        .filter(([key]) => window.innerWidth >= 768 || key === kanbanStage)
                         .map(([columnKey, title]) => (
-                            <Column
+                            <div
                                 key={columnKey}
+                                className={columnKey === kanbanStage ? 'flex w-full md:w-auto' : 'hidden md:flex md:w-auto'}
+                            >
+                            <Column
                                 id={columnKey}
                                 title={title}
                                 cards={getFilteredCards(columnKey, kanban[columnKey] || [])}
@@ -712,6 +750,7 @@ export default function Board({ onNavigate }) {
                                 onViewRequest={(osData) => setSelectedOs(osData)}
                                 onProgramarRequest={(osData) => setProgramarOs(osData)}
                             />
+                            </div>
                         ))}
                 </div>
                 </div>

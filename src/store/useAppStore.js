@@ -204,10 +204,11 @@ export const useAppStore = create((set, get) => ({
 
     irParaKanban: (os) => {
         const setor = os?.setor || 'CNC';
+        const stage = statusToColKey(os?.status) || 'aFazer';
         if (typeof window !== 'undefined') {
             localStorage.setItem('lean_active_sector', setor);
         }
-        set({ activeSector: setor, destaqueOsId: os?.id || null });
+        set({ activeSector: setor, kanbanStage: stage, destaqueOsId: os?.id || null });
     },
     limparDestaqueOs: () => set({ destaqueOsId: null }),
 

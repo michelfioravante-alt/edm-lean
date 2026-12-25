@@ -1,18 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     Home, ListTodo, LayoutDashboard, History, Package, Briefcase,
-    ClipboardList, Settings, Settings2, Play, Ruler, CheckCircle2, Wrench,
-    FolderKanban, MoreHorizontal, X, Layers,
+    Settings, Wrench, FolderKanban, MoreHorizontal, X,
 } from 'lucide-react';
-import { useAppStore } from '../../store/useAppStore';
-
-const KANBAN_STAGES = [
-    { id: 'aFazer', label: 'Fila', icon: ClipboardList },
-    { id: 'setup', label: 'Setup', icon: Settings2 },
-    { id: 'emCorte', label: 'Corte', icon: Play },
-    { id: 'afericao', label: 'Insp.', icon: Ruler },
-    { id: 'concluido', label: 'OK', icon: CheckCircle2 },
-];
 
 function navPorPapel(role) {
     if (role === 'admin') {
@@ -39,29 +29,22 @@ function navPorPapel(role) {
             { id: 'dashboard', label: 'Indicadores', icon: LayoutDashboard },
             { id: 'estoque', label: 'Insumos', icon: Package },
             { id: 'registros', label: 'Histórico', icon: History },
-        ],
-        more: [
             { id: 'ferramental', label: 'Ferramental', icon: Wrench },
         ],
+        more: [],
     };
 }
 
+/**
+ * Barra inferior mobile fixa e previsível: sempre troca de tela (nunca muda de forma).
+ * As colunas do Kanban (Fila / Setup / Corte / Insp. / OK) ficam no topo do próprio Kanban.
+ */
 export default function MobileNav({ activeView, onViewChange, role }) {
-    const kanbanStage = useAppStore((state) => state.kanbanStage);
-    const setKanbanStage = useAppStore((state) => state.setKanbanStage);
-    const [colunasKanban, setColunasKanban] = useState(true);
     const [maisAberto, setMaisAberto] = useState(false);
 
     const { primary, more } = useMemo(() => navPorPapel(role), [role]);
     const idsMais = useMemo(() => new Set(more.map((i) => i.id)), [more]);
-    const isKanbanView = activeView === 'kanban';
-    const showStages = isKanbanView && colunasKanban;
     const maisAtivo = idsMais.has(activeView);
-
-    useEffect(() => {
-        if (!isKanbanView) setColunasKanban(false);
-        else setColunasKanban(true);
-    }, [isKanbanView]);
 
     useEffect(() => {
         setMaisAberto(false);
@@ -70,12 +53,11 @@ export default function MobileNav({ activeView, onViewChange, role }) {
     const irPara = (id) => {
         onViewChange(id);
         setMaisAberto(false);
-        if (id === 'kanban') setColunasKanban(true);
     };
 
     return (
         <>
-            {maisAberto && (
+            {maisAberto && more.length > 0 && (
                 <div className="md:hidden fixed inset-0 z-[55] flex flex-col justify-end">
                     <button
                         type="button"
@@ -84,14 +66,14 @@ export default function MobileNav({ activeView, onViewChange, role }) {
                         onClick={() => setMaisAberto(false)}
                     />
                     <div
-                        className="relative bg-[#181B22] border-t border-[#262A33] rounded-t-2xl shadow-2xl px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom-4 duration-200"
+                        className="relative bg-[#181B22] border-t border-[#262A33] rounded-t-2xl shadow-2xl px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom-4 duration-200"
                         role="dialog"
-                        aria-label="Mais opções"
+                        aria-label="Mais telas"
                     >
-                        <div className="flex items-center justify-between px-1 mb-2">
+                        <div className="flex items-center justify-between px-1 mb-2.5">
                             <div>
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#565B68]">Mais</p>
-                                <p className="text-sm font-semibold text-[#E7E9ED]">Outras telas</p>
+                                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#565B68]">Navegação</p>
+                                <p className="text-sm font-semibold text-[#E7E9ED]">Mais telas</p>
                             </div>
                             <button
                                 type="button"
@@ -127,85 +109,48 @@ export default function MobileNav({ activeView, onViewChange, role }) {
                 </div>
             )}
 
-            <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-[#181B22]/95 backdrop-blur-md border-t border-[#262A33] px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] z-50 flex justify-around items-stretch min-h-[56px] shadow-[0_-8px_24px_rgba(0,0,0,0.35)]">
-                {showStages ? (
-                    <>
+            <nav
+                aria-label="Navegação principal"
+                className="md:hidden fixed bottom-0 left-0 right-0 bg-[#181B22]/95 backdrop-blur-md border-t border-[#262A33] px-1 pt-0.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] z-50 flex justify-around items-stretch min-h-[58px] shadow-[0_-8px_24px_rgba(0,0,0,0.3)]"
+            >
+                {primary.map((item) => {
+                    const Icon = item.icon;
+                    const ativo = activeView === item.id && !maisAberto;
+                    return (
                         <button
+                            key={item.id}
                             type="button"
-                            onClick={() => setColunasKanban(false)}
-                            className="flex flex-col items-center justify-center py-1.5 px-2 gap-0.5 rounded-lg bg-[#1F232B] border border-[#333844] text-[#9DA2AE] active:scale-95 transition-all shrink-0 cursor-pointer self-center"
-                            title="Ver atalhos"
+                            onClick={() => irPara(item.id)}
+                            className={`relative flex flex-col items-center justify-center flex-1 min-w-0 py-1.5 gap-1 transition-colors cursor-pointer ${
+                                ativo ? 'text-[#D97D3D]' : 'text-[#7B808F]'
+                            }`}
                         >
-                            <Layers className="w-3.5 h-3.5" />
-                            <span className="text-[8px] font-semibold uppercase tracking-tight">Menu</span>
+                            {ativo && (
+                                <span className="absolute top-0 left-1/4 right-1/4 h-[2px] rounded-full bg-[#D97D3D]" />
+                            )}
+                            <Icon className={`w-[18px] h-[18px] ${ativo ? 'stroke-[2.2]' : 'stroke-[1.7]'}`} />
+                            <span className={`text-[10px] tracking-tight leading-none truncate max-w-full px-0.5 ${ativo ? 'font-semibold' : 'font-medium'}`}>
+                                {item.label}
+                            </span>
                         </button>
-                        {KANBAN_STAGES.map((item) => {
-                            const Icon = item.icon;
-                            const ativo = kanbanStage === item.id;
-                            return (
-                                <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() => setKanbanStage(item.id)}
-                                    className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1.5 gap-0.5 transition-colors cursor-pointer ${
-                                        ativo ? 'text-[#D97D3D]' : 'text-[#565B68]'
-                                    }`}
-                                >
-                                    <Icon className={`w-4 h-4 ${ativo ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-                                    <span className="text-[9px] font-medium tracking-tight leading-none truncate max-w-full px-0.5">
-                                        {item.label}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </>
-                ) : (
-                    <>
-                        {isKanbanView && (
-                            <button
-                                type="button"
-                                onClick={() => setColunasKanban(true)}
-                                className="flex flex-col items-center justify-center flex-1 min-w-0 py-1.5 gap-0.5 transition-colors cursor-pointer text-[#D97D3D]"
-                                title="Voltar às colunas do kanban"
-                            >
-                                <Layers className="w-4 h-4 stroke-[2.2]" />
-                                <span className="text-[9.5px] font-medium tracking-tight leading-none">Colunas</span>
-                            </button>
+                    );
+                })}
+                {more.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setMaisAberto((prev) => !prev)}
+                        className={`relative flex flex-col items-center justify-center flex-1 min-w-0 py-1.5 gap-1 transition-colors cursor-pointer ${
+                            maisAtivo || maisAberto ? 'text-[#D97D3D]' : 'text-[#7B808F]'
+                        }`}
+                    >
+                        {(maisAtivo || maisAberto) && (
+                            <span className="absolute top-0 left-1/4 right-1/4 h-[2px] rounded-full bg-[#D97D3D]" />
                         )}
-                        {primary
-                            .filter((item) => !(isKanbanView && item.id === 'kanban'))
-                            .map((item) => {
-                                const Icon = item.icon;
-                                const ativo = activeView === item.id;
-                                return (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        onClick={() => irPara(item.id)}
-                                        className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1.5 gap-0.5 transition-colors cursor-pointer ${
-                                            ativo ? 'text-[#D97D3D]' : 'text-[#565B68]'
-                                        }`}
-                                    >
-                                        <Icon className={`w-4 h-4 ${ativo ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-                                        <span className="text-[9.5px] font-medium tracking-tight leading-none truncate max-w-full px-0.5">
-                                            {item.label}
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        {more.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={() => setMaisAberto(true)}
-                                className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1.5 gap-0.5 transition-colors cursor-pointer ${
-                                    maisAtivo || maisAberto ? 'text-[#D97D3D]' : 'text-[#565B68]'
-                                }`}
-                            >
-                                <MoreHorizontal className={`w-4 h-4 ${maisAtivo || maisAberto ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
-                                <span className="text-[9.5px] font-medium tracking-tight leading-none">Mais</span>
-                            </button>
-                        )}
-                    </>
+                        <MoreHorizontal className={`w-[18px] h-[18px] ${maisAtivo || maisAberto ? 'stroke-[2.2]' : 'stroke-[1.7]'}`} />
+                        <span className={`text-[10px] tracking-tight leading-none ${maisAtivo || maisAberto ? 'font-semibold' : 'font-medium'}`}>
+                            Mais
+                        </span>
+                    </button>
                 )}
             </nav>
         </>
