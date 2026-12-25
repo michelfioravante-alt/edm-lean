@@ -3,6 +3,7 @@ import { Plus, ArrowUpRight, CheckCircle2, RotateCcw } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import Modal from '../components/common/Modal';
 import Button from '../components/common/Button';
+import AppSelect from '../components/common/AppSelect';
 import NovaOSForm from '../components/kanban/NovaOSForm';
 import {
     agruparCarteira,
@@ -249,15 +250,16 @@ export default function Carteira({ onNavigate }) {
                         </button>
                     ))}
                 </div>
-                <select
+                <AppSelect
                     value={setorFiltro}
                     onChange={(e) => setSetorFiltro(e.target.value)}
+                    sheetTitle="Filtrar por setor"
                     className="px-2.5 py-1.5 rounded-[6px] text-xs border border-[#262A33] bg-[#181B22] text-[#E7E9ED] cursor-pointer self-start sm:self-auto"
                 >
                     {SETORES_CARTEIRA.map((s) => (
                         <option key={s.id} value={s.id}>{s.label}</option>
                     ))}
-                </select>
+                </AppSelect>
             </div>
 
             <input
@@ -285,7 +287,34 @@ export default function Carteira({ onNavigate }) {
                     {filaExterna.length === 0 ? (
                         <p className="p-4 text-sm text-[#7B808F]">Nenhum kanban de serviço externo aberto.</p>
                     ) : (
-                        <div className="overflow-x-auto">
+                        <>
+                        {/* Cartões mobile (sem rolagem lateral) */}
+                        <div className="md:hidden divide-y divide-[#262A33]">
+                            {filaExterna.map(({ row, kanban: k }) => (
+                                <div key={k.id} className="p-3.5 space-y-2 text-[#E7E9ED]">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <div className="font-medium text-sm truncate">{row.titulo}</div>
+                                            <div className="text-[11px] text-[#7B808F] truncate">
+                                                {k.codigo_peca}{row.cliente ? ` · ${row.cliente}` : ''}
+                                            </div>
+                                        </div>
+                                        <span className="text-[11px] font-semibold text-[#C99A4A] shrink-0">{labelStatusExterno(k)}</span>
+                                    </div>
+                                    <div className="text-[11px] text-[#9DA2AE]">
+                                        Fornecedor: {k.fornecedor_nome || '—'}
+                                        {k.enviado_em ? ` · saiu ${String(k.enviado_em).slice(0, 10)}` : ''}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                        <button type="button" onClick={() => moverExterno(k, 'aFazer')} className="text-[11px] px-2.5 py-1 rounded border border-[#262A33] text-[#7B808F] cursor-pointer">A enviar</button>
+                                        <button type="button" onClick={() => pedirNoTerceiro(k)} className="text-[11px] px-2.5 py-1 rounded border border-[#262A33] text-[#7B808F] cursor-pointer">No terceiro</button>
+                                        <button type="button" onClick={() => moverExterno(k, 'concluido')} className="text-[11px] px-2.5 py-1 rounded border border-[#262A33] text-[#7B808F] cursor-pointer">Voltou</button>
+                                        <button type="button" onClick={() => setFicha(row)} className="text-[11px] px-2.5 py-1 rounded border border-[#D97D3D]/40 text-[#D97D3D] cursor-pointer">Ficha</button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="hidden md:block overflow-x-auto">
                             <table className="w-full text-sm text-left">
                                 <thead className="text-[10px] uppercase text-[#565B68] bg-[#1F232B]">
                                     <tr>
@@ -322,6 +351,7 @@ export default function Carteira({ onNavigate }) {
                                 </tbody>
                             </table>
                         </div>
+                        </>
                     )}
                 </div>
             ) : (

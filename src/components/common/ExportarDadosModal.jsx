@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import AppSelect from './AppSelect';
 import { Check, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -206,7 +207,7 @@ export default function ExportarDadosModal({ open, onClose }) {
 
                     <div>
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7B808F] mb-2">Setor</p>
-                        <select
+                        <AppSelect
                             value={setor}
                             onChange={(e) => setSetor(e.target.value)}
                             className="w-full rounded-md border border-[#333844] bg-[#111318] p-2.5 text-sm font-medium text-[#E7E9ED]"
@@ -216,7 +217,7 @@ export default function ExportarDadosModal({ open, onClose }) {
                             <option value="EDM_FIO">Eletrofio</option>
                             <option value="CONVENCIONAL">Convencional</option>
                             <option value="EXTERNO">Serviço fora</option>
-                        </select>
+                        </AppSelect>
                     </div>
 
                     {modo === 'escolher' && (

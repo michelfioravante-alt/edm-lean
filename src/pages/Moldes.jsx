@@ -18,6 +18,7 @@ import NovaOSForm from '../components/kanban/NovaOSForm';
 import AcompanhamentoModal from '../components/kanban/AcompanhamentoModal';
 import Modal from '../components/common/Modal';
 import Button from '../components/common/Button';
+import AppSelect from '../components/common/AppSelect';
 
 const SETORES_ENVIO = [
     { id: 'CNC', label: 'Centro CNC' },
@@ -81,15 +82,16 @@ function ConfirmEnviarSetorModal({
                 </p>
                 <label className="mt-4 block text-[11px] text-[#7B808F]">
                     Setor de destino
-                    <select
+                    <AppSelect
                         value={setor}
                         onChange={(e) => onSetor(e.target.value)}
+                        sheetTitle="Setor de destino"
                         className="mt-1 w-full rounded-md border border-[#333844] bg-[#111318] px-3 py-2 text-sm text-[#E7E9ED]"
                     >
                         {SETORES_ENVIO.map((s) => (
                             <option key={s.id} value={s.id}>{s.label}</option>
                         ))}
-                    </select>
+                    </AppSelect>
                 </label>
                 <div className="mt-5 flex gap-2 justify-end">
                     <button
@@ -813,12 +815,12 @@ export default function Moldes({ onNavigate }) {
                                 )}
 
                                 {visao === 'quadro' ? (
-                                    <div className="p-3 overflow-x-auto custom-scrollbar">
-                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5 min-w-[720px]">
+                                    <div className="p-3 overflow-x-clip md:overflow-x-auto custom-scrollbar">
+                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5 md:min-w-[720px]">
                                             {COLUNAS_QUADRO_MOLDE.map((col) => {
                                                 const cards = detalhe.kanbans.filter(col.match);
                                                 return (
-                                                    <div key={col.id} className="rounded-[8px] border border-[#262A33] bg-[#111318] flex flex-col min-h-[260px]">
+                                                    <div key={col.id} className="rounded-[8px] border border-[#262A33] bg-[#111318] flex flex-col min-h-0 md:min-h-[260px]">
                                                         <div className="px-2.5 py-2 border-b border-[#262A33] flex items-center justify-between">
                                                             <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#E7E9ED]">
                                                                 <span className={`w-2 h-2 rounded-full ${col.dot}`} />

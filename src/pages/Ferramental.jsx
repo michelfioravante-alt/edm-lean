@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import AppSelect from '../components/common/AppSelect';
 import { useAppStore } from '../store/useAppStore';
 import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
@@ -357,7 +358,7 @@ export default function Ferramental() {
                     <h2 className="text-sm font-semibold text-white mb-1">Serializar do estoque (CNC / Torno / Conv.)</h2>
                     <p className="text-xs text-[#565B68] mb-4">Escolha o SKU de usinagem. Baixa 1 unidade e cria a peça física com controle de horas.</p>
                     <form onSubmit={handleAdd} className="space-y-3">
-                        <select
+                        <AppSelect
                             className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white focus:border-kanban-amber outline-none"
                             value={skuId}
                             onChange={(e) => {
@@ -381,7 +382,7 @@ export default function Ferramental() {
                                     );
                                 })
                             )}
-                        </select>
+                        </AppSelect>
                         <div className="grid grid-cols-2 gap-3">
                             <input
                                 className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2.5 text-sm text-white focus:border-kanban-amber outline-none"
@@ -389,7 +390,7 @@ export default function Ferramental() {
                                 value={nome}
                                 onChange={(e) => setNome(e.target.value)}
                             />
-                            <select
+                            <AppSelect
                                 className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2.5 text-sm text-white focus:border-kanban-amber outline-none"
                                 value={tipo}
                                 onChange={(e) => setTipo(e.target.value)}
@@ -397,7 +398,7 @@ export default function Ferramental() {
                                 {TIPOS_FERRAMENTAL.map((t) => (
                                     <option key={t} value={t}>{t}</option>
                                 ))}
-                            </select>
+                            </AppSelect>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
@@ -470,7 +471,7 @@ export default function Ferramental() {
                     </h2>
                     <p className="text-xs text-[#565B68] mb-4">Registre incidentes diretos com máquina e operador para histórico da ferramentaria.</p>
                     <form onSubmit={handleQuebra} className="space-y-3">
-                        <select
+                        <AppSelect
                             className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white"
                             value={quebraId}
                             onChange={(e) => setQuebraId(e.target.value)}
@@ -482,8 +483,8 @@ export default function Ferramental() {
                                     {f.nome}{f.codigo ? ` [${f.codigo}]` : ''} ({f.tipo})
                                 </option>
                             ))}
-                        </select>
-                        <select
+                        </AppSelect>
+                        <AppSelect
                             className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white"
                             value={quebraMaquina}
                             onChange={(e) => setQuebraMaquina(e.target.value)}
@@ -493,8 +494,8 @@ export default function Ferramental() {
                             {maquinasDisponiveisAloc.map((m) => (
                                 <option key={m.id} value={m.id}>{m.nome}</option>
                             ))}
-                        </select>
-                        <select
+                        </AppSelect>
+                        <AppSelect
                             className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white"
                             value={quebraOperador}
                             onChange={(e) => setQuebraOperador(e.target.value)}
@@ -504,7 +505,7 @@ export default function Ferramental() {
                             {operadores.map((op) => (
                                 <option key={op.id} value={op.nome}>{op.nome}</option>
                             ))}
-                        </select>
+                        </AppSelect>
                         <textarea
                             className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white min-h-[72px]"
                             placeholder="Observação (ex: quebrou inserto no acabamento OP20)"
@@ -602,7 +603,7 @@ export default function Ferramental() {
                                                 )}
                                             </div>
                                             {!sku && (
-                                                <select
+                                                <AppSelect
                                                     className="mt-2 w-full bg-[#111318] border border-[#333844] rounded-lg px-2 py-1.5 text-[11px] text-white"
                                                     defaultValue=""
                                                     onClick={(e) => e.stopPropagation()}
@@ -620,7 +621,7 @@ export default function Ferramental() {
                                                     {skusFerramental.map((i) => (
                                                         <option key={i.id} value={i.id}>{i.nome} · {labelSetorEstoque(i.setor)}</option>
                                                     ))}
-                                                </select>
+                                                </AppSelect>
                                             )}
                                             {f.observacao ? (
                                                 <div className="text-xs text-[#7B808F] bg-[#181B22]/80 p-2 rounded-lg mt-2 border border-[#262A33]">
@@ -764,7 +765,7 @@ export default function Ferramental() {
                                 <form onSubmit={handleAlocar} className="pt-3 border-t border-[#262A33] space-y-2.5">
                                     <p className="text-xs font-semibold text-[#4A9D74]">Alocar em máquina (passa a somar horas de corte)</p>
                                     <div className="grid grid-cols-2 gap-2.5">
-                                        <select
+                                        <AppSelect
                                             value={alocarMaqId}
                                             onChange={(e) => setAlocarMaqId(e.target.value)}
                                             required
@@ -774,8 +775,8 @@ export default function Ferramental() {
                                             {maquinasDisponiveisAloc.map((m) => (
                                                 <option key={m.id} value={m.id}>{m.nome}</option>
                                             ))}
-                                        </select>
-                                        <select
+                                        </AppSelect>
+                                        <AppSelect
                                             value={alocarOp}
                                             onChange={(e) => setAlocarOp(e.target.value)}
                                             className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
@@ -784,7 +785,7 @@ export default function Ferramental() {
                                             {operadores.map((o) => (
                                                 <option key={o.id} value={o.nome}>{o.nome}</option>
                                             ))}
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                     <div className="flex justify-end gap-2">
                                         <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
@@ -809,7 +810,7 @@ export default function Ferramental() {
                                             placeholder="Nova vida útil (h) opcional"
                                             className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
                                         />
-                                        <select
+                                        <AppSelect
                                             value={reafiarOp}
                                             onChange={(e) => setReafiarOp(e.target.value)}
                                             className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
@@ -818,7 +819,7 @@ export default function Ferramental() {
                                             {operadores.map((o) => (
                                                 <option key={o.id} value={o.nome}>{o.nome}</option>
                                             ))}
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                     <input
                                         type="text"
@@ -848,13 +849,13 @@ export default function Ferramental() {
                                             placeholder="Nome"
                                             className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
                                         />
-                                        <select
+                                        <AppSelect
                                             value={editTipo}
                                             onChange={(e) => setEditTipo(e.target.value)}
                                             className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
                                         >
                                             {TIPOS_FERRAMENTAL.map((t) => <option key={t} value={t}>{t}</option>)}
-                                        </select>
+                                        </AppSelect>
                                         <input
                                             type="text"
                                             value={editCodigo}

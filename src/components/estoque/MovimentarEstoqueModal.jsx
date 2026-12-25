@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import AppSelect from '../common/AppSelect';
 import Modal from '../common/Modal';
 import { ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -131,21 +132,21 @@ export default function MovimentarEstoqueModal({ isOpen, onClose, item, tipoInic
                 <div className="grid grid-cols-2 gap-3">
                     <div>
                         <label className={labelCls}>Motivo</label>
-                        <select value={motivo} onChange={(e) => setMotivo(e.target.value)} className={inputCls}>
+                        <AppSelect value={motivo} onChange={(e) => setMotivo(e.target.value)} className={inputCls}>
                             {MOTIVOS[tipo].map((m) => (
                                 <option key={m} value={m}>{m}</option>
                             ))}
                             <option value="Outro">Outro</option>
-                        </select>
+                        </AppSelect>
                     </div>
                     <div>
                         <label className={labelCls}>Responsável (opcional)</label>
-                        <select value={operador} onChange={(e) => setOperador(e.target.value)} className={inputCls}>
+                        <AppSelect value={operador} onChange={(e) => setOperador(e.target.value)} className={inputCls}>
                             <option value="">— Não informar —</option>
                             {operadores.map((o) => (
                                 <option key={o.id} value={o.nome}>{o.nome}</option>
                             ))}
-                        </select>
+                        </AppSelect>
                     </div>
                 </div>
 

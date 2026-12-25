@@ -5,6 +5,7 @@ import { ptBR } from 'date-fns/locale';
 import { Search, Filter, PlayCircle, PauseCircle, CheckCircle2, ChevronLeft, ChevronRight, Loader2, History, Calendar, Clock, Download, FileText, X, AlertOctagon, TrendingUp, Activity, Layers, Settings, RotateCcw } from 'lucide-react';
 import AcompanhamentoModal from '../components/kanban/AcompanhamentoModal';
 import NovaOSForm from '../components/kanban/NovaOSForm';
+import AppSelect from '../components/common/AppSelect';
 import { COLUMN_LABELS } from '../constants/cncProcess';
 import { osService } from '../services/osService';
 import { useAuthStore } from '../store/useAuthStore';
@@ -244,34 +245,34 @@ export default function Registros() {
                     {/* Filtro por Mês */}
                     <div>
                         <label className="block text-xs font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5">Mês</label>
-                        <select value={mesFilter} onChange={handleFilterChange(setMesFilter)} className={selectClasses}>
+                        <AppSelect value={mesFilter} onChange={handleFilterChange(setMesFilter)} sheetTitle="Filtrar por mês" className={selectClasses}>
                             <option value="">Todos os Meses</option>
                             {mesesDisponiveis.map(m => (
                                 <option key={m.value} value={m.value}>{m.label}</option>
                             ))}
-                        </select>
+                        </AppSelect>
                     </div>
 
                     {/* Filtro por Operador */}
                     <div>
                         <label className="block text-xs font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5">Operador</label>
-                        <select value={operadorFilter} onChange={handleFilterChange(setOperadorFilter)} className={selectClasses}>
+                        <AppSelect value={operadorFilter} onChange={handleFilterChange(setOperadorFilter)} sheetTitle="Filtrar por operador" className={selectClasses}>
                             <option value="">Qualquer Operador</option>
                             {operadoresUnicos.map(op => (
                                 <option key={op} value={op}>{op}</option>
                             ))}
-                        </select>
+                        </AppSelect>
                     </div>
 
                     {/* Filtro por Máquina */}
                     <div>
                         <label className="block text-xs font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5">Máquina</label>
-                        <select value={maquinaFilter} onChange={handleFilterChange(setMaquinaFilter)} className={selectClasses}>
+                        <AppSelect value={maquinaFilter} onChange={handleFilterChange(setMaquinaFilter)} sheetTitle="Filtrar por máquina" className={selectClasses}>
                             <option value="">Qualquer Máquina</option>
                             {maquinasUnicas.map(m => (
                                 <option key={m} value={m}>{m}</option>
                             ))}
-                        </select>
+                        </AppSelect>
                     </div>
 
                     {/* Limpar */}
@@ -424,7 +425,45 @@ export default function Registros() {
                     {!loadingHistorico && execucoesAnteriores.length === 0 ? (
                         <p className="px-5 py-4 text-sm text-[#565B68]">Nenhuma execução anterior encontrada além do kanban atual.</p>
                     ) : (
-                        <div className="overflow-x-auto">
+                        <>
+                        {/* Cartões mobile (zero rolagem lateral) */}
+                        <div className="md:hidden divide-y divide-[#262A33]">
+                            {execucoesAnteriores.map((os) => {
+                                const hr = resumoHorasOs(os, config || {});
+                                const d = new Date(os.created_at);
+                                return (
+                                    <div
+                                        key={os.id}
+                                        onClick={() => setSelectedOs({ ...os, statusLocal: os.status || 'Arquivada' })}
+                                        className="p-3.5 space-y-1.5 active:bg-[#1F232B] cursor-pointer"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="font-mono text-sm font-semibold text-[#E7E9ED] truncate">{hr.codigo}</div>
+                                                <div className="text-[11px] text-[#7B808F] truncate">
+                                                    {[hr.cliente, hr.molde !== '—' ? hr.molde : null].filter(Boolean).join(' · ') || '—'}
+                                                </div>
+                                            </div>
+                                            <span className="font-mono text-xs font-semibold text-[#D97D3D] shrink-0">{hr.formatado.totalReal}</span>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#7B808F]">
+                                            <span>
+                                                {isNaN(d) ? '—' : format(d, 'dd/MM/yyyy', { locale: ptBR })} · {os.status || '—'}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => abrirRepetirPeca(os, e)}
+                                                className="inline-flex items-center gap-1 rounded-md border border-[#D97D3D]/40 px-2.5 py-1 text-[11px] font-semibold text-[#D97D3D] hover:bg-[#D97D3D]/10 cursor-pointer"
+                                            >
+                                                <RotateCcw className="w-3 h-3" />
+                                                Repetir
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <div className="hidden md:block overflow-x-auto">
                             <table className="w-full text-sm text-left text-[#7B808F]">
                                 <thead className="text-xs text-[#E7E9ED] uppercase bg-[#111318]/80 border-b border-[#262A33]">
                                     <tr>
@@ -473,6 +512,7 @@ export default function Registros() {
                                 </tbody>
                             </table>
                         </div>
+                        </>
                     )}
                 </div>
             ) : null}

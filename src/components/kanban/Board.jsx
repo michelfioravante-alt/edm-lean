@@ -701,7 +701,7 @@ export default function Board({ onNavigate }) {
                 </div>
 
                 {/* 2.5 SELETOR DE ETAPAS NO MOBILE (fixo no topo do Kanban — sem mudar o menu inferior) */}
-                <div className="md:hidden sticky top-[52px] z-20 -mx-2.5 px-2.5 py-2 bg-[#111318]/95 backdrop-blur-sm border-y border-[#262A33]">
+                <div className="md:hidden sticky top-[52px] z-20 px-2 py-2 bg-[#111318]/95 backdrop-blur-sm border border-[#262A33] rounded-xl">
                     <div className="grid grid-cols-5 gap-1">
                         {[
                             { key: 'aFazer', short: 'Fila' },
@@ -736,7 +736,7 @@ export default function Board({ onNavigate }) {
                 </div>
 
                 {/* 3. KANBAN COLUMNS */}
-                <div className="w-full min-w-0 overflow-x-auto overflow-y-visible pb-4">
+                <div className="w-full min-w-0 overflow-x-clip md:overflow-x-auto overflow-y-visible pb-4">
                 <div className="flex flex-col md:flex-row gap-3 pb-8 items-stretch w-full md:w-max md:min-w-full">
                     {Object.entries(COLUMN_TITLES)
                         .map(([columnKey, title]) => (

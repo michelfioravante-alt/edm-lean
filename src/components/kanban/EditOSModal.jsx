@@ -4,6 +4,7 @@ import MoldeCombobox from '../common/MoldeCombobox';
 import { Pencil, Zap } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { agruparCarteira, progressoMolde } from '../../constants/osWorkflow';
+import AppSelect from '../common/AppSelect';
 
 /** Mantém a lista de nomes do tamanho do nº de setups, preservando os já digitados. */
 function ajustarNomes(nomes, total) {
@@ -232,7 +233,7 @@ export default function EditOSModal({ isOpen, onClose, osData }) {
                     </div>
                     <div>
                         <label className={labelCls}>Programador</label>
-                        <select
+                        <AppSelect
                             name="programador"
                             value={form.programador}
                             onChange={handleChange}
@@ -242,7 +243,7 @@ export default function EditOSModal({ isOpen, onClose, osData }) {
                             {programadores.map(p => (
                                 <option key={p.id} value={p.nome}>{p.nome}</option>
                             ))}
-                        </select>
+                        </AppSelect>
                     </div>
                 </div>
 

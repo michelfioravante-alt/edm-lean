@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import AppSelect from '../common/AppSelect';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
 import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
@@ -128,10 +129,10 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
 
                 <div>
                     <label className={labelCls}>Programador</label>
-                    <select value={form.programador} onChange={(e) => setForm((p) => ({ ...p, programador: e.target.value }))} className={inputCls}>
+                    <AppSelect value={form.programador} onChange={(e) => setForm((p) => ({ ...p, programador: e.target.value }))} className={inputCls}>
                         <option value="">— Selecionar —</option>
                         {programadoresDoSetor.map((p) => <option key={p.id} value={p.nome}>{p.nome}</option>)}
-                    </select>
+                    </AppSelect>
                 </div>
 
                 {isEdm && (
@@ -177,7 +178,7 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
                                     value={row.slot || ''}
                                     onChange={(e) => setLinha(idx, { slot: e.target.value })}
                                 />
-                                <select
+                                <AppSelect
                                     className={`${inputCls} col-span-9 py-1.5 text-xs`}
                                     value={row.estoqueItemId || ''}
                                     onChange={(e) => {
@@ -189,7 +190,7 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
                                     {itensEstoque.map((item) => (
                                         <option key={item.id} value={item.id}>{item.nome} ({item.quantidade})</option>
                                     ))}
-                                </select>
+                                </AppSelect>
                                 <button type="button" onClick={() => setForm((p) => ({ ...p, checklistFerramentas: p.checklistFerramentas.filter((_, i) => i !== idx) }))} className="col-span-1 text-[#565B68] hover:text-[#C85558] cursor-pointer">
                                     <Trash2 className="w-4 h-4" />
                                 </button>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import AppSelect from '../common/AppSelect';
 import Modal from '../common/Modal';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -75,20 +76,20 @@ export default function EditEstoqueModal({ isOpen, onClose, item, isProgrammerLo
                                 {SETORES_ESTOQUE.find((s) => s.id === lockedSector)?.curto || lockedSector}
                             </div>
                         ) : (
-                            <select value={setor} onChange={(e) => setSetor(e.target.value)} className={inputCls}>
+                            <AppSelect value={setor} onChange={(e) => setSetor(e.target.value)} className={inputCls}>
                                 {SETORES_ESTOQUE.map((s) => (
                                     <option key={s.id} value={s.id}>{s.curto}</option>
                                 ))}
-                            </select>
+                            </AppSelect>
                         )}
                     </div>
                     <div>
                         <label className={labelCls}>Unidade</label>
-                        <select value={unidade} onChange={(e) => setUnidade(e.target.value)} className={inputCls}>
+                        <AppSelect value={unidade} onChange={(e) => setUnidade(e.target.value)} className={inputCls}>
                             {UNIDADES_ESTOQUE.map((u) => (
                                 <option key={u.id} value={u.id}>{u.label}</option>
                             ))}
-                        </select>
+                        </AppSelect>
                     </div>
                 </div>
 

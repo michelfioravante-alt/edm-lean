@@ -20,6 +20,7 @@ import {
 import ConfirmDeleteEstoqueModal from '../components/estoque/ConfirmDeleteEstoqueModal';
 import MovimentarEstoqueModal from '../components/estoque/MovimentarEstoqueModal';
 import EditEstoqueModal from '../components/estoque/EditEstoqueModal';
+import AppSelect from '../components/common/AppSelect';
 
 function formatarHoraCurta(val) {
     if (!val) return '';
@@ -348,7 +349,7 @@ export default function Estoque({ onNavigate }) {
                                             {labelSetorEstoque(effectiveSector)}
                                         </div>
                                     ) : (
-                                        <select
+                                        <AppSelect
                                             value={novoSetor}
                                             onChange={(e) => escolherSetorCadastro(e.target.value)}
                                             className={inputClasses}
@@ -356,7 +357,7 @@ export default function Estoque({ onNavigate }) {
                                             {SETORES_ESTOQUE.map((s) => (
                                                 <option key={s.id} value={s.id}>{s.label}</option>
                                             ))}
-                                        </select>
+                                        </AppSelect>
                                     )}
                                 </div>
                                 <div>
@@ -385,11 +386,11 @@ export default function Estoque({ onNavigate }) {
                                 </div>
                                 <div className="col-span-2">
                                     <label className={titleClasses}>Unidade</label>
-                                    <select value={novaUnidade} onChange={(e) => setNovaUnidade(e.target.value)} className={inputClasses}>
+                                    <AppSelect value={novaUnidade} onChange={(e) => setNovaUnidade(e.target.value)} className={inputClasses}>
                                         {UNIDADES_ESTOQUE.map((u) => (
                                             <option key={u.id} value={u.id}>{u.label}</option>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                 </div>
                             </div>
                             <button type="submit" className="w-full flex items-center justify-center gap-2 bg-kanban-amber text-[#111318] rounded-lg px-4 py-2.5 text-sm font-semibold cursor-pointer transition-colors hover:bg-[#c46d32] mt-2">
@@ -605,15 +606,15 @@ export default function Estoque({ onNavigate }) {
 
                                 <div>
                                     <label className={titleClasses}>Máquina Onde Ocorreu a Troca</label>
-                                    <select value={trocaMaquina} onChange={(e) => setTrocaMaquina(e.target.value)} className={inputClasses} required>
+                                    <AppSelect value={trocaMaquina} onChange={(e) => setTrocaMaquina(e.target.value)} className={inputClasses} required>
                                         <option value="" disabled>Selecione a máquina...</option>
                                         {maquinasDoPerfil.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                                    </select>
+                                    </AppSelect>
                                 </div>
 
                                 <div>
                                     <label className={titleClasses}>Consumível Instalado (Retirado do Estoque)</label>
-                                    <select value={trocaInsumo} onChange={(e) => setTrocaInsumo(e.target.value)} className={inputClasses} required>
+                                    <AppSelect value={trocaInsumo} onChange={(e) => setTrocaInsumo(e.target.value)} className={inputClasses} required>
                                         <option value="" disabled>Selecione o insumo do estoque...</option>
                                         {estoqueDoPerfil.map((i) => {
                                             const saldo = qtdEstoque(i);
@@ -624,15 +625,15 @@ export default function Estoque({ onNavigate }) {
                                                 </option>
                                             );
                                         })}
-                                    </select>
+                                    </AppSelect>
                                 </div>
 
                                 <div>
                                     <label className={titleClasses}>Operador Responsável</label>
-                                    <select value={trocaOperador} onChange={(e) => setTrocaOperador(e.target.value)} className={`${inputClasses} min-h-[48px] touch-manipulation`} required>
+                                    <AppSelect value={trocaOperador} onChange={(e) => setTrocaOperador(e.target.value)} className={`${inputClasses} min-h-[48px] touch-manipulation`} required>
                                         <option value="" disabled>Selecione quem realizou a troca...</option>
                                         {operadores.map((o) => <option key={o.id} value={o.nome}>{o.nome}</option>)}
-                                    </select>
+                                    </AppSelect>
                                 </div>
 
                                 <button type="submit" className="w-full flex items-center justify-center gap-2 bg-kanban-amber text-[#111318] rounded-lg px-4 py-2.5 text-sm font-semibold cursor-pointer transition-colors hover:bg-[#c46d32] mt-2">

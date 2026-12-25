@@ -12,6 +12,7 @@ import { ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../constants/cncProcess';
 import { TIPOS_SERVICO_EXTERNO, rotuloTipoServicoExterno, slugEtapaPersonalizada } from '../constants/osWorkflow';
 import { PAPEIS_CONVITE, papelFromId, rotuloPapelConvite, gerarPinConvite, pinConviteLivre } from '../utils/papeisAcesso';
 import { rotinasParaSetor, rotinaPorId, rotuloSetorMaquina, agruparMaquinasPorSetor } from '../constants/rotinasManutencao';
+import AppSelect from '../components/common/AppSelect';
 
 export default function ConfigSettings({ onNavigate }) {
     const {
@@ -505,8 +506,8 @@ export default function ConfigSettings({ onNavigate }) {
                     </p>
                 </div>
 
-                {/* Seletor de Abas Estilo Pills */}
-                <div className="flex items-center gap-1.5 p-1 bg-[#111318] border border-[#262A33] rounded-xl overflow-x-auto">
+                {/* Seletor de Abas Estilo Pills (grid 2x2 no mobile, sem rolagem lateral) */}
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 p-1 bg-[#111318] border border-[#262A33] rounded-xl">
                     {[
                         { id: 'geral', label: 'Geral & Custos', icon: DollarSign },
                         { id: 'recursos', label: 'Máquinas & CAM', icon: Cpu },
@@ -914,7 +915,7 @@ export default function ConfigSettings({ onNavigate }) {
                                     </div>
                                     <div className="w-full sm:w-44">
                                         <label className={titleClasses}>Setor Produtivo *</label>
-                                        <select
+                                        <AppSelect
                                             value={novaMaquinaSetor}
                                             onChange={e => setNovaMaquinaSetor(e.target.value)}
                                             className={inputClasses}
@@ -924,7 +925,7 @@ export default function ConfigSettings({ onNavigate }) {
                                             <option value="CONVENCIONAL">Convencional</option>
                                             <option value="TORNO">Torno CNC</option>
                                             <option value="LASER">Laser</option>
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                 </div>
 
@@ -1084,7 +1085,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 </div>
                                 <div className="w-full sm:w-44">
                                     <label className={titleClasses}>Setor de Atuação</label>
-                                    <select
+                                    <AppSelect
                                         value={novoProgramadorSetor}
                                         onChange={e => setNovoProgramadorSetor(e.target.value)}
                                         className={inputClasses}
@@ -1093,7 +1094,7 @@ export default function ConfigSettings({ onNavigate }) {
                                         <option value="EDM_FIO">EDM Fio</option>
                                         <option value="TORNO">Torno</option>
                                         <option value="TODOS">Toda Fábrica</option>
-                                    </select>
+                                    </AppSelect>
                                 </div>
                                 <Button type="submit" variant="primary" size="md" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!novoProgramador.trim()}>
                                     <Plus className="w-5 h-5" />
@@ -1163,11 +1164,11 @@ export default function ConfigSettings({ onNavigate }) {
                                 </div>
                                 <div className="w-full sm:w-56">
                                     <label className={titleClasses}>Tipo</label>
-                                    <select value={novoFornecedorTipo} onChange={(e) => setNovoFornecedorTipo(e.target.value)} className={inputClasses}>
+                                    <AppSelect value={novoFornecedorTipo} onChange={(e) => setNovoFornecedorTipo(e.target.value)} className={inputClasses}>
                                         {TIPOS_SERVICO_EXTERNO.map((t) => (
                                             <option key={t.id} value={t.id}>{t.label}</option>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                 </div>
                                 <Button type="submit" variant="primary" size="md" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!novoFornecedorNome.trim()}>
                                     <Plus className="w-5 h-5" />
@@ -1225,7 +1226,7 @@ export default function ConfigSettings({ onNavigate }) {
                                             placeholder="Ex: Pedro Oliveira"
                                             className={inputClasses}
                                         />
-                                        <select
+                                        <AppSelect
                                             value={novoOperadorSetor}
                                             onChange={e => setNovoOperadorSetor(e.target.value)}
                                             className={inputClasses + " sm:w-48"}
@@ -1235,7 +1236,7 @@ export default function ConfigSettings({ onNavigate }) {
                                             <option value="EDM_FIO">EDM Fio</option>
                                             <option value="CONVENCIONAL">Convencional</option>
                                             <option value="TORNO">Torno CNC</option>
-                                        </select>
+                                        </AppSelect>
                                         <Button
                                             type="submit"
                                             variant="primary"
@@ -1388,7 +1389,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 </div>
                                 <div className="w-full sm:w-52">
                                     <label className={titleClasses}>Setor / papel</label>
-                                    <select
+                                    <AppSelect
                                         value={convitePapel}
                                         onChange={(e) => setConvitePapel(e.target.value)}
                                         className={inputClasses}
@@ -1396,7 +1397,7 @@ export default function ConfigSettings({ onNavigate }) {
                                         {PAPEIS_CONVITE.map((p) => (
                                             <option key={p.id} value={p.id}>{p.label}</option>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                 </div>
                                 <div className="w-full sm:w-36">
                                     <label className={titleClasses}>PIN (4 dígitos)</label>
@@ -1577,7 +1578,7 @@ export default function ConfigSettings({ onNavigate }) {
                             <form onSubmit={handleAddKanbanAuto} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
                                 <div>
                                     <label className={titleClasses}>Máquina</label>
-                                    <select
+                                    <AppSelect
                                         value={kbMaquina}
                                         onChange={(e) => {
                                             const nome = e.target.value;
@@ -1600,7 +1601,7 @@ export default function ConfigSettings({ onNavigate }) {
                                                 ))}
                                             </optgroup>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                     {maquinaRotina && (
                                         <p className="text-[10px] text-[#7B808F] mt-1.5 uppercase tracking-wider">
                                             Quadro: {rotuloSetorMaquina(setorRotina)}
@@ -1610,7 +1611,7 @@ export default function ConfigSettings({ onNavigate }) {
 
                                 <div>
                                     <label className={titleClasses}>Serviço</label>
-                                    <select
+                                    <AppSelect
                                         value={kbTipo}
                                         onChange={(e) => {
                                             const id = e.target.value;
@@ -1626,7 +1627,7 @@ export default function ConfigSettings({ onNavigate }) {
                                         {opcoesRotina.map((r) => (
                                             <option key={r.id} value={r.id}>{r.label}</option>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                     {rotinaPorId(kbTipo, setorRotina)?.hint && (
                                         <p className="text-[10px] text-[#7B808F] mt-1.5">{rotinaPorId(kbTipo, setorRotina).hint}</p>
                                     )}
@@ -1741,7 +1742,7 @@ export default function ConfigSettings({ onNavigate }) {
                             </div>
                             <div>
                                 <label className={titleClasses}>Setor produtivo *</label>
-                                <select
+                                <AppSelect
                                     value={editMaquina.setor}
                                     onChange={(e) => setEditMaquina({ ...editMaquina, setor: e.target.value })}
                                     className={inputClasses}
@@ -1751,7 +1752,7 @@ export default function ConfigSettings({ onNavigate }) {
                                     <option value="CONVENCIONAL">Convencional</option>
                                     <option value="TORNO">Torno CNC</option>
                                     <option value="LASER">Laser</option>
-                                </select>
+                                </AppSelect>
                             </div>
                         </div>
 

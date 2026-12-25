@@ -7,6 +7,7 @@ import { SECTORS, filtrarRecursosDoSetor, rotuloSetorCurto, normalizarSetorId } 
 import { Plus, Trash2, CheckCircle2, Wrench } from 'lucide-react';
 import { lerChecklistFerramentas, marcarItensChecklist, progressoChecklist, serializarChecklistFerramentas } from '../../utils/ferramentasChecklist';
 import { formatarQtdEstoque, qtdEstoque, unidadeEstoque } from '../../utils/estoque';
+import AppSelect from '../common/AppSelect';
 
 export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, targetColumnTitle, destCol, osData }) {
     const close = onClose || onCancel;
@@ -213,7 +214,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                         <div className="space-y-3">
                             <div>
                                 <label className="block text-xs font-semibold text-[#9DA2AE] mb-1.5 uppercase tracking-wider">Máquina</label>
-                                <select
+                                <AppSelect
                                     value={selectedMaquina}
                                     onChange={(e) => setSelectedMaquina(e.target.value)}
                                     required
@@ -228,7 +229,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                             {maquinasFallback && m.setor ? ` (${rotuloSetorCurto(m.setor)})` : ''}
                                         </option>
                                     ))}
-                                </select>
+                                </AppSelect>
                                 {maquinasFallback ? (
                                     <p className="text-[11px] text-[#C99A4A] mt-1.5 leading-snug">
                                         Nenhuma máquina de <strong>{rotuloSetorCurto(osSector)}</strong> cadastrada.
@@ -244,7 +245,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
 
                             <div>
                                 <label className="block text-xs font-semibold text-[#9DA2AE] mb-1.5 uppercase tracking-wider">Operador</label>
-                                <select
+                                <AppSelect
                                     value={selectedOperador}
                                     onChange={(e) => setSelectedOperador(e.target.value)}
                                     required
@@ -259,7 +260,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                             {operadoresFallback && op.setor ? ` (${rotuloSetorCurto(op.setor)})` : ''}
                                         </option>
                                     ))}
-                                </select>
+                                </AppSelect>
                             </div>
                         </div>
 
@@ -372,7 +373,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                         {itensMagazine.map((row, idx) => (
                                             <div key={idx} className="grid grid-cols-12 gap-2 items-end">
                                                 <div className="col-span-6">
-                                                    <select
+                                                    <AppSelect
                                                         value={row.estoqueItemId}
                                                         onChange={(e) => updateLinhaMagazine(idx, 'estoqueItemId', e.target.value)}
                                                         className="w-full p-2 text-xs border border-[#262A33] rounded-[6px] bg-[#111318] text-[#E7E9ED] [color-scheme:dark] focus:border-[#D97D3D] outline-none"
@@ -385,7 +386,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                                                     {item.nome} ({formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})
                                                                 </option>
                                                             ))}
-                                                    </select>
+                                                    </AppSelect>
                                                 </div>
                                                 <div className="col-span-2">
                                                     <input

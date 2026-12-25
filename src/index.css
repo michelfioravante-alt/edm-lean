@@ -25,12 +25,18 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
   body {
     background-color: var(--bg-base);
     color: var(--text-primary);
     font-family: 'IBM Plex Sans', sans-serif;
     min-height: 100vh;
-    overflow-x: hidden;
     -webkit-font-smoothing: auto;
     -moz-osx-font-smoothing: auto;
     text-rendering: geometricPrecision;
@@ -497,7 +503,9 @@ html[data-theme="light"] input:-webkit-autofill:active {
   -webkit-text-fill-color: #141821 !important;
 }
 
-html[data-theme="light"] input[type="date"].edm-date-input {
+html[data-theme="light"] input[type="date"],
+html[data-theme="light"] input[type="time"],
+html[data-theme="light"] input[type="month"] {
   color-scheme: light;
 }
 html[data-theme="light"] input[type="date"].edm-date-input::-webkit-calendar-picker-indicator {
@@ -527,7 +535,10 @@ html[data-theme="light"] .bg-\[\#181B22\]\/95 {
 }
 
 html[data-theme="light"] .bg-\[\#1F232B\],
+html[data-theme="light"] .bg-\[\#1F232B\]\/40,
 html[data-theme="light"] .bg-\[\#1F232B\]\/50,
+html[data-theme="light"] .bg-\[\#1F232B\]\/70,
+html[data-theme="light"] .bg-\[\#1F232B\]\/80,
 html[data-theme="light"] .bg-\[\#262A33\],
 html[data-theme="light"] .hover\:bg-\[\#111318\]\/70:hover,
 html[data-theme="light"] .hover\:bg-\[\#181B22\]:hover,

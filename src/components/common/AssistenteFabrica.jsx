@@ -6,6 +6,7 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { FAQ_TOPICOS, SETORES_SETUP } from '../../utils/assistenteConteudo';
+import AppSelect from './AppSelect';
 
 function bolhaAssistente({ children }) {
     return (
@@ -352,7 +353,7 @@ export default function AssistenteFabrica({ onViewChange }) {
                                 placeholder="Nome da máquina"
                                 className="w-full rounded-md border border-[#333844] bg-[#181B22] px-3 py-2 text-[13px] text-[#E7E9ED] outline-none focus:border-[#D97D3D]"
                             />
-                            <select
+                            <AppSelect
                                 value={setorMaquina}
                                 onChange={(e) => setSetorMaquina(e.target.value)}
                                 className="w-full rounded-md border border-[#333844] bg-[#181B22] px-3 py-2 text-[13px] text-[#E7E9ED]"
@@ -362,7 +363,7 @@ export default function AssistenteFabrica({ onViewChange }) {
                                         {id === 'EDM_FIO' ? 'EDM Fio' : 'CNC'}
                                     </option>
                                 ))}
-                            </select>
+                            </AppSelect>
                             <button
                                 type="button"
                                 disabled={busy || !nomeMaquina.trim()}

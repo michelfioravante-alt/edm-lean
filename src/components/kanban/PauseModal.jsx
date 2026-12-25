@@ -6,6 +6,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { MOTIVOS_PAUSA_CNC } from '../../constants/cncProcess';
 import { SECTORS, filtrarRecursosDoSetor, normalizarSetorId } from '../../constants/sectorConstants';
 import { formatarQtdEstoque, qtdEstoque, unidadeEstoque } from '../../utils/estoque';
+import AppSelect from '../common/AppSelect';
 
 export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     const { estoque, maquinas, operadores, ferramental, registrarTrocaConsumivel, configuracoesGlobais, ferramentasMaquina, activeSector, notificarApp } = useAppStore();
@@ -341,7 +342,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                             </div>
 
                             <label className="block text-sm font-bold text-[#E7E9ED] mb-2">Motivo da Pausa *</label>
-                            <select
+                            <AppSelect
                                 value={motivo}
                                 onChange={(e) => setMotivo(e.target.value)}
                                 required
@@ -352,7 +353,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                 {MOTIVOS_PAUSA.map(m => (
                                     <option key={m} value={m}>{m}</option>
                                 ))}
-                            </select>
+                            </AppSelect>
                         </div>
 
                         {motivo === 'Envio Tratamento Térmico (Ext.)' && (
@@ -392,7 +393,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
 
                                 <div>
                                     <label className="block text-xs font-bold text-[#7B808F] uppercase mb-1">Ferramenta que quebrou *</label>
-                                    <select
+                                    <AppSelect
                                         value={ferramentaEstoqueId}
                                         onChange={(e) => setFerrramentaEstoqueId(e.target.value)}
                                         className="w-full p-2 border border-[#262A33] rounded-lg text-sm font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
@@ -404,7 +405,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                                 {item.nome} (Disp: {formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})
                                             </option>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                 </div>
 
                                 {ferramentalNaMaquina.length > 0 && (
@@ -412,7 +413,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                         <label className="block text-xs font-bold text-[#7B808F] uppercase mb-1">
                                             Baixar também no Ferramental físico (alocada nesta máquina)
                                         </label>
-                                        <select
+                                        <AppSelect
                                             value={ferramentalQuebradoId}
                                             onChange={(e) => setFerramentalQuebradoId(e.target.value)}
                                             className="w-full p-2 border border-[#262A33] rounded-lg text-xs text-[#E7E9ED] bg-[#111318] [color-scheme:dark]"
@@ -423,7 +424,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                                     {f.nome}{f.codigo ? ` [${f.codigo}]` : ''} — marcar como Quebrado
                                                 </option>
                                             ))}
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                 )}
 
@@ -454,7 +455,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                     {acaoReposicao === 'outra' && (
                                         <div className="grid grid-cols-3 gap-2">
                                             <div className="col-span-2">
-                                                <select
+                                                <AppSelect
                                                     value={substitutaEstoqueId}
                                                     onChange={(e) => setSubstitutaEstoqueId(e.target.value)}
                                                     required
@@ -466,7 +467,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                                             {item.nome} ({formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))})
                                                         </option>
                                                     ))}
-                                                </select>
+                                                </AppSelect>
                                             </div>
                                             <input
                                                 type="text"
@@ -490,7 +491,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                 <div className="grid grid-cols-2 gap-2.5">
                                     <div>
                                         <label className="block text-xs font-bold text-[#7B808F] uppercase mb-1">Máquina *</label>
-                                        <select
+                                        <AppSelect
                                             value={ferramentaMaquina}
                                             onChange={(e) => setFerramentaMaquina(e.target.value)}
                                             className="w-full p-2 border border-[#262A33] rounded-lg text-xs font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
@@ -500,11 +501,11 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                             {filteredMaquinas.map((m) => (
                                                 <option key={m.id} value={m.id}>{m.nome}</option>
                                             ))}
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold text-[#7B808F] uppercase mb-1">Operador *</label>
-                                        <select
+                                        <AppSelect
                                             value={ferramentaOperador}
                                             onChange={(e) => setFerramentaOperador(e.target.value)}
                                             className="w-full p-2 border border-[#262A33] rounded-lg text-xs font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
@@ -514,7 +515,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                             {filteredOperadores.map((o) => (
                                                 <option key={o.id} value={o.nome}>{o.nome}</option>
                                             ))}
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                 </div>
 
@@ -576,7 +577,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                 {ferramentasNaMaquina.length > 0 && (
                                     <div>
                                         <label className="block text-sm font-bold text-[#7B808F] mb-1">Ferramenta que saiu (fim de ciclo)</label>
-                                        <select
+                                        <AppSelect
                                             value={ferramentaSaiuId}
                                             onChange={(e) => setFerramentaSaiuId(e.target.value)}
                                             className="w-full p-2 border border-[#262A33] rounded-lg text-[#E7E9ED] bg-[#111318] [color-scheme:dark]"
@@ -587,13 +588,13 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                                     {f.itemNome || f.item_nome}{(f.slot || f.posicao) ? ` (${f.slot || f.posicao})` : ''}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                 )}
 
                                 <div>
                                     <label className="block text-sm font-bold text-[#7B808F] mb-1">Nova ferramenta (estoque) *</label>
-                                    <select
+                                    <AppSelect
                                         value={ferramentaEstoqueId}
                                         onChange={(e) => setFerramentaEstoqueId(e.target.value)}
                                         className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]"
@@ -603,7 +604,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                         {filteredEstoque.filter((i) => i.quantidade > 0).map((item) => (
                                             <option key={item.id} value={item.id}>{item.nome} (Disp: {item.quantidade})</option>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                 </div>
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
@@ -612,18 +613,18 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                     </div>
                                     <div>
                                         <label className="block text-sm font-bold text-[#7B808F] mb-1">Máquina *</label>
-                                        <select value={ferramentaMaquina} onChange={(e) => setFerramentaMaquina(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
+                                        <AppSelect value={ferramentaMaquina} onChange={(e) => setFerramentaMaquina(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
                                             <option value="" disabled>Selecione...</option>
                                             {filteredMaquinas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                                        </select>
+                                        </AppSelect>
                                     </div>
                                 </div>
                                 <div>
                                     <label className="block text-sm font-bold text-[#7B808F] mb-1">Operador *</label>
-                                    <select value={ferramentaOperador} onChange={(e) => setFerramentaOperador(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
+                                    <AppSelect value={ferramentaOperador} onChange={(e) => setFerramentaOperador(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
                                         <option value="" disabled>Quem montou...</option>
                                         {filteredOperadores.map((o) => <option key={o.id} value={o.nome}>{o.nome}</option>)}
-                                    </select>
+                                    </AppSelect>
                                 </div>
                             </div>
                         )}
@@ -686,28 +687,28 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
 
                                 <div>
                                     <label className="block text-sm font-bold text-[#7B808F] mb-1">Máquina Parada Onde Ocorreu a Troca</label>
-                                    <select value={trocaMaquina} onChange={e => setTrocaMaquina(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]" required>
+                                    <AppSelect value={trocaMaquina} onChange={e => setTrocaMaquina(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]" required>
                                         <option value="" disabled>Selecione...</option>
                                         {filteredMaquinas.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                                    </select>
+                                    </AppSelect>
                                 </div>
 
                                 <div>
                                     <label className="block text-sm font-bold text-[#7B808F] mb-1">Insumo Utilizado</label>
-                                    <select value={trocaInsumo} onChange={e => setTrocaInsumo(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]" required>
+                                    <AppSelect value={trocaInsumo} onChange={e => setTrocaInsumo(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]" required>
                                         <option value="" disabled>Selecione o insumo...</option>
                                         {filteredEstoque.filter(i => qtdEstoque(i) >= 1).map(item => (
                                             <option key={item.id} value={item.id}>{item.nome} (Disp: {formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})</option>
                                         ))}
-                                    </select>
+                                    </AppSelect>
                                 </div>
 
                                 <div>
                                     <label className="block text-sm font-bold text-[#7B808F] mb-1">Operador Responsável</label>
-                                    <select value={trocaOperador} onChange={e => setTrocaOperador(e.target.value)} className="w-full min-h-[48px] p-3 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark] touch-manipulation" required>
+                                    <AppSelect value={trocaOperador} onChange={e => setTrocaOperador(e.target.value)} className="w-full min-h-[48px] p-3 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark] touch-manipulation" required>
                                         <option value="" disabled>Quem efetuou a troca...</option>
                                         {filteredOperadores.map(o => <option key={o.id} value={o.nome}>{o.nome}</option>)}
-                                    </select>
+                                    </AppSelect>
                                 </div>
                             </div>
                         )}

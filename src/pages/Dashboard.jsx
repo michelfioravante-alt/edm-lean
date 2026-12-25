@@ -38,6 +38,7 @@ import {
     LayoutDashboard, Lock, PauseCircle, RotateCcw, Target, Timer, TrendingUp, Zap, FileSpreadsheet,
 } from 'lucide-react';
 import ExportarDadosModal from '../components/common/ExportarDadosModal';
+import AppSelect from '../components/common/AppSelect';
 
 const SETOR_LABEL = { CNC: 'CNC', EDM_FIO: 'Eletrofio', CONVENCIONAL: 'Convencional', EXTERNO: 'Externo' };
 
@@ -133,28 +134,28 @@ export default function Dashboard() {
                         {isProgrammerLocked ? (
                             <div className="flex items-center gap-2 bg-[#111318] px-2.5 py-2 rounded-[7px] border border-[#262A33] min-w-0">
                                 <Lock className="w-3.5 h-3.5 text-[#D97D3D] shrink-0" />
-                                <select className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={setorFilter} onChange={(e) => setSetorFilter(e.target.value)}>
+                                <AppSelect className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={setorFilter} onChange={(e) => setSetorFilter(e.target.value)}>
                                     <option value="CNC">Centro CNC</option>
                                     <option value="EDM_FIO">Eletrofio</option>
                                     <option value="CONVENCIONAL">Convencional</option>
-                                </select>
+                                </AppSelect>
                             </div>
                         ) : (
                             <div className="flex items-center gap-2 bg-[#111318] px-2.5 py-2 rounded-[7px] border border-[#262A33] min-w-0">
                                 <Factory className="w-3.5 h-3.5 text-[#D97D3D] shrink-0" />
-                                <select className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={setorFilter} onChange={(e) => setSetorFilter(e.target.value)}>
+                                <AppSelect className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={setorFilter} onChange={(e) => setSetorFilter(e.target.value)}>
                                     <option value="TODOS">Toda a fábrica</option>
                                     <option value="CNC">CNC</option>
                                     <option value="EDM_FIO">Eletrofio</option>
                                     <option value="CONVENCIONAL">Convencional</option>
                                     <option value="EXTERNO">Serviço externo</option>
-                                </select>
+                                </AppSelect>
                             </div>
                         )}
 
                         <div className="flex items-center gap-2 bg-[#111318] px-2.5 py-2 rounded-[7px] border border-[#262A33] min-w-0">
                             <Filter className="w-3.5 h-3.5 text-[#565B68] shrink-0" />
-                            <select className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
+                            <AppSelect className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
                                 <optgroup label="Período atual">
                                     <option value="hoje">Hoje</option>
                                     <option value="semana">7 dias</option>
@@ -165,17 +166,17 @@ export default function Dashboard() {
                                         <option key={value} value={value}>{label}</option>
                                     ))}
                                 </optgroup>
-                            </select>
+                            </AppSelect>
                         </div>
 
                         <div className="flex items-center gap-2 bg-[#111318] px-2.5 py-2 rounded-[7px] border border-[#262A33] min-w-0">
                             <Clock className="w-3.5 h-3.5 text-[#565B68] shrink-0" />
-                            <select className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={turno} onChange={(e) => setTurno(e.target.value)}>
+                            <AppSelect className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={turno} onChange={(e) => setTurno(e.target.value)}>
                                 <option value="todos">Todos os turnos</option>
                                 {configuracoesGlobais?.turnos?.map((t) => (
                                     <option key={t.id} value={t.id}>{t.nome} ({t.inicio} – {t.fim})</option>
                                 ))}
-                            </select>
+                            </AppSelect>
                         </div>
 
                         <button
