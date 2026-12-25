@@ -2,9 +2,26 @@ import React from 'react';
 import { Bar } from 'react-chartjs-2';
 import { horasKanban } from '../../constants/osWorkflow';
 import { barOpts, hGradient } from '../../utils/chartTheme';
+import { useAppStore } from '../../store/useAppStore';
 import ChartCard, { ChartEmpty } from './ChartCard';
 
-export default function MachineHoursChart({ concluidas = [] }) {
+function diasUteisNoPeriodo(periodo) {
+    if (periodo === 'hoje') return 1;
+    if (periodo === 'semana') return 5;
+    if (periodo === 'mes') {
+        const now = new Date();
+        // Dias corridos no mês até hoje (proporcional a dias úteis ~5/7, mínimo 1)
+        return Math.max(1, Math.round(now.getDate() * (5 / 7)));
+    }
+    if (/^\d{4}-\d{2}$/.test(String(periodo || ''))) return 22;
+    return 22;
+}
+
+export default function MachineHoursChart({ concluidas = [], periodo = 'mes' }) {
+    const maquinas = useAppStore((s) => s.maquinas);
+    const maqPorNome = new Map((maquinas || []).map((m) => [m.nome, m]));
+    const dias = diasUteisNoPeriodo(periodo);
+
     const ranking = {};
     concluidas.forEach((os) => {
         const name = os.maquina_nome;
@@ -26,12 +43,24 @@ export default function MachineHoursChart({ concluidas = [] }) {
         ...barOpts({ horizontal: true, tickY: (v) => `${v}h` }),
         plugins: {
             legend: { display: false },
-            tooltip: { callbacks: { label: (c) => ` ${c.parsed.x.toFixed(1)} h de setup + corte` } },
+            tooltip: {
+                callbacks: {
+                    label: (c) => ` ${c.parsed.x.toFixed(1)} h de setup + corte`,
+                    afterLabel: (c) => {
+                        const nomeReal = sorted[c.dataIndex]?.[0];
+                        const maq = maqPorNome.get(nomeReal);
+                        const capDia = Number(maq?.horas_disponiveis_dia) || 8;
+                        const capTotal = capDia * dias;
+                        const pct = capTotal > 0 ? Math.min(999, Math.round((c.parsed.x / capTotal) * 100)) : 0;
+                        return `Ocupação est.: ${pct}% (${capTotal.toFixed(0)}h disp. · ${capDia}h/dia${maq?.roda_noturno ? ' · noturno' : ''})`;
+                    },
+                },
+            },
         },
     };
 
     return (
-        <ChartCard title="Carga por máquina" subtitle="Horas reais de setup + corte no período" badge="top 6">
+        <ChartCard title="Carga e ocupação por máquina" subtitle="Horas reais de setup + corte e % da capacidade" badge="top 6">
             {sorted.length ? <Bar options={options} data={data} /> : <ChartEmpty>Sem horas de máquina neste recorte.</ChartEmpty>}
         </ChartCard>
     );

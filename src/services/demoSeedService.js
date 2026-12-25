@@ -74,10 +74,10 @@ export const demoSeedService = {
         const { data: maqs, error: errMaq } = await supabase
             .from('maquinas')
             .insert([
-                { empresa_id: empresaId, nome: `ROMI D600 ${TAG}`, setor: 'CNC' },
-                { empresa_id: empresaId, nome: `Doosan DNM 5700 ${TAG}`, setor: 'CNC' },
-                { empresa_id: empresaId, nome: `AgieCharmilles FI240 ${TAG}`, setor: 'EDM_FIO' },
-                { empresa_id: empresaId, nome: `Fresadora Ferramenteira ${TAG}`, setor: 'CONVENCIONAL' },
+                { empresa_id: empresaId, nome: `ROMI D600 ${TAG}`, setor: 'CNC', custo_hora: 95, horas_disponiveis_dia: 16, roda_noturno: false, especificacao: '600×530×580 · BT40' },
+                { empresa_id: empresaId, nome: `Doosan DNM 5700 ${TAG}`, setor: 'CNC', custo_hora: 125, horas_disponiveis_dia: 16, roda_noturno: true, especificacao: '1050×570×510 · BT40 · Magazine 30T' },
+                { empresa_id: empresaId, nome: `AgieCharmilles FI240 ${TAG}`, setor: 'EDM_FIO', custo_hora: 140, horas_disponiveis_dia: 20, roda_noturno: true, especificacao: '350×250×256 · Fio Ø0.25mm' },
+                { empresa_id: empresaId, nome: `Fresadora Ferramenteira ${TAG}`, setor: 'CONVENCIONAL', custo_hora: null, horas_disponiveis_dia: 8, roda_noturno: false, especificacao: 'ISO 40 · Mesa 1270×254' },
             ])
             .select();
         if (errMaq) throw errMaq;

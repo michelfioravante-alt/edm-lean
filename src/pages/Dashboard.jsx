@@ -44,6 +44,7 @@ const SETOR_LABEL = { CNC: 'CNC', EDM_FIO: 'Eletrofio', CONVENCIONAL: 'Convencio
 export default function Dashboard() {
     const kanban = useAppStore((s) => s.kanban);
     const moldes = useAppStore((s) => s.moldes);
+    const maquinas = useAppStore((s) => s.maquinas);
     const configuracoesGlobais = useAppStore((s) => s.configuracoesGlobais);
     const activeSector = useAppStore((s) => s.activeSector);
     const theme = useAppStore((s) => s.theme);
@@ -53,7 +54,10 @@ export default function Dashboard() {
     const custoHoraCnc = Number(configuracoesGlobais?.custoHoraCnc) || 80;
     const custoHoraEdm = Number(configuracoesGlobais?.custoHoraEdm) || 120;
     const custoHoraPadrao = Number(configuracoesGlobais?.custoHoraMaquina) || 50;
-    const configHora = { custoHoraCnc, custoHoraEdm, custoHoraMaquina: custoHoraPadrao };
+    const configHora = useMemo(
+        () => ({ custoHoraCnc, custoHoraEdm, custoHoraMaquina: custoHoraPadrao, maquinas }),
+        [custoHoraCnc, custoHoraEdm, custoHoraPadrao, maquinas],
+    );
 
     const isProgrammerLocked = role !== 'admin';
     const initialSector = isProgrammerLocked
@@ -306,7 +310,7 @@ export default function Dashboard() {
                                 semOrcado={kpis.osSemOrcadoN}
                             />
                         )}
-                        <MachineHoursChart concluidas={concluidas} />
+                        <MachineHoursChart concluidas={concluidas} periodo={periodo} />
                         <ClientPiecesChart concluidas={concluidas} />
                         <QualityPieChart concluidas={concluidas} />
                         <FornecedoresChart ranking={rankingFornecedores} />

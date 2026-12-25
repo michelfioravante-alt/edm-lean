@@ -1814,14 +1814,41 @@ export const useAppStore = create((set, get) => ({
     // registrarFimFase was removed to prevent race conditions erasing machine data in the cloud.
 
     // Actions para Máquinas (Supabase)
-    addMaquina: async (nome, setor = 'CNC') => {
+    addMaquina: async (nomeOuDados, setor = 'CNC') => {
         const state = useAppStore.getState();
         const limite = state.configuracoesGlobais?.limiteMaquinas ?? 999;
         if (state.maquinas.length >= limite) {
             throw new Error('Limite do plano atingido. Entre em contato para adicionar mais máquinas.');
         }
-        const nova = await maquinasService.create(nome, setor);
+        const nova = await maquinasService.create(nomeOuDados, setor);
         set((s) => ({ maquinas: [...s.maquinas, nova] }));
+        return nova;
+    },
+    updateMaquina: async (id, patch) => {
+        const anterior = useAppStore.getState().maquinas.find((m) => m.id === id);
+        const atualizada = await maquinasService.update(id, patch);
+        const nomeAntigo = String(anterior?.nome || '').trim();
+        const nomeNovo = String(atualizada?.nome || '').trim();
+        if (nomeAntigo && nomeNovo && nomeAntigo !== nomeNovo) {
+            try {
+                const { data: sess } = await supabase.auth.getSession();
+                const empresaId = useAuthStore.getState().empresaId;
+                if (empresaId && sess?.session) {
+                    await supabase
+                        .from('ordens_servico')
+                        .update({ maquina_nome: nomeNovo })
+                        .eq('empresa_id', empresaId)
+                        .eq('maquina_nome', nomeAntigo);
+                    useAppStore.getState().fetchKanbanDadosInicial({ merge: true });
+                }
+            } catch (propErr) {
+                console.warn('Propagar nome da máquina nas O.S.:', propErr?.message);
+            }
+        }
+        set((s) => ({
+            maquinas: s.maquinas.map((m) => (m.id === id ? atualizada : m)),
+        }));
+        return atualizada;
     },
     removeMaquina: async (id) => {
         await maquinasService.remove(id);

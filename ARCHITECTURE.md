@@ -25,7 +25,7 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
 | `src/constants/sectorConstants.js` | Definição dos setores (`CNC`, `EDM_FIO`, `CONVENCIONAL`, `EXTERNO`, `TODOS`), colunas e pausas |
 | `src/pages/` | Telas: `HomeGerente`, `Carteira`, `Moldes`, `Dashboard`, `Registros`, `Estoque`, `Ferramental`, `Clientes`, `ConfigSettings`, `LandingPage`, `Login`, `JoinCompany` |
 | `src/components/kanban/` | `Board`, `Card`, `NovaOSForm`, `EditOSModal`, `ProgramarKanbanModal`, `TransitionModal`, `PauseModal`, `AfericaoModal`, `AcompanhamentoModal`, `RelatorioEncerramentoModal` |
-| `supabase/sql/01..26` | Scripts SQL idempotentes aplicados em ordem no Supabase |
+| `supabase/sql/01..27` | Scripts SQL idempotentes aplicados em ordem no Supabase |
 
 ---
 
@@ -74,4 +74,4 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
   - `trg_os_proteger_estado`: bloqueia `UPDATE` direto em `status`, `tempos_fases`, `pausas` e `timestamp_entrada_*`; mudanças de estado passam obrigatoriamente pelas RPCs `SECURITY DEFINER`: `mover_os`, `pausar_os`, `retomar_os`, `registrar_pausa_os`, `excluir_os`.
   - `trg_estoque_proteger_quantidade`: saldo só muda via `movimentar_estoque` / `decrementar_estoque`.
 - **Segurança financeira**: `valor_orcado` fica isolado em `public.os_valores` (RLS exclusivo `usuario_e_admin()`).
-- **Migrations**: sempre adicionar novo script numerado e idempotente em `supabase/sql/` (`27_...sql`), aplicar no Supabase e rodar os Advisors (`security` + `performance`).
+- **Migrations**: sempre adicionar novo script numerado e idempotente em `supabase/sql/` (`28_...sql`), aplicar no Supabase e rodar os Advisors (`security` + `performance`).

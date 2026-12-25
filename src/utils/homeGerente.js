@@ -353,7 +353,17 @@ export function montarMaquinasAoVivo(maquinas = [], kanban = {}, setorFiltro = '
                 label = 'Em set-up';
             }
         }
-        return { id: m.id, nome: m.nome, setor, estado, label, os };
+        return {
+            id: m.id,
+            nome: m.nome,
+            setor,
+            estado,
+            label,
+            os,
+            rodaNoturno: Boolean(m.roda_noturno),
+            especificacao: m.especificacao || null,
+            horasDia: Number(m.horas_disponiveis_dia) || 8,
+        };
     }).sort((a, b) => {
         const rank = { pausada: 0, corte: 1, setup: 2, livre: 3 };
         return (rank[a.estado] ?? 9) - (rank[b.estado] ?? 9) || String(a.nome).localeCompare(String(b.nome), 'pt-BR');

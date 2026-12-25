@@ -7,6 +7,20 @@ const getEmpresaId = () => {
     return state.empresaId;
 };
 
+function limparCamposExtras(dados = {}) {
+    const custoRaw = dados.custo_hora ?? dados.custoHora;
+    const custoNum = custoRaw !== '' && custoRaw != null ? Number(String(custoRaw).replace(',', '.')) : null;
+    const capRaw = dados.horas_disponiveis_dia ?? dados.horasDisponiveisDia;
+    const capNum = capRaw !== '' && capRaw != null ? Number(String(capRaw).replace(',', '.')) : 8;
+    const espRaw = dados.especificacao ?? '';
+    return {
+        custo_hora: Number.isFinite(custoNum) && custoNum > 0 ? Math.round(custoNum * 100) / 100 : null,
+        horas_disponiveis_dia: Number.isFinite(capNum) && capNum > 0 ? Math.min(24, Math.round(capNum * 10) / 10) : 8,
+        roda_noturno: Boolean(dados.roda_noturno ?? dados.rodaNoturno ?? false),
+        especificacao: String(espRaw).trim() || null,
+    };
+}
+
 export const maquinasService = {
     async fetchAll() {
         const state = useAuthStore.getState();
@@ -18,7 +32,6 @@ export const maquinasService = {
         let directData = [];
         let directError = null;
 
-        // 1) Query direta se tiver empresaId disponível no state local
         if (empresaId) {
             const res = await supabase
                 .from('maquinas')
@@ -29,31 +42,57 @@ export const maquinasService = {
             directError = res.error;
         }
 
-        // Se funcionou e trouxe dados, ótimo.
         if (!directError && directData && directData.length > 0) return directData;
 
-        // 2) Fallback para RPC (Crítico para Mobile e inicialização do Admin)
         const { data: rpcData, error: rpcError } = await supabase.rpc('buscar_maquinas_empresa');
-
         if (!rpcError && rpcData && rpcData.length > 0) {
             return Array.isArray(rpcData) ? rpcData : [];
         }
 
-        // 3) Retorno de segurança
         return Array.isArray(directData) ? directData : [];
     },
 
-    async create(nome, setor = 'CNC') {
+    async create(nomeOuDados, setor = 'CNC') {
         const empresaId = getEmpresaId();
+        const isObj = typeof nomeOuDados === 'object' && nomeOuDados !== null;
+        const nome = String(isObj ? nomeOuDados.nome : nomeOuDados || '').trim();
+        const setorFinal = (isObj ? nomeOuDados.setor : setor) || 'CNC';
+        const extras = isObj ? limparCamposExtras(nomeOuDados) : {};
+
         const { data, error } = await supabase
             .from('maquinas')
-            .insert({ empresa_id: empresaId, nome, setor, status: 'Parada' })
+            .insert({
+                empresa_id: empresaId,
+                nome,
+                setor: setorFinal,
+                status: 'Parada',
+                ...extras,
+            })
             .select()
             .single();
         if (error) throw error;
         return data;
     },
 
+    async update(id, patch) {
+        const empresaId = getEmpresaId();
+        const nome = String(patch.nome || '').trim();
+        if (!nome) throw new Error('Informe o nome da máquina.');
+        const extras = limparCamposExtras(patch);
+        const { data, error } = await supabase
+            .from('maquinas')
+            .update({
+                nome,
+                setor: patch.setor || 'CNC',
+                ...extras,
+            })
+            .eq('id', id)
+            .eq('empresa_id', empresaId)
+            .select()
+            .single();
+        if (error) throw error;
+        return data;
+    },
 
     async remove(id) {
         const empresaId = getEmpresaId();
@@ -63,5 +102,5 @@ export const maquinasService = {
             .eq('id', id)
             .eq('empresa_id', empresaId);
         if (error) throw error;
-    }
+    },
 };

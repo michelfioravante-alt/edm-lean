@@ -59,6 +59,7 @@ function gargaloTexto(row) {
 
 export default function Carteira({ onNavigate }) {
     const kanban = useAppStore((s) => s.kanban);
+    const maquinas = useAppStore((s) => s.maquinas);
     const config = useAppStore((s) => s.configuracoesGlobais);
     const irParaKanban = useAppStore((s) => s.irParaKanban);
     const moveOrdemServico = useAppStore((s) => s.moveOrdemServico);
@@ -106,7 +107,10 @@ export default function Carteira({ onNavigate }) {
         };
     }, [kanban, filtro, entreguesBanco]);
 
-    const carteira = useMemo(() => agruparCarteira(kanbanComEntregues, config || {}), [kanbanComEntregues, config]);
+    const carteira = useMemo(
+        () => agruparCarteira(kanbanComEntregues, { ...(config || {}), maquinas }),
+        [kanbanComEntregues, config, maquinas],
+    );
 
     useEffect(() => {
         if (!fichaPedido || !carteira.length) return;

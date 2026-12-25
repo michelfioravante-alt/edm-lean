@@ -291,7 +291,13 @@ export function horasKanban(os, { incluirAoVivo = false, agoraMs = Date.now() } 
 }
 
 export function custoHoraKanban(os, config) {
-    const rate = custoHoraDoSetor(os?.setor, config);
+    const setor = os?.setor;
+    let rate = custoHoraDoSetor(setor, config);
+    if (setor !== 'EXTERNO' && os?.maquina_nome && Array.isArray(config?.maquinas)) {
+        const maq = config.maquinas.find((m) => m.nome === os.maquina_nome);
+        const proprio = Number(maq?.custo_hora);
+        if (Number.isFinite(proprio) && proprio > 0) rate = proprio;
+    }
     const { reais, estimadas } = horasKanban(os);
     const horas = reais > 0 ? reais : estimadas;
     return { rate, horas, custo: horas * rate, reais, estimadas };
