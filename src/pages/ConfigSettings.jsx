@@ -781,11 +781,13 @@ export default function ConfigSettings() {
                                                 <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ${
                                                     m.setor === 'EDM_FIO' 
                                                         ? 'bg-[rgba(74,157,116,0.1)] border-[#4A9D74]/40 text-[#4A9D74]' 
+                                                        : m.setor === 'CONVENCIONAL'
+                                                        ? 'bg-[rgba(74,157,116,0.08)] border-[#4A9D74]/35 text-[#4A9D74]'
                                                         : m.setor === 'TORNO'
                                                         ? 'bg-amber-950/80 border-amber-500/50 text-[#D97D3D]'
                                                         : 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
                                                 }`}>
-                                                    {m.setor === 'EDM_FIO' ? 'EDM Fio' : m.setor === 'TORNO' ? 'Torno' : m.setor === 'LASER' ? 'Laser' : 'CNC'}
+                                                    {m.setor === 'EDM_FIO' ? 'EDM Fio' : m.setor === 'CONVENCIONAL' ? 'Convencional' : m.setor === 'TORNO' ? 'Torno' : m.setor === 'LASER' ? 'Laser' : 'CNC'}
                                                 </span>
                                             </div>
                                             <button
@@ -983,6 +985,7 @@ export default function ConfigSettings() {
                                             <option value="TODOS">Toda Fábrica</option>
                                             <option value="CNC">Centro CNC</option>
                                             <option value="EDM_FIO">EDM Fio</option>
+                                            <option value="CONVENCIONAL">Convencional</option>
                                             <option value="TORNO">Torno CNC</option>
                                         </select>
                                         <Button
@@ -1008,13 +1011,15 @@ export default function ConfigSettings() {
                                                     <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ${
                                                         op.setor === 'EDM_FIO' 
                                                             ? 'bg-[rgba(74,157,116,0.1)] border-[#4A9D74]/40 text-[#4A9D74]' 
+                                                            : op.setor === 'CONVENCIONAL'
+                                                            ? 'bg-[rgba(74,157,116,0.08)] border-[#4A9D74]/35 text-[#4A9D74]'
                                                             : op.setor === 'TORNO'
                                                             ? 'bg-amber-950/80 border-amber-500/50 text-[#D97D3D]'
                                                             : op.setor === 'CNC'
                                                             ? 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
                                                             : 'bg-[#1F232B] border-[#333844] text-[#7B808F]'
                                                     }`}>
-                                                        {op.setor === 'EDM_FIO' ? 'EDM Fio' : op.setor === 'TORNO' ? 'Torno' : op.setor === 'CNC' ? 'CNC' : 'Toda Fábrica'}
+                                                        {op.setor === 'EDM_FIO' ? 'EDM Fio' : op.setor === 'CONVENCIONAL' ? 'Convencional' : op.setor === 'TORNO' ? 'Torno' : op.setor === 'CNC' ? 'CNC' : 'Toda Fábrica'}
                                                     </span>
                                                 </div>
                                                 <button

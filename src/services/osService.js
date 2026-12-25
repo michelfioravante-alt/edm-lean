@@ -231,6 +231,30 @@ export const osService = {
         return comValores(data);
     },
 
+    /** Carrega O.S. completas do banco para exportação em planilha (sem limite de 48h). */
+    async fetchParaExport({ de, ate, setor = 'TODOS', limit = 2000 } = {}) {
+        const empresaId = getEmpresaId();
+        let q = supabase
+            .from('ordens_servico')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .neq('status', 'Excluído')
+            .order('created_at', { ascending: false })
+            .limit(limit);
+
+        if (setor && setor !== 'TODOS') {
+            q = q.eq('setor', setor);
+        }
+        if (de instanceof Date && !Number.isNaN(de.getTime())) {
+            const isoDe = de.toISOString();
+            q = q.or(`created_at.gte."${isoDe}",timestamp_entrada_concluido.gte."${isoDe}",status.neq.Concluído`);
+        }
+
+        const { data, error } = await q;
+        if (error) throw error;
+        return comValores(data);
+    },
+
     /** Histórico real para a aba Registros (por mês YYYY-MM ou mais recentes sem limite de 48h). */
     async fetchHistoricoRegistros({ mes, limit = 250 } = {}) {
         const empresaId = getEmpresaId();

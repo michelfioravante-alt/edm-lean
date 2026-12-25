@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Check, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { osService } from '../../services/osService';
+import { todosKanbans, statusEhConcluido } from '../../constants/osWorkflow';
 import {
     RELATORIOS_EXPORT,
     baixarWorkbook,
@@ -86,11 +88,27 @@ export default function ExportarDadosModal({ open, onClose }) {
         setErro('');
         setBusy(true);
         try {
+            let kanbanExport = kanban;
+            try {
+                const histRows = await osService.fetchParaExport({ de: d0, ate: d1, setor });
+                const idsVivos = new Set(todosKanbans(kanban).map((o) => o.id));
+                const extras = (histRows || []).filter((o) => !idsVivos.has(o.id));
+                if (extras.length) {
+                    kanbanExport = {
+                        ...kanban,
+                        concluido: [...(kanban.concluido || []), ...extras.filter(statusEhConcluido)],
+                        aFazer: [...(kanban.aFazer || []), ...extras.filter((o) => !statusEhConcluido(o))],
+                    };
+                }
+            } catch (fetchErr) {
+                console.warn('Export fetchParaExport fallback para memória:', fetchErr?.message);
+            }
+
             const wb = await gerarWorkbook({
                 empresa: nomeEmpresa,
                 periodoLabel: rotuloPeriodo(periodo, de, ate),
                 ids: escolhidos,
-                kanban,
+                kanban: kanbanExport,
                 estoque,
                 movimentacoes: movimentacoesEstoque,
                 clientes,
@@ -196,6 +214,7 @@ export default function ExportarDadosModal({ open, onClose }) {
                             <option value="TODOS">Toda a fábrica</option>
                             <option value="CNC">CNC</option>
                             <option value="EDM_FIO">Eletrofio</option>
+                            <option value="CONVENCIONAL">Convencional</option>
                             <option value="EXTERNO">Serviço fora</option>
                         </select>
                     </div>

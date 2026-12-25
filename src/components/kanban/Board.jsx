@@ -15,6 +15,7 @@ import RegraAfericaoModal from './RegraAfericaoModal';
 import MachineOccupiedModal from './MachineOccupiedModal';
 import ExtraSetupModal from './ExtraSetupModal';
 import SplitModal from './SplitModal';
+import EnviarExternoModal from './EnviarExternoModal';
 import RelatorioEncerramentoModal from './RelatorioEncerramentoModal';
 import { Plus, Lock, Cpu, Zap, RotateCw, Factory, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -29,6 +30,7 @@ export default function Board({ onNavigate }) {
     // Seletores granulares
     const kanban = useAppStore(state => state.kanban);
     const estoque = useAppStore(state => state.estoque);
+    const fornecedores = useAppStore(state => state.fornecedores);
     const kanbanStage = useAppStore(state => state.kanbanStage);
     const activeSector = useAppStore(state => state.activeSector);
     const setActiveSector = useAppStore(state => state.setActiveSector);
@@ -77,6 +79,7 @@ export default function Board({ onNavigate }) {
     const [pendingDevolverAFazer, setPendingDevolverAFazer] = useState(null);
     const [pendingDevolverCorteSetup, setPendingDevolverCorteSetup] = useState(null);
     const [pendingEtapaAnterior, setPendingEtapaAnterior] = useState(null);
+    const [pendingExternoEnvio, setPendingExternoEnvio] = useState(null);
     const [relatorioEncerramento, setRelatorioEncerramento] = useState(null);
     const destaqueOsId = useAppStore((s) => s.destaqueOsId);
     const limparDestaqueOs = useAppStore((s) => s.limparDestaqueOs);
@@ -627,6 +630,21 @@ export default function Board({ onNavigate }) {
                                     }
                                     if (destCol === 'setup' || destCol === 'emCorte') {
                                         const osToMove = kanban[sourceCol]?.find(item => item.id === osId);
+                                        if ((osToMove?.setor || 'CNC') === 'EXTERNO') {
+                                            if (destCol === 'emCorte') {
+                                                setPendingExternoEnvio({ osId, sourceCol, destCol, osData: osToMove });
+                                                return;
+                                            }
+                                            // EXTERNO → Separação (setup) não pede máquina/operador
+                                            const nowIso = new Date().toISOString();
+                                            moveOrdemServico(osId, sourceCol, destCol, {
+                                                status: COLUMN_TITLES[destCol],
+                                                [`timestampEntrada_${destCol}`]: nowIso,
+                                            }).catch((err) => {
+                                                notificarApp(err?.message || 'Falha ao mover serviço externo.');
+                                            });
+                                            return;
+                                        }
                                         if (sourceCol === 'aFazer' && kanbanPrecisaProgramar(osToMove)) {
                                             // Abre programação — sem crash; aviso curto e acionável
                                             notificarApp('Antes do set-up, complete a programação (tempos / programa).', 'aviso');
@@ -746,6 +764,25 @@ export default function Board({ onNavigate }) {
                         </div>
                     </Modal>
                 )}
+
+                <EnviarExternoModal
+                    isOpen={!!pendingExternoEnvio}
+                    onClose={() => setPendingExternoEnvio(null)}
+                    fornecedores={fornecedores}
+                    onConfirm={(dados) => {
+                        if (!pendingExternoEnvio) return;
+                        const { osId, sourceCol, destCol } = pendingExternoEnvio;
+                        setPendingExternoEnvio(null);
+                        const nowIso = new Date().toISOString();
+                        moveOrdemServico(osId, sourceCol, destCol, {
+                            status: COLUMN_TITLES[destCol],
+                            ...dados,
+                            [`timestampEntrada_${destCol}`]: nowIso,
+                        }).catch((err) => {
+                            notificarApp(err?.message || 'Falha ao enviar para serviço externo.');
+                        });
+                    }}
+                />
 
                 {pendingTransition && (
                     <TransitionModal

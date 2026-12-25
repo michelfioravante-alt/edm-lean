@@ -132,7 +132,10 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
         setTimeout(() => setIsSubmitting(false), 300);
     };
 
-    const isCorteReady = checkFixacao && checkZerar && checkPrograma;
+    const isConvencional = osSector === 'CONVENCIONAL';
+    const precisaProgramaNoCorte = !isConvencional && osSector !== 'EXTERNO';
+    const usaMagazineCnc = osSector !== 'EDM_FIO' && !isConvencional && osSector !== 'EXTERNO';
+    const isCorteReady = checkFixacao && checkZerar && (!precisaProgramaNoCorte || checkPrograma);
     const codigoPeca = osData?.codigo_peca || '';
 
     return (
@@ -159,11 +162,13 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                     checked={checkZerar} onChange={(e) => setCheckZerar(e.target.checked)} />
                                 Referências zeradas e prontas
                             </label>
-                            <label className="flex items-center gap-3 cursor-pointer text-sm font-medium text-[#E7E9ED] hover:text-white transition-colors p-2 rounded-[7px] hover:bg-[#1F232B]">
-                                <input type="checkbox" className="w-5 h-5 rounded border-[#333844] bg-[#111318] focus:ring-0 cursor-pointer accent-[#4A9D74]"
-                                    checked={checkPrograma} onChange={(e) => setCheckPrograma(e.target.checked)} />
-                                Programa carregado corretamente
-                            </label>
+                            {precisaProgramaNoCorte && (
+                                <label className="flex items-center gap-3 cursor-pointer text-sm font-medium text-[#E7E9ED] hover:text-white transition-colors p-2 rounded-[7px] hover:bg-[#1F232B]">
+                                    <input type="checkbox" className="w-5 h-5 rounded border-[#333844] bg-[#111318] focus:ring-0 cursor-pointer accent-[#4A9D74]"
+                                        checked={checkPrograma} onChange={(e) => setCheckPrograma(e.target.checked)} />
+                                    Programa carregado corretamente
+                                </label>
+                            )}
                         </div>
                     </>
                 ) : (
@@ -225,7 +230,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                             </div>
                         </div>
 
-                        {isSetup && osSector !== 'EDM_FIO' && (
+                        {isSetup && usaMagazineCnc && (
                             <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-4 space-y-4 mt-4">
                                 <h4 className="font-semibold text-[#E7E9ED] text-xs uppercase tracking-wider">Estratégia de ferramentas</h4>
                                 <p className="text-xs text-[#565B68]">Escolha por O.S. — ex.: peça longa noturna = magazine completo.</p>
