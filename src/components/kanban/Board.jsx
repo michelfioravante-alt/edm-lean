@@ -275,15 +275,16 @@ export default function Board({ onNavigate }) {
             [`timestampEntrada_${destCol}`]: nowIso
         }).then(async () => {
             await persistChecklist();
-            if (loteMagazine?.itens?.length > 0) {
+            if (loteMagazine && ((loteMagazine.itens?.length > 0) || (loteMagazine.ferramentalIds?.length > 0))) {
                 const os = useAppStore.getState().kanban[destCol]?.find((o) => o.id === ctx.osId);
                 await useAppStore.getState().montarMagazineLote({
                     maquinaNome: movePayload.maquina_nome,
                     osId: ctx.osId,
                     codigoPeca: os?.codigo_peca || ctx.osData?.codigo_peca,
                     operadorNome: movePayload.operador_atual,
-                    itens: loteMagazine.itens,
+                    itens: loteMagazine.itens || [],
                     baixarEstoque: loteMagazine.baixarEstoque,
+                    ferramentalIds: loteMagazine.ferramentalIds || [],
                 });
             }
             mostrarRelatorioSeConcluido(ctx);

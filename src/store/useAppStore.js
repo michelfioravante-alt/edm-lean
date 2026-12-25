@@ -337,11 +337,22 @@ export const useAppStore = create((set, get) => ({
             retroativo,
             horaInicioQuebra,
             horaFimQuebra,
+            acaoReposicao = 'igual', // 'igual' | 'outra' | 'nenhuma'
+            substitutaEstoqueId = null,
+            substitutaItemNome = '',
+            slot = null,
+            ferramentalQuebradoId = null,
         } = dados;
 
-        const itemEstoque = state.estoque.find(i => i.id === estoqueItemId);
-        if (!itemEstoque || qtdEstoque(itemEstoque) < 1) {
-            throw new Error('Item sem estoque disponível.');
+        const precisaBaixaId = acaoReposicao === 'igual'
+            ? estoqueItemId
+            : (acaoReposicao === 'outra' ? substitutaEstoqueId : null);
+
+        if (precisaBaixaId) {
+            const itemBaixa = state.estoque.find((i) => i.id === precisaBaixaId);
+            if (!itemBaixa || qtdEstoque(itemBaixa) < 1) {
+                throw new Error(`Sem saldo em estoque para repor "${itemBaixa?.nome || itemNome || 'ferramenta'}".`);
+            }
         }
 
         let intervalo = null;
@@ -354,14 +365,22 @@ export const useAppStore = create((set, get) => ({
 
         const authState = useAuthStore.getState();
         const empresaId = authState.empresaId;
+        const maqObj = state.maquinas.find((m) => m.nome === maquinaNome);
 
-        const obsBase = `Quebra: ${itemNome} · ${maquinaNome} · ${operadorNome}${codigoPeca ? ` · peça ${codigoPeca}` : ''}`;
+        const resumoReposicao = acaoReposicao === 'igual'
+            ? ' · Reposta por igual (-1 estoque)'
+            : (acaoReposicao === 'outra' && substitutaItemNome
+                ? ` · Substituída por ${substitutaItemNome} (-1 estoque)`
+                : ' · Sem reposição imediata');
+
+        const obsBase = `Quebra: ${itemNome} · ${maquinaNome} · ${operadorNome}${codigoPeca ? ` · peça ${codigoPeca}` : ''}${resumoReposicao}`;
         const obsFinal = observacao ? `${obsBase}. ${observacao}` : obsBase;
 
         try {
+            // 1. Registra ocorrência no histórico de quebras
             const registro = await historicoQuebrasEstoqueService.create({
                 empresaId,
-                estoqueItemId,
+                estoqueItemId: estoqueItemId || null,
                 itemNome,
                 maquinaNome,
                 operadorNome,
@@ -372,14 +391,72 @@ export const useAppStore = create((set, get) => ({
                 horaFim: intervalo ? intervalo.fimIso : null,
             });
 
-            await state.consumirEstoqueItem(estoqueItemId, 1, `Quebra de ferramenta (${maquinaNome || 'máquina'})`, operadorNome);
+            // 2. Retira a ferramenta quebrada da máquina
+            if (estoqueItemId) {
+                await ferramentasMaquinaService.retirarPorItem({
+                    maquinaNome,
+                    estoqueItemId,
+                    quantidade: 1,
+                    motivo: 'quebra',
+                });
+            }
 
-            await ferramentasMaquinaService.retirarPorItem({
-                maquinaNome,
-                estoqueItemId,
-                quantidade: 1,
-                motivo: 'quebra',
-            });
+            // 3. Se havia peça física serializada (Ferramental), marca como quebrada
+            if (ferramentalQuebradoId) {
+                try {
+                    await state.registrarQuebraFerramenta({
+                        ferramentalId: ferramentalQuebradoId,
+                        maquinaNome,
+                        operadorNome,
+                        observacao: obsFinal,
+                    });
+                } catch (ferrErr) {
+                    console.warn('Sincronizar quebra no Ferramental:', ferrErr?.message);
+                }
+            }
+
+            // 4. Reposição em 1 clique (baixa única no estoque + monta substituta na máquina)
+            if (acaoReposicao === 'igual' && estoqueItemId) {
+                await state.consumirEstoqueItem(
+                    estoqueItemId,
+                    1,
+                    `Reposição após quebra (${maquinaNome || 'máquina'})`,
+                    operadorNome,
+                );
+                await ferramentasMaquinaService.instalar({
+                    maquinaId: maqObj?.id || null,
+                    maquinaNome,
+                    estoqueItemId,
+                    itemNome,
+                    osId,
+                    codigoPeca,
+                    slot: slot || null,
+                    quantidade: 1,
+                    motivo: 'reposicao_quebra',
+                    operadorNome,
+                });
+            } else if (acaoReposicao === 'outra' && substitutaEstoqueId) {
+                const subItem = state.estoque.find((i) => i.id === substitutaEstoqueId);
+                const subNome = substitutaItemNome || subItem?.nome || 'Substituta';
+                await state.consumirEstoqueItem(
+                    substitutaEstoqueId,
+                    1,
+                    `Substituição após quebra de ${itemNome} (${maquinaNome || 'máquina'})`,
+                    operadorNome,
+                );
+                await ferramentasMaquinaService.instalar({
+                    maquinaId: maqObj?.id || null,
+                    maquinaNome,
+                    estoqueItemId: substitutaEstoqueId,
+                    itemNome: subNome,
+                    osId,
+                    codigoPeca,
+                    slot: slot || null,
+                    quantidade: 1,
+                    motivo: 'substituicao_quebra',
+                    operadorNome,
+                });
+            }
 
             set((s) => ({
                 historicoQuebrasEstoque: [
@@ -686,9 +763,10 @@ export const useAppStore = create((set, get) => ({
         }
     },
 
-    montarMagazineLote: async ({ maquinaNome, maquinaId, osId, codigoPeca, operadorNome, itens, baixarEstoque }) => {
+    montarMagazineLote: async ({ maquinaNome, maquinaId, osId, codigoPeca, operadorNome, itens = [], baixarEstoque = false, ferramentalIds = [] }) => {
         const state = useAppStore.getState();
         const instalados = [];
+        const maqIdFinal = maquinaId || state.maquinas.find((m) => m.nome === maquinaNome)?.id || null;
 
         if (baixarEstoque) {
             const acumulado = {};
@@ -704,13 +782,14 @@ export const useAppStore = create((set, get) => ({
             }
         }
 
+        // 1. SKUs de estoque (magazine completo)
         for (const item of itens) {
             if (!item.estoqueItemId || !item.quantidade) continue;
             const estoqueItem = state.estoque.find((i) => i.id === item.estoqueItemId);
             if (!estoqueItem) continue;
 
             const reg = await ferramentasMaquinaService.instalar({
-                maquinaId: maquinaId || state.maquinas.find((m) => m.nome === maquinaNome)?.id,
+                maquinaId: maqIdFinal,
                 maquinaNome,
                 estoqueItemId: item.estoqueItemId,
                 itemNome: item.itemNome || estoqueItem.nome,
@@ -734,9 +813,45 @@ export const useAppStore = create((set, get) => ({
             instalados.push(normalizarFerramentaMaquina(reg));
         }
 
-        set((s) => ({
-            ferramentasMaquina: [...instalados, ...s.ferramentasMaquina.filter((f) => f.ativo !== false)],
-        }));
+        // 2. Ferramentas físicas (aba Ferramental) selecionadas no Set-up
+        for (const ferrId of (ferramentalIds || [])) {
+            const tool = (state.ferramental || []).find((f) => f.id === ferrId);
+            if (!tool || tool.status === 'quebrado') continue;
+
+            if (maqIdFinal && (tool.status !== 'em_uso' || tool.maquina_id !== maqIdFinal)) {
+                try {
+                    await useAppStore.getState().alocarFerramentalMaquina({
+                        ferramentalId: tool.id,
+                        maquinaId: maqIdFinal,
+                        maquinaNome,
+                        operadorNome,
+                        observacao: codigoPeca ? `Setup O.S. ${codigoPeca}` : 'Alocada no setup',
+                    });
+                } catch (allocErr) {
+                    console.warn('Alocar ferramental no setup:', allocErr?.message);
+                }
+            }
+
+            const reg = await ferramentasMaquinaService.instalar({
+                maquinaId: maqIdFinal,
+                maquinaNome,
+                estoqueItemId: tool.estoque_item_id || null,
+                itemNome: tool.codigo ? `${tool.nome} [${tool.codigo}]` : tool.nome,
+                osId,
+                codigoPeca,
+                slot: tool.codigo || null,
+                quantidade: 1,
+                motivo: 'setup_ferramental',
+                operadorNome,
+            });
+            instalados.push(normalizarFerramentaMaquina(reg));
+        }
+
+        if (instalados.length) {
+            set((s) => ({
+                ferramentasMaquina: [...instalados, ...s.ferramentasMaquina.filter((f) => f.ativo !== false)],
+            }));
+        }
 
         return instalados;
     },

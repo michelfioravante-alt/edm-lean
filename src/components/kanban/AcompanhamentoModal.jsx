@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import Modal from '../common/Modal';
 import EditOSModal from './EditOSModal';
-import { Clock, Settings, CheckCircle2, PauseCircle, PlayCircle, History, AlertTriangle, Trash, Link as LinkIcon, Copy, Check, Pencil, Printer } from 'lucide-react';
+import { Clock, Settings, CheckCircle2, PauseCircle, PlayCircle, History, AlertTriangle, Trash, Link as LinkIcon, Copy, Check, Pencil, Printer, Wrench } from 'lucide-react';
 import FolhaProcessoModal from './FolhaProcessoModal';
 import { useFolhaImagemSrc } from '../../services/osPrints';
+import { ferramentasMaquinaService } from '../../services/ferramentasMaquinaService';
+import { historicoQuebrasEstoqueService } from '../../services/historicoQuebrasEstoqueService';
 import { format } from 'date-fns';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -48,6 +50,22 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
     const isGestor = useAuthStore((s) => s.role) === 'admin';
     const emFila = kanbanEmFila(activeData);
     const [newTotal, setNewTotal] = useState(activeData.quantidade || 1);
+    const [ferramentasOs, setFerramentasOs] = useState([]);
+    const [quebrasOs, setQuebrasOs] = useState([]);
+
+    useEffect(() => {
+        if (!isOpen || !activeData?.id) return;
+        let ativo = true;
+        Promise.all([
+            ferramentasMaquinaService.fetchPorOs(activeData.id).catch(() => []),
+            historicoQuebrasEstoqueService.fetchPorOs(activeData.id).catch(() => []),
+        ]).then(([ferrs, quebrs]) => {
+            if (!ativo) return;
+            setFerramentasOs(ferrs || []);
+            setQuebrasOs(quebrs || []);
+        });
+        return () => { ativo = false; };
+    }, [isOpen, activeData?.id, activeData?.status, activeData?.is_pausado]);
 
     useEffect(() => {
         setObsDraft(activeData.observacoes || '');
@@ -530,6 +548,81 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                             </div>
                         )}
                     </div>
+
+                    {/* Ferramentas montadas e quebras registradas nesta O.S. */}
+                    {(ferramentasOs.length > 0 || quebrasOs.length > 0) && (
+                        <div className="bg-[#111318] border border-[#262A33] rounded-xl overflow-hidden">
+                            <div className="p-4 border-b border-[#262A33] bg-[#181B22] flex items-center justify-between">
+                                <h5 className="text-sm font-bold text-[#E7E9ED] flex items-center gap-2">
+                                    <Wrench className="w-4 h-4 text-[#D97D3D]" />
+                                    Ferramentas &amp; Quebras nesta O.S.
+                                </h5>
+                                <span className="text-[11px] font-mono text-[#7B808F]">
+                                    {ferramentasOs.length} montagem(ns) · {quebrasOs.length} quebra(s)
+                                </span>
+                            </div>
+                            <div className="p-4 space-y-3">
+                                {ferramentasOs.length > 0 && (
+                                    <ul className="divide-y divide-[#262A33]/70 text-xs">
+                                        {ferramentasOs.map((f) => {
+                                            const motivoLabel = f.motivo === 'setup_ferramental'
+                                                ? 'Ferramental (setup)'
+                                                : f.motivo === 'setup_lote'
+                                                    ? 'Magazine (setup)'
+                                                    : f.motivo === 'reposicao_quebra'
+                                                        ? 'Reposição após quebra'
+                                                        : f.motivo === 'substituicao_quebra'
+                                                            ? 'Substituta após quebra'
+                                                            : 'Troca';
+                                            const statusTag = f.ativo
+                                                ? { txt: 'Na máquina', cls: 'text-[#4A9D74] border-[#4A9D74]/40 bg-[#4A9D74]/10' }
+                                                : f.motivo_remocao === 'quebra'
+                                                    ? { txt: 'Quebrou', cls: 'text-[#C85558] border-[#C85558]/40 bg-[rgba(200,85,88,0.1)]' }
+                                                    : { txt: 'Finalizada', cls: 'text-[#7B808F] border-[#333844] bg-[#181B22]' };
+                                            return (
+                                                <li key={f.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <span className="font-medium text-[#E7E9ED]">
+                                                            {f.posicao ? <span className="font-mono text-[#D97D3D] mr-1.5">{f.posicao}</span> : null}
+                                                            {f.item_nome}
+                                                            {f.quantidade > 1 ? ` ×${f.quantidade}` : ''}
+                                                        </span>
+                                                        <p className="text-[11px] text-[#7B808F]">
+                                                            {motivoLabel}
+                                                            {f.operador_nome ? ` · ${f.operador_nome}` : ''}
+                                                            {f.instalado_em ? ` · ${format(new Date(f.instalado_em), 'dd/MM HH:mm')}` : ''}
+                                                        </p>
+                                                    </div>
+                                                    <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${statusTag.cls}`}>
+                                                        {statusTag.txt}
+                                                    </span>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
+
+                                {quebrasOs.length > 0 && (
+                                    <div className="space-y-2 pt-2 border-t border-[#262A33]">
+                                        {quebrasOs.map((q) => (
+                                            <div key={q.id} className="rounded-lg border border-[#C85558]/30 bg-[rgba(200,85,88,0.08)] p-2.5 text-xs">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="font-bold text-[#C85558]">Quebra: {q.item_nome}</span>
+                                                    <span className="text-[10px] text-[#7B808F]">
+                                                        {q.created_at ? format(new Date(q.created_at), 'dd/MM HH:mm') : ''}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[#9DA2AE] mt-0.5">
+                                                    {q.maquina_nome || 'Máquina'}{q.operador_nome ? ` · ${q.operador_nome}` : ''}
+                                                </p>
+                                                {q.observacao && <p className="text-[11px] text-[#7B808F] italic mt-1">{q.observacao}</p>}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Linha do Tempo de Pausas */}
                     <div className="bg-[#111318] border border-[#262A33] rounded-xl overflow-hidden">

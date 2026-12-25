@@ -20,6 +20,33 @@ export const ferramentasMaquinaService = {
         return data || [];
     },
 
+    async fetchPorOs(osId) {
+        if (!osId) return [];
+        const empresaId = getEmpresaId();
+        const { data, error } = await supabase
+            .from('ferramentas_maquina')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .eq('os_id', osId)
+            .order('instalado_em', { ascending: true });
+        if (error) throw error;
+        return data || [];
+    },
+
+    async fetchPorOsIds(osIds = []) {
+        const ids = (osIds || []).filter(Boolean);
+        if (!ids.length) return [];
+        const empresaId = getEmpresaId();
+        const { data, error } = await supabase
+            .from('ferramentas_maquina')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .in('os_id', ids)
+            .order('instalado_em', { ascending: true });
+        if (error) throw error;
+        return data || [];
+    },
+
     async instalar(payload) {
         const empresaId = getEmpresaId();
         const { data, error } = await supabase

@@ -4,13 +4,13 @@ import Button from '../common/Button';
 import { useAppStore } from '../../store/useAppStore';
 import { COLUMN_LABELS, ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../../constants/cncProcess';
 import { SECTORS, filtrarRecursosDoSetor, rotuloSetorCurto, normalizarSetorId } from '../../constants/sectorConstants';
-import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { Plus, Trash2, CheckCircle2, Wrench } from 'lucide-react';
 import { lerChecklistFerramentas, marcarItensChecklist, progressoChecklist, serializarChecklistFerramentas } from '../../utils/ferramentasChecklist';
 import { formatarQtdEstoque, qtdEstoque, unidadeEstoque } from '../../utils/estoque';
 
 export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, targetColumnTitle, destCol, osData }) {
     const close = onClose || onCancel;
-    const { maquinas, operadores, estoque, configuracoesGlobais, activeSector, notificarApp } = useAppStore();
+    const { maquinas, operadores, estoque, ferramental, configuracoesGlobais, activeSector, notificarApp } = useAppStore();
     const osSector = normalizarSetorId(osData?.setor || activeSector || 'CNC');
     const etapaLabel = targetColumnTitle
         || SECTORS[osSector]?.kanbanColumns?.[destCol]?.label
@@ -40,6 +40,17 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
         configuracoesGlobais?.baixaEstoqueNoSetup ?? false
     );
     const [itensMagazine, setItensMagazine] = useState([{ estoqueItemId: '', quantidade: 1, slot: '' }]);
+    const [ferramentalIdsSel, setFerramentalIdsSel] = useState([]);
+
+    const maqSelecionadaObj = maquinas.find((m) => m.nome === selectedMaquina);
+    const ferramentasFisicasElegiveis = (ferramental || []).filter((f) =>
+        f.status === 'disponivel'
+        || (f.status === 'em_uso' && maqSelecionadaObj && f.maquina_id === maqSelecionadaObj.id)
+    );
+
+    const toggleFerramentalSel = (id) => {
+        setFerramentalIdsSel((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    };
 
     useEffect(() => {
         if (isOpen && isSetup) {
@@ -47,6 +58,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
             setBaixarEstoqueSetup(configuracoesGlobais?.baixaEstoqueNoSetup ?? false);
             setCheckedCamTools({});
             setIdsFerramentasAgora([]);
+            setFerramentalIdsSel([]);
         }
     }, [isOpen, isSetup, configuracoesGlobais?.modoMagazineDefault, configuracoesGlobais?.baixaEstoqueNoSetup]);
 
@@ -56,6 +68,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
             state.fetchOperadores?.();
             state.fetchMaquinas?.();
             state.fetchEstoque?.();
+            state.fetchFerramental?.().catch(() => {});
         }
     }, [isOpen, destCol]);
 
@@ -105,8 +118,8 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                         ),
                     );
                 }
-                if (estrategiaFerramental === 'lote') {
-                    const itensValidos = itensMagazine
+                const itensValidos = estrategiaFerramental === 'lote'
+                    ? itensMagazine
                         .filter((i) => i.estoqueItemId && Number(i.quantidade) > 0)
                         .map((i) => {
                             const item = estoque.find((e) => e.id === i.estoqueItemId);
@@ -117,21 +130,26 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                 slot: i.slot?.trim() || null,
                                 saldoAtual: qtdEstoque(item),
                             };
-                        });
-                    if (baixarEstoqueSetup) {
-                        const acumulado = {};
-                        for (const row of itensValidos) {
-                            acumulado[row.estoqueItemId] = (acumulado[row.estoqueItemId] || 0) + row.quantidade;
-                            if (acumulado[row.estoqueItemId] > row.saldoAtual) {
-                                notificarApp(`Saldo insuficiente para "${row.itemNome}" (disponível: ${row.saldoAtual}).`, 'aviso');
-                                setIsSubmitting(false);
-                                return;
-                            }
+                        })
+                    : [];
+
+                if (estrategiaFerramental === 'lote' && baixarEstoqueSetup) {
+                    const acumulado = {};
+                    for (const row of itensValidos) {
+                        acumulado[row.estoqueItemId] = (acumulado[row.estoqueItemId] || 0) + row.quantidade;
+                        if (acumulado[row.estoqueItemId] > row.saldoAtual) {
+                            notificarApp(`Saldo insuficiente para "${row.itemNome}" (disponível: ${row.saldoAtual}).`, 'aviso');
+                            setIsSubmitting(false);
+                            return;
                         }
                     }
+                }
+
+                if (itensValidos.length > 0 || ferramentalIdsSel.length > 0) {
                     payload.magazineLote = {
                         itens: itensValidos,
                         baixarEstoque: baixarEstoqueSetup,
+                        ferramentalIds: ferramentalIdsSel,
                     };
                 }
             }
@@ -140,6 +158,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
             setSelectedMaquina('');
             setSelectedOperador('');
             setItensMagazine([{ estoqueItemId: '', quantidade: 1, slot: '' }]);
+            setFerramentalIdsSel([]);
         }
 
         setTimeout(() => setIsSubmitting(false), 300);
@@ -148,6 +167,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
     const isConvencional = osSector === 'CONVENCIONAL';
     const precisaProgramaNoCorte = !isConvencional && osSector !== 'EXTERNO';
     const usaMagazineCnc = osSector !== 'EDM_FIO' && !isConvencional && osSector !== 'EXTERNO';
+    const permiteFerramentalFisico = osSector === 'CNC' || isConvencional;
     const isCorteReady = checkFixacao && checkZerar && (!precisaProgramaNoCorte || checkPrograma);
     const codigoPeca = osData?.codigo_peca || '';
 
@@ -242,6 +262,46 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                 </select>
                             </div>
                         </div>
+
+                        {isSetup && permiteFerramentalFisico && ferramentasFisicasElegiveis.length > 0 && (
+                            <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3.5 space-y-2 mt-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h4 className="font-semibold text-[#E7E9ED] text-xs uppercase tracking-wider flex items-center gap-1.5">
+                                        <Wrench className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                        Ferramental físico usado (opcional)
+                                    </h4>
+                                    {ferramentalIdsSel.length > 0 && (
+                                        <span className="text-[10px] font-mono text-[#4A9D74] font-semibold">
+                                            {ferramentalIdsSel.length} selecionada(s)
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-[11px] text-[#565B68]">
+                                    1 clique para vincular à peça e alocar na máquina (soma horas de corte automaticamente).
+                                </p>
+                                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-0.5">
+                                    {ferramentasFisicasElegiveis.map((f) => {
+                                        const sel = ferramentalIdsSel.includes(f.id);
+                                        const jaNaMaq = f.status === 'em_uso';
+                                        return (
+                                            <button
+                                                key={f.id}
+                                                type="button"
+                                                onClick={() => toggleFerramentalSel(f.id)}
+                                                className={`px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer ${
+                                                    sel
+                                                        ? 'bg-[rgba(217,125,61,0.16)] border-[#D97D3D] text-[#E7E9ED] font-semibold'
+                                                        : 'bg-[#181B22] border-[#262A33] text-[#9DA2AE] hover:border-[#333844]'
+                                                }`}
+                                            >
+                                                {f.nome}{f.codigo ? ` [${f.codigo}]` : ''}
+                                                {jaNaMaq ? ' · na máq.' : ''}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
                         {isSetup && usaMagazineCnc && (
                             <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-4 space-y-4 mt-4">

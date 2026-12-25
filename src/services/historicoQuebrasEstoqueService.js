@@ -10,6 +10,29 @@ export const historicoQuebrasEstoqueService = {
         return data || [];
     },
 
+    async fetchPorOs(osId) {
+        if (!osId) return [];
+        const { data, error } = await supabase
+            .from('historico_quebras_estoque')
+            .select('*')
+            .eq('os_id', osId)
+            .order('created_at', { ascending: false });
+        if (error) throw error;
+        return data || [];
+    },
+
+    async fetchPorOsIds(osIds = []) {
+        const ids = (osIds || []).filter(Boolean);
+        if (!ids.length) return [];
+        const { data, error } = await supabase
+            .from('historico_quebras_estoque')
+            .select('*')
+            .in('os_id', ids)
+            .order('created_at', { ascending: false });
+        if (error) throw error;
+        return data || [];
+    },
+
     async create(payload) {
         const { data, error } = await supabase
             .from('historico_quebras_estoque')

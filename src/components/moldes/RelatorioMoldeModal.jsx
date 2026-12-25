@@ -1,11 +1,39 @@
-import React, { useMemo } from 'react';
-import { X, Download, BarChart3 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, Download, BarChart3, Wrench, AlertTriangle } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { agregarHorasMolde, exportRelatorioMoldeCsv } from '../../utils/horasProducao';
-import { formatarHoras } from '../../utils/formatters';
+import { ferramentasMaquinaService } from '../../services/ferramentasMaquinaService';
+import { historicoQuebrasEstoqueService } from '../../services/historicoQuebrasEstoqueService';
+import { formatarHoras, formatarDataBR } from '../../utils/formatters';
 
 export default function RelatorioMoldeModal({ open, grupo, onClose }) {
     const config = useAppStore((s) => s.configuracoesGlobais);
+    const [ferramentasMolde, setFerramentasMolde] = useState([]);
+    const [quebrasMolde, setQuebrasMolde] = useState([]);
+
+    const osIdsKey = useMemo(
+        () => (grupo?.kanbans || []).map((k) => k.id).filter(Boolean).join(','),
+        [grupo],
+    );
+
+    useEffect(() => {
+        if (!open || !osIdsKey) {
+            setFerramentasMolde([]);
+            setQuebrasMolde([]);
+            return;
+        }
+        const ids = osIdsKey.split(',').filter(Boolean);
+        let ativo = true;
+        Promise.all([
+            ferramentasMaquinaService.fetchPorOsIds(ids).catch(() => []),
+            historicoQuebrasEstoqueService.fetchPorOsIds(ids).catch(() => []),
+        ]).then(([ferrs, quebrs]) => {
+            if (!ativo) return;
+            setFerramentasMolde(ferrs || []);
+            setQuebrasMolde(quebrs || []);
+        });
+        return () => { ativo = false; };
+    }, [open, osIdsKey]);
 
     const agregado = useMemo(() => {
         if (!grupo?.kanbans?.length) return null;
@@ -106,6 +134,53 @@ export default function RelatorioMoldeModal({ open, grupo, onClose }) {
                             </tbody>
                         </table>
                     </div>
+
+                    {(ferramentasMolde.length > 0 || quebrasMolde.length > 0) && (
+                        <div className="rounded-[10px] border border-[#262A33] bg-[#111318] p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <p className="text-[10px] uppercase tracking-wider text-[#565B68] flex items-center gap-1.5">
+                                    <Wrench className="w-3 h-3 text-[#D97D3D]" /> Ferramentas usadas & quebras no molde
+                                </p>
+                                <span className="text-[10px] font-mono text-[#7B808F]">
+                                    {ferramentasMolde.length} montagem(ns) · {quebrasMolde.length} quebra(s)
+                                </span>
+                            </div>
+
+                            {ferramentasMolde.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {ferramentasMolde.slice(0, 16).map((f) => (
+                                        <span
+                                            key={f.id}
+                                            className={`text-[11px] px-2 py-1 rounded-md border ${
+                                                f.motivo_remocao === 'quebra'
+                                                    ? 'border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]'
+                                                    : 'border-[#262A33] bg-[#181B22] text-[#E7E9ED]'
+                                            }`}
+                                        >
+                                            {f.codigo_peca ? <span className="text-[#7B808F] font-mono mr-1">{f.codigo_peca}</span> : null}
+                                            {f.item_nome}
+                                            {f.posicao ? ` (${f.posicao})` : ''}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+
+                            {quebrasMolde.length > 0 && (
+                                <div className="space-y-1.5 pt-2 border-t border-[#262A33]">
+                                    {quebrasMolde.map((q) => (
+                                        <div key={q.id} className="flex flex-wrap items-center gap-x-2 text-xs text-[#C85558]">
+                                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                            <strong>{q.item_nome}</strong>
+                                            {q.codigo_peca && <span className="text-[#9DA2AE] font-mono">· {q.codigo_peca}</span>}
+                                            {q.maquina_nome && <span className="text-[#7B808F]">· {q.maquina_nome}</span>}
+                                            {q.operador_nome && <span className="text-[#7B808F]">· {q.operador_nome}</span>}
+                                            <span className="text-[#565B68] text-[10px]">· {formatarDataBR(q.created_at)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <div className="flex gap-2 border-t border-[#262A33] px-5 py-3">

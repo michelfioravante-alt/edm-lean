@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Download, Clock, History, Loader2 } from 'lucide-react';
+import { X, Download, Clock, History, Loader2, Wrench, AlertTriangle } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { resumoHorasOs, exportRelatorioPecaCsv, codigoPecaOs, consolidarHorasGrupo } from '../../utils/horasProducao';
 import { listarKanbansDoGrupo } from '../../constants/osWorkflow';
 import { osService } from '../../services/osService';
+import { ferramentasMaquinaService } from '../../services/ferramentasMaquinaService';
+import { historicoQuebrasEstoqueService } from '../../services/historicoQuebrasEstoqueService';
 import { formatarHoras } from '../../utils/formatters';
 
 function LinhaHoras({ label, real, orcado }) {
@@ -27,6 +29,8 @@ export default function RelatorioEncerramentoModal({ isOpen, osData, onClose }) 
     const isGestor = useAuthStore((s) => s.role) === 'admin';
     const [historico, setHistorico] = useState([]);
     const [loadingHist, setLoadingHist] = useState(false);
+    const [ferramentasUsadas, setFerramentasUsadas] = useState([]);
+    const [quebrasOs, setQuebrasOs] = useState([]);
 
     const resumo = useMemo(
         () => (osData ? resumoHorasOs(osData, config || {}) : null),
@@ -42,12 +46,21 @@ export default function RelatorioEncerramentoModal({ isOpen, osData, onClose }) 
     useEffect(() => {
         if (!isOpen || !osData) return;
         const codigo = codigoPecaOs(osData);
-        if (!codigo || codigo === '—') return;
-        setLoadingHist(true);
-        osService.searchHistorico({ codigoPeca: codigo, limit: 8 })
-            .then((rows) => setHistorico(rows.filter((r) => r.id !== osData.id)))
-            .catch(() => setHistorico([]))
-            .finally(() => setLoadingHist(false));
+        if (codigo && codigo !== '—') {
+            setLoadingHist(true);
+            osService.searchHistorico({ codigoPeca: codigo, limit: 8 })
+                .then((rows) => setHistorico(rows.filter((r) => r.id !== osData.id)))
+                .catch(() => setHistorico([]))
+                .finally(() => setLoadingHist(false));
+        }
+        if (osData.id) {
+            ferramentasMaquinaService.fetchPorOs(osData.id)
+                .then(setFerramentasUsadas)
+                .catch(() => setFerramentasUsadas([]));
+            historicoQuebrasEstoqueService.fetchPorOs(osData.id)
+                .then(setQuebrasOs)
+                .catch(() => setQuebrasOs([]));
+        }
     }, [isOpen, osData]);
 
     if (!isOpen || !osData || !resumo) return null;
@@ -141,6 +154,43 @@ export default function RelatorioEncerramentoModal({ isOpen, osData, onClose }) 
                                 {resumo.formatado.referenciaInterna} — horas × taxa configurada ({formatarHoras(resumo.taxaHora ? resumo.referenciaInterna / resumo.taxaHora : 0)} × R$/h do setor).
                                 Não substitui o preço comercial do cliente.
                             </p>
+                        </div>
+                    )}
+
+                    {(ferramentasUsadas.length > 0 || quebrasOs.length > 0) && (
+                        <div className="rounded-[10px] border border-[#262A33] bg-[#111318] p-3.5 space-y-2.5">
+                            <p className="text-[10px] uppercase tracking-wider text-[#565B68] flex items-center gap-1.5">
+                                <Wrench className="w-3 h-3 text-[#D97D3D]" /> Ferramentas & quebras desta peça
+                            </p>
+                            {ferramentasUsadas.length > 0 && (
+                                <ul className="space-y-1 text-xs">
+                                    {ferramentasUsadas.map((f) => (
+                                        <li key={f.id} className="flex items-center justify-between gap-2 text-[#E7E9ED]">
+                                            <span className="truncate">
+                                                {f.posicao ? <span className="font-mono text-[#D97D3D] mr-1.5">{f.posicao}</span> : null}
+                                                {f.item_nome}
+                                                {f.quantidade > 1 ? ` ×${f.quantidade}` : ''}
+                                            </span>
+                                            <span className={`text-[10px] shrink-0 ${f.motivo_remocao === 'quebra' ? 'text-[#C85558] font-semibold' : 'text-[#7B808F]'}`}>
+                                                {f.motivo_remocao === 'quebra' ? 'Quebrou' : (f.motivo === 'reposicao_quebra' ? 'Reposição' : (f.motivo === 'substituicao_quebra' ? 'Substituta' : 'Usada'))}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            {quebrasOs.length > 0 && (
+                                <div className="pt-2 border-t border-[#262A33] space-y-1">
+                                    {quebrasOs.map((q) => (
+                                        <div key={q.id} className="flex items-start gap-1.5 text-[11px] text-[#C85558]">
+                                            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                            <span>
+                                                <strong>Quebra:</strong> {q.item_nome}
+                                                {q.operador_nome ? ` · ${q.operador_nome}` : ''}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
 
