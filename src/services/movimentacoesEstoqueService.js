@@ -27,8 +27,10 @@ export const movimentacoesEstoqueService = {
                 estoque_item_id: payload.estoqueItemId,
                 item_nome: payload.itemNome,
                 tipo: payload.tipo,
-                quantidade: parseInt(payload.quantidade) || 0,
-                quantidade_resultante: payload.quantidadeResultante ?? null,
+                quantidade: Math.round((Number(payload.quantidade) || 0) * 1000) / 1000,
+                quantidade_resultante: payload.quantidadeResultante != null
+                    ? Math.round(Number(payload.quantidadeResultante) * 1000) / 1000
+                    : null,
                 motivo: payload.motivo || null,
                 operador_nome: payload.operadorNome || null,
                 observacao: payload.observacao || null,

@@ -290,7 +290,7 @@ export default function Dashboard() {
                     <LeadTimeChart concluidas={concluidas} />
                     <QualityPieChart concluidas={concluidas} />
                     {(setorFilter === 'TODOS' || setorFilter === 'EDM_FIO') && (
-                        <InsumosLifeChart periodo={periodo} />
+                        <InsumosLifeChart periodo={periodo} concluidas={concluidas} />
                     )}
                     <MachineHoursChart concluidas={concluidas} />
                     <ClientPiecesChart concluidas={concluidas} />

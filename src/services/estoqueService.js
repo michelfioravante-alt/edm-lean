@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { useAuthStore } from '../store/useAuthStore';
+import { parseQtdEstoque } from '../utils/estoque';
 
 const getEmpresaId = () => {
     const state = useAuthStore.getState();
@@ -44,8 +45,8 @@ export const estoqueService = {
         const payload = {
             empresa_id: empresaId,
             nome,
-            quantidade: parseInt(quantidade) || 0,
-            alerta_minimo: parseInt(alertaMinimo) || 0,
+            quantidade: parseQtdEstoque(quantidade, unidade),
+            alerta_minimo: parseQtdEstoque(alertaMinimo, unidade),
             setor,
             unidade: unidade || 'un',
         };
@@ -81,8 +82,9 @@ export const estoqueService = {
     // Requer a função 'movimentar_estoque' (ver supabase/sql/05_estoque_movimentacoes.sql).
     async movimentar(id, delta) {
         const empresaId = getEmpresaId();
+        const deltaNum = Math.round(Number(delta) * 1000) / 1000;
         const { data, error } = await supabase
-            .rpc('movimentar_estoque', { item_id: id, delta: parseInt(delta), emp_id: empresaId });
+            .rpc('movimentar_estoque', { item_id: id, delta: deltaNum, emp_id: empresaId });
         if (error) throw error;
         return data?.[0] ?? null;
     },
@@ -106,8 +108,9 @@ export const estoqueService = {
     // $$;
     async decrementar(id, delta = 1) {
         const empresaId = getEmpresaId();
+        const deltaNum = Math.round(Number(delta) * 1000) / 1000;
         const { data, error } = await supabase
-            .rpc('decrementar_estoque', { item_id: id, delta: parseInt(delta), emp_id: empresaId });
+            .rpc('decrementar_estoque', { item_id: id, delta: deltaNum, emp_id: empresaId });
         if (error) throw error;
         return data?.[0] ?? null;
     },

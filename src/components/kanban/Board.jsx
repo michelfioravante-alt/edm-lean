@@ -102,9 +102,9 @@ export default function Board({ onNavigate }) {
         setOsDeepLinkId(null);
     }, [osDeepLinkId, kanban, irParaKanban, setOsDeepLinkId]);
 
-    // Memoização simples da contagem de estoque
+    // Memoização simples da contagem de estoque (mesma regra de Home e Estoque)
     const lowStockCount = filtrarEstoqueDoPerfil(estoque || [], role, setorEfetivoProgramador(setorPadrao, activeSector))
-        .filter(item => item.quantidade <= item.alerta_minimo).length;
+        .filter((item) => Number(item.alerta_minimo || 0) > 0 && Number(item.quantidade || 0) <= Number(item.alerta_minimo || 0)).length;
 
     const handleConfirmPause = (pauseData) => {
         if (pauseContext) {
@@ -139,14 +139,15 @@ export default function Board({ onNavigate }) {
                 return;
             }
 
-            if (pauseData?.motivo?.includes('Tratamento Térmico')) {
+            const motivoStr = pauseData?.motivoPausa || pauseData?.motivo || '';
+            if (motivoStr.includes('Tratamento Térmico')) {
                 const nowIso = new Date().toISOString();
                 state.moveOrdemServico(osData.id, colKey, 'aFazer', {
                     status: 'A fazer',
                     aguardando_tt: true,
                     maquina_nome: null,
                     operador_atual: null,
-                    observacao_tt: pauseData.observacao || 'Enviado para Tratamento Térmico externo',
+                    observacao_tt: pauseData.observacaoPausa || pauseData.observacao || 'Enviado para Tratamento Térmico externo',
                     timestampEntrada_aFazer: nowIso
                 }).catch((err) => {
                     console.error("Erro ao enviar para T.T.:", err);

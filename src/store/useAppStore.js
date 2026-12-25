@@ -22,7 +22,7 @@ import { statusToColKey, colKeyToStatus } from '../constants/cncProcess';
 import { novoGrupoId } from '../constants/osWorkflow';
 import { novaOsRow, osPatch } from '../utils/osPayload';
 import { osMovida } from '../utils/relogioOs';
-import { chaveSku, normalizarItemEstoque, qtdEstoque, setorPermiteFerramental } from '../utils/estoque';
+import { chaveSku, normalizarItemEstoque, parseQtdEstoque, qtdEstoque, setorPermiteFerramental, unidadeEstoque } from '../utils/estoque';
 import {
     drenarFila,
     enfileirarAcao,
@@ -62,11 +62,31 @@ const normalizarFerramentaMaquina = (r) => ({
     itemNome: r.item_nome,
     osId: r.os_id,
     codigoPeca: r.codigo_peca,
+    slot: r.posicao || r.slot || null,
+    posicao: r.posicao || r.slot || null,
     operadorNome: r.operador_nome,
     instaladoEm: r.instalado_em,
     removidoEm: r.removido_em,
     motivoRemocao: r.motivo_remocao,
 });
+
+function resolverIntervaloRetroativo(horaInicio, horaFim) {
+    const base = new Date();
+    const parseHora = (hstr, dia) => {
+        const [h, m] = (hstr || '').split(':').map((n) => parseInt(n, 10));
+        if (Number.isNaN(h) || Number.isNaN(m)) return null;
+        return new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), h, m, 0, 0);
+    };
+    let inicio = parseHora(horaInicio, base);
+    let fim = parseHora(horaFim, base);
+    if (inicio && fim && fim <= inicio) {
+        const ontem = new Date(base);
+        ontem.setDate(ontem.getDate() - 1);
+        inicio = parseHora(horaInicio, ontem);
+    }
+    if (!inicio || !fim || fim <= inicio) return null;
+    return { inicioIso: inicio.toISOString(), fimIso: fim.toISOString() };
+}
 
 // Store global para substituir as variáveis soltas do arquivo antigo logic.js
 export const useAppStore = create((set, get) => ({
@@ -294,8 +314,16 @@ export const useAppStore = create((set, get) => ({
         } = dados;
 
         const itemEstoque = state.estoque.find(i => i.id === estoqueItemId);
-        if (!itemEstoque || itemEstoque.quantidade <= 0) {
+        if (!itemEstoque || qtdEstoque(itemEstoque) < 1) {
             throw new Error('Item sem estoque disponível.');
+        }
+
+        let intervalo = null;
+        if (retroativo) {
+            intervalo = resolverIntervaloRetroativo(horaInicioQuebra, horaFimQuebra);
+            if (!intervalo) {
+                throw new Error('Horários da parada retroativa inválidos. Use HH:MM.');
+            }
         }
 
         const authState = useAuthStore.getState();
@@ -305,15 +333,6 @@ export const useAppStore = create((set, get) => ({
         const obsFinal = observacao ? `${obsBase}. ${observacao}` : obsBase;
 
         try {
-            await state.consumirEstoqueItem(estoqueItemId, 1);
-
-            await ferramentasMaquinaService.retirarPorItem({
-                maquinaNome,
-                estoqueItemId,
-                quantidade: 1,
-                motivo: 'quebra',
-            });
-
             const registro = await historicoQuebrasEstoqueService.create({
                 empresaId,
                 estoqueItemId,
@@ -323,8 +342,17 @@ export const useAppStore = create((set, get) => ({
                 codigoPeca,
                 osId,
                 observacao: obsFinal,
-                horaInicio: retroativo ? horaInicioQuebra : null,
-                horaFim: retroativo ? horaFimQuebra : null,
+                horaInicio: intervalo ? intervalo.inicioIso : null,
+                horaFim: intervalo ? intervalo.fimIso : null,
+            });
+
+            await state.consumirEstoqueItem(estoqueItemId, 1, `Quebra de ferramenta (${maquinaNome || 'máquina'})`, operadorNome);
+
+            await ferramentasMaquinaService.retirarPorItem({
+                maquinaNome,
+                estoqueItemId,
+                quantidade: 1,
+                motivo: 'quebra',
             });
 
             set((s) => ({
@@ -628,14 +656,24 @@ export const useAppStore = create((set, get) => ({
         const state = useAppStore.getState();
         const instalados = [];
 
+        if (baixarEstoque) {
+            const acumulado = {};
+            for (const item of itens) {
+                if (!item.estoqueItemId || !item.quantidade) continue;
+                const estoqueItem = state.estoque.find((i) => i.id === item.estoqueItemId);
+                if (!estoqueItem) continue;
+                const qtd = Number(item.quantidade) || 0;
+                acumulado[item.estoqueItemId] = (acumulado[item.estoqueItemId] || 0) + qtd;
+                if (acumulado[item.estoqueItemId] > qtdEstoque(estoqueItem)) {
+                    throw new Error(`Saldo insuficiente para "${estoqueItem.nome}" (disponível: ${qtdEstoque(estoqueItem)}).`);
+                }
+            }
+        }
+
         for (const item of itens) {
             if (!item.estoqueItemId || !item.quantidade) continue;
             const estoqueItem = state.estoque.find((i) => i.id === item.estoqueItemId);
             if (!estoqueItem) continue;
-
-            if (baixarEstoque) {
-                await state.consumirEstoqueItem(item.estoqueItemId, item.quantidade);
-            }
 
             const reg = await ferramentasMaquinaService.instalar({
                 maquinaId: maquinaId || state.maquinas.find((m) => m.nome === maquinaNome)?.id,
@@ -649,6 +687,16 @@ export const useAppStore = create((set, get) => ({
                 motivo: 'setup_lote',
                 operadorNome,
             });
+
+            if (baixarEstoque) {
+                await state.consumirEstoqueItem(
+                    item.estoqueItemId,
+                    item.quantidade,
+                    `Setup magazine (${maquinaNome || 'máquina'})`,
+                    operadorNome,
+                );
+            }
+
             instalados.push(normalizarFerramentaMaquina(reg));
         }
 
@@ -674,7 +722,7 @@ export const useAppStore = create((set, get) => ({
         } = dados;
 
         const itemEstoque = state.estoque.find((i) => i.id === estoqueItemId);
-        if (!itemEstoque || itemEstoque.quantidade <= 0) {
+        if (!itemEstoque || qtdEstoque(itemEstoque) < 1) {
             throw new Error('Item sem estoque disponível.');
         }
 
@@ -682,12 +730,6 @@ export const useAppStore = create((set, get) => ({
         const obsFinal = `${prefixo}: ${itemNome} · ${maquinaNome} · ${operadorNome}${slot ? ` · ${slot}` : ''}${codigoPeca ? ` · peça ${codigoPeca}` : ''}${observacao ? `. ${observacao}` : ''}`;
 
         try {
-            if (ferramentaSaiuId) {
-                await ferramentasMaquinaService.retirarPorId(ferramentaSaiuId, fimDeCiclo ? 'fim_ciclo' : 'troca');
-            }
-
-            await state.consumirEstoqueItem(estoqueItemId, 1);
-
             const reg = await ferramentasMaquinaService.instalar({
                 maquinaId: state.maquinas.find((m) => m.nome === maquinaNome)?.id,
                 maquinaNome,
@@ -701,7 +743,18 @@ export const useAppStore = create((set, get) => ({
                 operadorNome,
             });
 
-            await state.fetchFerramentasMaquina();
+            if (ferramentaSaiuId) {
+                await ferramentasMaquinaService.retirarPorId(ferramentaSaiuId, fimDeCiclo ? 'fim_ciclo' : 'troca');
+            }
+
+            await state.consumirEstoqueItem(
+                estoqueItemId,
+                1,
+                `${fimDeCiclo ? 'Fim de ciclo / troca' : 'Troca de ferramenta'} (${maquinaNome || 'máquina'})`,
+                operadorNome,
+            );
+
+            if (reg) await state.fetchFerramentasMaquina();
 
             await state.togglePausaOrdemServico(osId, colKey, {
                 isPausado: true,
@@ -887,6 +940,10 @@ export const useAppStore = create((set, get) => ({
         const refetchMoldes = () => debounceRefetch('moldes', () => useAppStore.getState().fetchMoldes?.());
         const refetchEstoque = () => debounceRefetch('estoque', () => useAppStore.getState().fetchEstoque?.());
         const refetchHistoricoConsumiveis = () => debounceRefetch('historico', () => useAppStore.getState().fetchHistoricoConsumiveis?.());
+        const refetchMovimentacoes = () => debounceRefetch('movimentacoes', () => useAppStore.getState().fetchMovimentacoesEstoque?.());
+        const refetchQuebrasEstoque = () => debounceRefetch('quebras', () => useAppStore.getState().fetchHistoricoQuebrasEstoque?.());
+        const refetchFerramentasMaq = () => debounceRefetch('ferramentasMaq', () => useAppStore.getState().fetchFerramentasMaquina?.());
+        const refetchFerramental = () => debounceRefetch('ferramental', () => useAppStore.getState().fetchFerramental?.().catch(() => {}));
 
         const channel = supabase
             .channel(`kanban-realtime-${empresaId}-${Date.now()}`)
@@ -971,6 +1028,11 @@ export const useAppStore = create((set, get) => ({
             .on('postgres_changes', { event: '*', schema: 'public', table: 'moldes', filter: `empresa_id=eq.${empresaId}` }, refetchMoldes)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'estoque_itens', filter: `empresa_id=eq.${empresaId}` }, refetchEstoque)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'historico_consumiveis', filter: `empresa_id=eq.${empresaId}` }, refetchHistoricoConsumiveis)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'movimentacoes_estoque', filter: `empresa_id=eq.${empresaId}` }, refetchMovimentacoes)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'historico_quebras_estoque', filter: `empresa_id=eq.${empresaId}` }, refetchQuebrasEstoque)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'ferramentas_maquina', filter: `empresa_id=eq.${empresaId}` }, refetchFerramentasMaq)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'ferramental', filter: `empresa_id=eq.${empresaId}` }, refetchFerramental)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'historico_ferramental', filter: `empresa_id=eq.${empresaId}` }, refetchFerramental)
             .subscribe((status) => {
                 set({ realtimeStatus: status });
 
@@ -1231,6 +1293,10 @@ export const useAppStore = create((set, get) => ({
         if (destCol === 'aFazer') {
             const updatedList = useAppStore.getState().kanban.aFazer;
             osService.updatePositions(updatedList.map((o) => o.id)).catch(console.error);
+            // Ao devolver para fila (ou T.T.), libera ferramentas vinculadas a esta O.S. na máquina
+            ferramentasMaquinaService.limparPorOs(osId)
+                .then(() => useAppStore.getState().fetchFerramentasMaquina())
+                .catch(() => {});
         }
 
         if (destCol === 'concluido') {
@@ -1691,18 +1757,23 @@ export const useAppStore = create((set, get) => ({
 
     addEstoqueItem: async (nome, qtd, alertMin, setor = 'TODOS', unidade = 'un') => {
         try {
+            const un = unidade || 'un';
+            const qtdNum = parseQtdEstoque(qtd, un);
+            const alertNum = parseQtdEstoque(alertMin, un);
             const chave = chaveSku(nome, setor);
             const existente = useAppStore.getState().estoque.find((i) => chaveSku(i.nome, i.setor) === chave);
             if (existente) {
-                await useAppStore.getState().movimentarEstoque({
-                    itemId: existente.id,
-                    tipo: 'entrada',
-                    quantidade: qtd,
-                    motivo: 'Entrada em SKU já cadastrado',
-                });
+                if (qtdNum > 0) {
+                    await useAppStore.getState().movimentarEstoque({
+                        itemId: existente.id,
+                        tipo: 'entrada',
+                        quantidade: qtdNum,
+                        motivo: 'Entrada em SKU já cadastrado',
+                    });
+                }
                 const atualizado = await estoqueService.update(existente.id, {
-                    alerta_minimo: parseInt(alertMin, 10) || existente.alerta_minimo,
-                    unidade: unidade || existente.unidade || 'un',
+                    alerta_minimo: alertNum,
+                    unidade: un || existente.unidade || 'un',
                 });
                 if (atualizado) {
                     set((state) => ({
@@ -1711,12 +1782,47 @@ export const useAppStore = create((set, get) => ({
                 }
                 return;
             }
-            const novo = await estoqueService.create(nome, qtd, alertMin, setor, unidade);
-            set((state) => ({ estoque: [...state.estoque, normalizarItemEstoque(novo)] }));
+            const novo = await estoqueService.create(nome, qtdNum, alertNum, setor, un);
+            const norm = normalizarItemEstoque(novo);
+            set((state) => ({ estoque: [...state.estoque, norm] }));
+            if (qtdNum > 0 && norm?.id) {
+                try {
+                    const reg = await movimentacoesEstoqueService.create({
+                        estoqueItemId: norm.id,
+                        itemNome: norm.nome,
+                        tipo: 'entrada',
+                        quantidade: qtdNum,
+                        quantidadeResultante: norm.quantidade,
+                        motivo: 'Saldo inicial (cadastro)',
+                    });
+                    set((state) => ({ movimentacoesEstoque: [reg, ...state.movimentacoesEstoque] }));
+                } catch (movErr) {
+                    console.warn('Registro saldo inicial:', movErr?.message);
+                }
+            }
         } catch (e) {
             console.error('addEstoqueItem:', e.message);
             throw e;
         }
+    },
+
+    updateEstoqueItem: async (id, patch) => {
+        const atual = useAppStore.getState().estoque.find((i) => i.id === id);
+        if (!atual) throw new Error('Item não encontrado.');
+        const un = patch.unidade || atual.unidade || 'un';
+        const dados = {
+            nome: String(patch.nome ?? atual.nome).trim(),
+            setor: patch.setor ?? atual.setor ?? 'TODOS',
+            unidade: un,
+            alerta_minimo: parseQtdEstoque(patch.alerta_minimo ?? atual.alerta_minimo, un),
+        };
+        if (!dados.nome) throw new Error('Informe o nome do item.');
+        const atualizado = await estoqueService.update(id, dados);
+        const norm = normalizarItemEstoque({ ...atual, ...atualizado });
+        set((state) => ({
+            estoque: state.estoque.map((i) => (i.id === id ? norm : i)),
+        }));
+        return norm;
     },
 
 
@@ -1745,11 +1851,12 @@ export const useAppStore = create((set, get) => ({
      * para o histórico nunca mostrar uma baixa que não aconteceu.
      */
     movimentarEstoque: async ({ itemId, tipo, quantidade, motivo, operadorNome, observacao }) => {
-        const qtd = Math.abs(parseInt(quantidade) || 0);
-        if (!itemId || qtd <= 0) throw new Error('Informe uma quantidade maior que zero.');
-
         const item = useAppStore.getState().estoque.find((i) => i.id === itemId);
         if (!item) throw new Error('Item não encontrado no inventário.');
+
+        const qtd = parseQtdEstoque(quantidade, unidadeEstoque(item));
+        if (!itemId || qtd <= 0) throw new Error('Informe uma quantidade maior que zero.');
+
         if (tipo === 'saida' && qtd > qtdEstoque(item)) {
             throw new Error(`Saída de ${qtd} maior que o saldo atual (${qtdEstoque(item)}).`);
         }
@@ -1764,7 +1871,7 @@ export const useAppStore = create((set, get) => ({
             itemNome: item.nome,
             tipo,
             quantidade: qtd,
-            quantidadeResultante: atualizado.quantidade,
+            quantidadeResultante: Number(atualizado.quantidade),
             motivo,
             operadorNome,
             observacao,
@@ -1774,13 +1881,14 @@ export const useAppStore = create((set, get) => ({
         return atualizado;
     },
 
-    consumirEstoqueItem: async (id, qtd = 1, motivo = 'Consumo') => {
+    consumirEstoqueItem: async (id, qtd = 1, motivo = 'Consumo', operadorNome = null) => {
         try {
             await useAppStore.getState().movimentarEstoque({
                 itemId: id,
                 tipo: 'saida',
                 quantidade: qtd,
                 motivo,
+                operadorNome,
             });
         } catch (e) {
             console.error('consumirEstoqueItem:', e.message);
@@ -1791,34 +1899,35 @@ export const useAppStore = create((set, get) => ({
     // Actions para Histórico de Trocas (Consumíveis por Máquina)
     registrarTrocaConsumivel: async (maquinaId, estoqueItemId, operadorNome) => {
         const state = useAppStore.getState();
-        const now = new Date().toISOString();
         const itemEstoque = state.estoque.find((i) => i.id === estoqueItemId);
         if (!itemEstoque) throw new Error('Selecione um item do estoque.');
         if (qtdEstoque(itemEstoque) < 1) throw new Error('Sem saldo para essa troca.');
         const itemNome = itemEstoque.nome;
+        const maquinaNome = (state.maquinas || []).find((m) => m.id === maquinaId)?.nome || null;
 
         try {
-            await historicoConsumiveisService.encerrarAtivo({ maquinaId, itemNome });
+            const encerrados = await historicoConsumiveisService.encerrarAtivo({
+                maquinaId,
+                itemNome,
+                maquinaNome,
+            });
             const novoRegistro = await historicoConsumiveisService.create({ maquinaId, itemNome, operadorNome });
             await state.movimentarEstoque({
                 itemId: estoqueItemId,
                 tipo: 'saida',
                 quantidade: 1,
-                motivo: `Troca na máquina`,
+                motivo: maquinaNome ? `Troca na máquina (${maquinaNome})` : 'Troca na máquina',
                 operadorNome,
             });
 
             const normalizado = normalizarHistoricoConsumivel(novoRegistro);
+            const mapaEncerrados = new Map((encerrados || []).map((r) => [r.id, normalizarHistoricoConsumivel(r)]));
 
             set((s) => ({
                 historicoConsumiveis: [
                     normalizado,
-                    ...s.historicoConsumiveis.map(log =>
-                        log.maquinaId === maquinaId && log.itemNome === itemNome && !log.dataFim
-                            ? { ...log, dataFim: now }
-                            : log
-                    )
-                ]
+                    ...s.historicoConsumiveis.map((log) => mapaEncerrados.get(log.id) || log),
+                ],
             }));
 
         } catch (e) {
@@ -1834,33 +1943,71 @@ export const useAppStore = create((set, get) => ({
     },
 
     addFerramentalItem: async (payload) => {
-        const skuId = payload.estoqueItemId || payload.estoqueItemId || payload.estoque_item_id;
+        const skuId = payload.estoqueItemId || payload.estoque_item_id;
         if (!skuId) throw new Error('Escolha o item de estoque (SKU) desta ferramenta.');
         const sku = useAppStore.getState().estoque.find((i) => i.id === skuId);
         if (!sku || qtdEstoque(sku) < 1) {
             throw new Error('Sem saldo no estoque para serializar esta ferramenta. Dê entrada no SKU primeiro.');
         }
         if (!setorPermiteFerramental(sku.setor)) {
-            throw new Error('Ferramental é só para CNC/Torno. Fio, resina e filtro ficam no Estoque (setor Eletrofio).');
+            throw new Error('Ferramental é só para CNC/Torno/Convencional. Fio, resina e filtro ficam no Estoque (setor Eletrofio).');
         }
+        const novo = await ferramentalService.create({
+            ...payload,
+            nome: payload.nome || sku.nome,
+            estoqueItemId: skuId,
+        });
         await useAppStore.getState().movimentarEstoque({
             itemId: skuId,
             tipo: 'saida',
             quantidade: 1,
             motivo: 'Ferramental (instância)',
         });
-        const novo = await ferramentalService.create({
-            ...payload,
-            nome: payload.nome || sku.nome,
-            estoqueItemId: skuId,
-        });
         set((state) => ({ ferramental: [...state.ferramental, novo] }));
+    },
+
+    updateFerramentalItem: async (id, patch) => {
+        const atualizado = await ferramentalService.update(id, patch);
+        set((state) => ({
+            ferramental: state.ferramental.map((f) => (f.id === id ? { ...f, ...atualizado } : f)),
+        }));
+        return atualizado;
+    },
+
+    alocarFerramentalMaquina: async (payload) => {
+        const atualizado = await ferramentalService.alocarMaquina(payload);
+        const historico = await ferramentalService.fetchHistorico();
+        set((state) => ({
+            ferramental: state.ferramental.map((f) => (f.id === atualizado.id ? atualizado : f)),
+            historicoFerramental: historico,
+        }));
+        return atualizado;
+    },
+
+    devolverFerramentalFerramentaria: async (payload) => {
+        const atualizado = await ferramentalService.devolverFerramentaria(payload);
+        const historico = await ferramentalService.fetchHistorico();
+        set((state) => ({
+            ferramental: state.ferramental.map((f) => (f.id === atualizado.id ? atualizado : f)),
+            historicoFerramental: historico,
+        }));
+        return atualizado;
+    },
+
+    reafiarFerramental: async (payload) => {
+        const atualizado = await ferramentalService.reafiar(payload);
+        const historico = await ferramentalService.fetchHistorico();
+        set((state) => ({
+            ferramental: state.ferramental.map((f) => (f.id === atualizado.id ? atualizado : f)),
+            historicoFerramental: historico,
+        }));
+        return atualizado;
     },
 
     vincularFerramentalAoSku: async (ferramentalId, estoqueItemId) => {
         const sku = useAppStore.getState().estoque.find((i) => i.id === estoqueItemId);
         if (sku && !setorPermiteFerramental(sku.setor)) {
-            throw new Error('Só é possível vincular SKU de CNC ou Torno. Insumos de EDM fio ficam no Estoque.');
+            throw new Error('Só é possível vincular SKU de CNC, Torno ou Convencional. Insumos de EDM fio ficam no Estoque.');
         }
         const atualizado = await ferramentalService.update(ferramentalId, { estoque_item_id: estoqueItemId });
         set((state) => ({
@@ -1877,8 +2024,20 @@ export const useAppStore = create((set, get) => ({
         }));
     },
 
-    removeFerramentalItem: async (id) => {
+    removeFerramentalItem: async (id, { devolverEstoque = false } = {}) => {
+        const alvo = useAppStore.getState().ferramental.find((f) => f.id === id);
         await ferramentalService.remove(id);
+        if (devolverEstoque && alvo?.estoque_item_id) {
+            const skuExiste = useAppStore.getState().estoque.some((i) => i.id === alvo.estoque_item_id);
+            if (skuExiste) {
+                await useAppStore.getState().movimentarEstoque({
+                    itemId: alvo.estoque_item_id,
+                    tipo: 'entrada',
+                    quantidade: 1,
+                    motivo: `Devolução do ferramental (${alvo.nome})`,
+                });
+            }
+        }
         set((state) => ({ ferramental: state.ferramental.filter((f) => f.id !== id) }));
     },
 }));

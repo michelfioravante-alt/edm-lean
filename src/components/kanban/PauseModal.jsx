@@ -5,6 +5,7 @@ import { useAppStore } from '../../store/useAppStore';
 
 import { MOTIVOS_PAUSA_CNC } from '../../constants/cncProcess';
 import { SECTORS, filtrarRecursosDoSetor, normalizarSetorId } from '../../constants/sectorConstants';
+import { formatarQtdEstoque, qtdEstoque, unidadeEstoque } from '../../utils/estoque';
 
 export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     const { estoque, maquinas, operadores, registrarTrocaConsumivel, configuracoesGlobais, ferramentasMaquina, activeSector, notificarApp } = useAppStore();
@@ -56,16 +57,20 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
         (f) => (f.maquinaNome || f.maquina_nome) === maquinaOsNome || (f.osId || f.os_id) === osData?.id
     );
 
+    const [salvandoTroca, setSalvandoTroca] = useState(false);
+
     useEffect(() => {
         if (!isOpen || !osData) return;
-        if (motivo !== 'Quebra de Ferramenta' && motivo !== 'Troca de Ferramenta') return;
-        if (maquinaOsNome && !ferramentaMaquina) {
-            const m = maquinas.find((x) => x.nome === maquinaOsNome);
-            if (m) setFerramentaMaquina(m.id);
-        }
+        const m = maquinaOsNome ? maquinas.find((x) => x.nome === maquinaOsNome) : null;
         const op = osData.operador_atual;
-        if (op && !ferramentaOperador) setFerramentaOperador(op);
-    }, [isOpen, osData, motivo, maquinas, ferramentaMaquina, ferramentaOperador, maquinaOsNome]);
+        if (motivo === 'Quebra de Ferramenta' || motivo === 'Troca de Ferramenta') {
+            if (m && !ferramentaMaquina) setFerramentaMaquina(m.id);
+            if (op && !ferramentaOperador) setFerramentaOperador(op);
+        } else if (motivo === 'Troca de Insumo') {
+            if (m && !trocaMaquina) setTrocaMaquina(m.id);
+            if (op && !trocaOperador) setTrocaOperador(op);
+        }
+    }, [isOpen, osData, motivo, maquinas, ferramentaMaquina, ferramentaOperador, trocaMaquina, trocaOperador, maquinaOsNome]);
 
     const resetForm = () => {
         setMotivo('');
@@ -86,8 +91,9 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
         setAplicarGlobal(true);
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
+        if (salvandoTroca) return;
         let obsFinal = observacao;
 
         if (!isAlreadyPaused && motivo === 'Troca de Insumo') {
@@ -95,10 +101,23 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                 notificarApp('Preencha a máquina, o insumo e o operador para registrar a troca.', 'aviso');
                 return;
             }
-            registrarTrocaConsumivel(trocaMaquina, trocaInsumo, trocaOperador);
+            const itemObj = estoque.find((i) => i.id === trocaInsumo);
+            if (!itemObj || qtdEstoque(itemObj) < 1) {
+                notificarApp('Sem saldo suficiente no estoque para essa troca.', 'aviso');
+                return;
+            }
+            setSalvandoTroca(true);
+            try {
+                await registrarTrocaConsumivel(trocaMaquina, trocaInsumo, trocaOperador);
+            } catch (err) {
+                setSalvandoTroca(false);
+                notificarApp(err?.message || 'Não foi possível registrar a troca de insumo.');
+                return;
+            }
+            setSalvandoTroca(false);
 
             const nomeMaquina = maquinas.find(m => m.id === trocaMaquina)?.nome || 'Máquina';
-            obsFinal = `Troca de insumo: ${trocaInsumo} na máquina ${nomeMaquina} por ${trocaOperador}. ${observacao}`.trim();
+            obsFinal = `Troca de insumo: ${itemObj.nome} na máquina ${nomeMaquina} por ${trocaOperador}. ${observacao}`.trim();
         } else if (!isAlreadyPaused && motivo === 'Troca de Ferramenta') {
             if (!ferramentaEstoqueId || !ferramentaMaquina || !ferramentaOperador) {
                 notificarApp('Selecione a ferramenta do estoque, a máquina e o operador.', 'aviso');
@@ -134,8 +153,8 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                 const [hFim, mFim] = horaFimQuebra.split(':').map(Number);
                 const inicioMin = hIni * 60 + mIni;
                 const fimMin = hFim * 60 + mFim;
-                if (isNaN(inicioMin) || isNaN(fimMin) || fimMin <= inicioMin) {
-                    notificarApp('Horário de retorno deve ser maior que o horário de início.', 'aviso');
+                if (isNaN(inicioMin) || isNaN(fimMin) || fimMin === inicioMin) {
+                    notificarApp('Horário de retorno deve ser diferente do horário de início (pode cruzar meia-noite).', 'aviso');
                     return;
                 }
             }
@@ -421,7 +440,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                             <option value="">Não informar</option>
                                             {ferramentasNaMaquina.map((f) => (
                                                 <option key={f.id} value={f.id}>
-                                                    {f.itemNome || f.item_nome}{f.slot ? ` (${f.slot})` : ''}
+                                                    {f.itemNome || f.item_nome}{(f.slot || f.posicao) ? ` (${f.slot || f.posicao})` : ''}
                                                 </option>
                                             ))}
                                         </select>
@@ -451,7 +470,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                         <label className="block text-sm font-bold text-[#7B808F] mb-1">Máquina *</label>
                                         <select value={ferramentaMaquina} onChange={(e) => setFerramentaMaquina(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
                                             <option value="" disabled>Selecione...</option>
-                                            {maquinas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                                            {filteredMaquinas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
                                         </select>
                                     </div>
                                 </div>
@@ -459,7 +478,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                     <label className="block text-sm font-bold text-[#7B808F] mb-1">Operador *</label>
                                     <select value={ferramentaOperador} onChange={(e) => setFerramentaOperador(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
                                         <option value="" disabled>Quem montou...</option>
-                                        {operadores.map((o) => <option key={o.id} value={o.nome}>{o.nome}</option>)}
+                                        {filteredOperadores.map((o) => <option key={o.id} value={o.nome}>{o.nome}</option>)}
                                     </select>
                                 </div>
                             </div>
@@ -533,8 +552,8 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                     <label className="block text-sm font-bold text-[#7B808F] mb-1">Insumo Utilizado</label>
                                     <select value={trocaInsumo} onChange={e => setTrocaInsumo(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]" required>
                                         <option value="" disabled>Selecione o insumo...</option>
-                                        {filteredEstoque.filter(i => i.quantidade > 0).map(item => (
-                                            <option key={item.id} value={item.nome}>{item.nome} (Disp: {item.quantidade})</option>
+                                        {filteredEstoque.filter(i => qtdEstoque(i) >= 1).map(item => (
+                                            <option key={item.id} value={item.id}>{item.nome} (Disp: {formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})</option>
                                         ))}
                                     </select>
                                 </div>
@@ -583,13 +602,14 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                         type="submit"
                         variant={isAlreadyPaused ? "success" : "primary"}
                         size="lg"
+                        disabled={salvandoTroca}
                         className="w-2/3 shadow-md"
                     >
-                        {isAlreadyPaused ? 'Retomar Produção' : (
+                        {salvandoTroca ? 'Registrando...' : (isAlreadyPaused ? 'Retomar Produção' : (
                             motivo === 'Quebra de Ferramenta'
                                 ? (quebraRetroativo ? 'Registrar quebra (retroativo)' : 'Registrar quebra e pausar')
                                 : (motivo === 'Troca de Ferramenta' ? 'Registrar setup e pausar' : 'Confirmar Pausa')
-                        )}
+                        ))}
                     </Button>
                 </div>
             </form>

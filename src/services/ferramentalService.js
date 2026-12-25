@@ -84,6 +84,92 @@ export const ferramentalService = {
         });
     },
 
+    async alocarMaquina({ ferramentalId, maquinaId, maquinaNome, operadorNome, observacao }) {
+        const empresaId = getEmpresaId();
+        const { data: ferramenta, error: fetchErr } = await supabase
+            .from('ferramental')
+            .select('*')
+            .eq('id', ferramentalId)
+            .eq('empresa_id', empresaId)
+            .single();
+        if (fetchErr) throw fetchErr;
+
+        const { error: histErr } = await supabase.from('historico_ferramental').insert({
+            empresa_id: empresaId,
+            ferramental_id: ferramentalId,
+            evento: 'alocacao',
+            maquina_nome: maquinaNome || null,
+            operador_nome: operadorNome || null,
+            horas_no_evento: ferramenta?.horas_usadas || 0,
+            observacao: observacao || null,
+        });
+        if (histErr) throw histErr;
+
+        return ferramentalService.update(ferramentalId, {
+            status: 'em_uso',
+            maquina_id: maquinaId,
+        });
+    },
+
+    async devolverFerramentaria({ ferramentalId, maquinaNome, operadorNome, observacao }) {
+        const empresaId = getEmpresaId();
+        const { data: ferramenta, error: fetchErr } = await supabase
+            .from('ferramental')
+            .select('*')
+            .eq('id', ferramentalId)
+            .eq('empresa_id', empresaId)
+            .single();
+        if (fetchErr) throw fetchErr;
+
+        const { error: histErr } = await supabase.from('historico_ferramental').insert({
+            empresa_id: empresaId,
+            ferramental_id: ferramentalId,
+            evento: 'devolucao',
+            maquina_nome: maquinaNome || null,
+            operador_nome: operadorNome || null,
+            horas_no_evento: ferramenta?.horas_usadas || 0,
+            observacao: observacao || 'Devolvida à ferramentaria',
+        });
+        if (histErr) throw histErr;
+
+        return ferramentalService.update(ferramentalId, {
+            status: 'disponivel',
+            maquina_id: null,
+        });
+    },
+
+    async reafiar({ ferramentalId, operadorNome, observacao, novaVidaUtil }) {
+        const empresaId = getEmpresaId();
+        const { data: ferramenta, error: fetchErr } = await supabase
+            .from('ferramental')
+            .select('*')
+            .eq('id', ferramentalId)
+            .eq('empresa_id', empresaId)
+            .single();
+        if (fetchErr) throw fetchErr;
+
+        const { error: histErr } = await supabase.from('historico_ferramental').insert({
+            empresa_id: empresaId,
+            ferramental_id: ferramentalId,
+            evento: 'reafiacao',
+            maquina_nome: null,
+            operador_nome: operadorNome || null,
+            horas_no_evento: ferramenta?.horas_usadas || 0,
+            observacao: observacao || 'Reafiação concluída — contador de horas zerado',
+        });
+        if (histErr) throw histErr;
+
+        const patch = {
+            status: 'disponivel',
+            maquina_id: null,
+            horas_usadas: 0,
+        };
+        if (novaVidaUtil != null && novaVidaUtil !== '' && Number(novaVidaUtil) >= 0) {
+            patch.vida_util_horas = parseFloat(novaVidaUtil) || 0;
+        }
+        return ferramentalService.update(ferramentalId, patch);
+    },
+
     async somarHorasUso({ maquinaId, horasDelta, estoqueItemIds = [] }) {
         const horas = Number(horasDelta);
         if (!Number.isFinite(horas) || horas <= 0) return [];

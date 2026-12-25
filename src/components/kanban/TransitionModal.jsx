@@ -6,10 +6,11 @@ import { COLUMN_LABELS, ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../../constants/c
 import { SECTORS, filtrarRecursosDoSetor, rotuloSetorCurto, normalizarSetorId } from '../../constants/sectorConstants';
 import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { lerChecklistFerramentas, marcarItensChecklist, progressoChecklist, serializarChecklistFerramentas } from '../../utils/ferramentasChecklist';
+import { formatarQtdEstoque, qtdEstoque, unidadeEstoque } from '../../utils/estoque';
 
 export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, targetColumnTitle, destCol, osData }) {
     const close = onClose || onCancel;
-    const { maquinas, operadores, estoque, configuracoesGlobais, activeSector } = useAppStore();
+    const { maquinas, operadores, estoque, configuracoesGlobais, activeSector, notificarApp } = useAppStore();
     const osSector = normalizarSetorId(osData?.setor || activeSector || 'CNC');
     const etapaLabel = targetColumnTitle
         || SECTORS[osSector]?.kanbanColumns?.[destCol]?.label
@@ -106,16 +107,28 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                 }
                 if (estrategiaFerramental === 'lote') {
                     const itensValidos = itensMagazine
-                        .filter((i) => i.estoqueItemId && i.quantidade > 0)
+                        .filter((i) => i.estoqueItemId && Number(i.quantidade) > 0)
                         .map((i) => {
                             const item = estoque.find((e) => e.id === i.estoqueItemId);
                             return {
                                 estoqueItemId: i.estoqueItemId,
                                 itemNome: item?.nome || '',
-                                quantidade: parseInt(i.quantidade) || 1,
+                                quantidade: parseInt(i.quantidade, 10) || 1,
                                 slot: i.slot?.trim() || null,
+                                saldoAtual: qtdEstoque(item),
                             };
                         });
+                    if (baixarEstoqueSetup) {
+                        const acumulado = {};
+                        for (const row of itensValidos) {
+                            acumulado[row.estoqueItemId] = (acumulado[row.estoqueItemId] || 0) + row.quantidade;
+                            if (acumulado[row.estoqueItemId] > row.saldoAtual) {
+                                notificarApp(`Saldo insuficiente para "${row.itemNome}" (disponível: ${row.saldoAtual}).`, 'aviso');
+                                setIsSubmitting(false);
+                                return;
+                            }
+                        }
+                    }
                     payload.magazineLote = {
                         itens: itensValidos,
                         baixarEstoque: baixarEstoqueSetup,
@@ -305,9 +318,13 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                                         className="w-full p-2 text-xs border border-[#262A33] rounded-[6px] bg-[#111318] text-[#E7E9ED] [color-scheme:dark] focus:border-[#D97D3D] outline-none"
                                                     >
                                                         <option value="">Ferramenta...</option>
-                                                        {estoque.filter((i) => i.quantidade > 0).map((item) => (
-                                                            <option key={item.id} value={item.id}>{item.nome} ({item.quantidade})</option>
-                                                        ))}
+                                                        {estoque
+                                                            .filter((i) => qtdEstoque(i) > 0 && (i.setor || 'TODOS') !== 'EDM_FIO')
+                                                            .map((item) => (
+                                                                <option key={item.id} value={item.id}>
+                                                                    {item.nome} ({formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})
+                                                                </option>
+                                                            ))}
                                                     </select>
                                                 </div>
                                                 <div className="col-span-2">
