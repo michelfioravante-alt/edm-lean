@@ -86,45 +86,6 @@ const FILTROS_SETOR = [
     { id: 'EXTERNO', label: 'Externo' },
 ];
 
-function ChaoAgoraPainel({ faixa, onSetor, setorFiltro }) {
-    const todas = [
-        { id: 'CNC', label: 'CNC', nums: [faixa.cnc.fila, faixa.cnc.setup, faixa.cnc.maquina, faixa.cnc.afericao] },
-        { id: 'EDM_FIO', label: 'Eletrofio', nums: [faixa.edm.fila, faixa.edm.setup, faixa.edm.maquina, faixa.edm.afericao] },
-        { id: 'CONVENCIONAL', label: 'Convencional', nums: [faixa.conv.fila, faixa.conv.setup, faixa.conv.maquina, faixa.conv.afericao] },
-        { id: 'EXTERNO', label: 'Externo', nums: [faixa.ext.fila, faixa.ext.la, faixa.ext.volta] },
-    ];
-    const linhas = setorFiltro && setorFiltro !== 'TODOS'
-        ? todas.filter((l) => l.id === setorFiltro)
-        : todas;
-
-    return (
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-[#565B68]">
-            <span className="text-[10px] uppercase tracking-wider text-[#7B808F]">
-                Chão <span className="normal-case text-[#565B68]">(Fila · Setup · Corte · Insp.)</span>
-            </span>
-            {linhas.map((l) => (
-                <button
-                    key={l.id}
-                    type="button"
-                    onClick={() => onSetor(l.id)}
-                    title={`Abrir Kanban de ${l.label}`}
-                    className="inline-flex items-baseline gap-1.5 hover:text-[#9DA2AE] transition-colors cursor-pointer"
-                >
-                    <span>{l.label}</span>
-                    <span className="font-mono tabular-nums">
-                        {l.nums.map((n, i) => (
-                            <React.Fragment key={i}>
-                                {i > 0 ? <span className="text-[#333844] mx-0.5">·</span> : null}
-                                <span className={n > 0 ? 'text-[#9DA2AE] font-semibold' : ''}>{n}</span>
-                            </React.Fragment>
-                        ))}
-                    </span>
-                </button>
-            ))}
-        </div>
-    );
-}
-
 export default function HomeGerente({ onNavigate }) {
     const kanban = useAppStore((s) => s.kanban);
     const estoque = useAppStore((s) => s.estoque);
@@ -312,8 +273,6 @@ export default function HomeGerente({ onNavigate }) {
                     </button>
                 ))}
             </div>
-
-            <ChaoAgoraPainel faixa={painel.faixa} onSetor={openSetorKanban} setorFiltro={setorFiltro} />
 
             {/* VISÃO MÁQUINAS AO VIVO */}
             {maquinasAoVivo.length > 0 && (

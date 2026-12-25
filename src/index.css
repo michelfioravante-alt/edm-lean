@@ -504,27 +504,71 @@ html[data-theme="light"] input[type="date"].edm-date-input::-webkit-calendar-pic
   filter: none;
 }
 
-/* Superfícies */
-html[data-theme="light"] .bg-\[\#111318\],
+/* Superfícies (cobre 100% das classes e variantes de opacidade usadas no app) */
+html[data-theme="light"] .bg-\[\#0c0d10\],
 html[data-theme="light"] .bg-\[\#0e1014\],
+html[data-theme="light"] .bg-\[\#0E1015\],
+html[data-theme="light"] .bg-\[\#111318\],
+html[data-theme="light"] .bg-\[\#111318\]\/70,
 html[data-theme="light"] .bg-\[\#111318\]\/80,
-html[data-theme="light"] .bg-\[\#111318\]\/90 {
+html[data-theme="light"] .bg-\[\#111318\]\/85,
+html[data-theme="light"] .bg-\[\#111318\]\/90,
+html[data-theme="light"] .bg-\[\#111318\]\/95 {
   background-color: #F3F5F8 !important;
 }
 
 html[data-theme="light"] .bg-\[\#181B22\],
-html[data-theme="light"] .bg-\[\#181B22\]\/80,
-html[data-theme="light"] .bg-\[\#181B22\]\/95,
+html[data-theme="light"] .bg-\[\#181B22\]\/60,
 html[data-theme="light"] .bg-\[\#181B22\]\/70,
-html[data-theme="light"] .bg-\[\#181B22\]\/60 {
+html[data-theme="light"] .bg-\[\#181B22\]\/80,
+html[data-theme="light"] .bg-\[\#181B22\]\/90,
+html[data-theme="light"] .bg-\[\#181B22\]\/95 {
   background-color: #FFFFFF !important;
 }
 
 html[data-theme="light"] .bg-\[\#1F232B\],
-html[data-theme="light"] .hover\:bg-\[\#1F232B\]:hover,
+html[data-theme="light"] .bg-\[\#1F232B\]\/50,
+html[data-theme="light"] .bg-\[\#262A33\],
+html[data-theme="light"] .hover\:bg-\[\#111318\]\/70:hover,
 html[data-theme="light"] .hover\:bg-\[\#181B22\]:hover,
-html[data-theme="light"] .hover\:bg-\[\#181B22\]\/70:hover {
+html[data-theme="light"] .hover\:bg-\[\#181B22\]\/70:hover,
+html[data-theme="light"] .hover\:bg-\[\#1F232B\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#1F232B\]\/40:hover,
+html[data-theme="light"] .hover\:bg-\[\#1F232B\]\/50:hover,
+html[data-theme="light"] .hover\:bg-\[\#1F232B\]\/70:hover,
+html[data-theme="light"] .hover\:bg-\[\#1F232B\]\/80:hover,
+html[data-theme="light"] .hover\:bg-\[\#262A33\]:hover,
+html[data-theme="light"] .active\:bg-\[\#1F232B\]:active {
   background-color: #E9EEF5 !important;
+}
+
+html[data-theme="light"] .bg-\[\#333844\],
+html[data-theme="light"] .hover\:bg-\[\#333844\]:hover {
+  background-color: #DCE3EE !important;
+}
+
+/* Superfícies semânticas escuras (verde / vermelho / âmbar) -> tons pastel legíveis */
+html[data-theme="light"] .bg-\[\#141A17\],
+html[data-theme="light"] .bg-\[\#1a2a22\] {
+  background-color: #ECF7F1 !important;
+}
+
+html[data-theme="light"] .bg-\[\#1F1416\] {
+  background-color: #FDF1F1 !important;
+}
+
+html[data-theme="light"] .bg-\[\#1F1A14\] {
+  background-color: #FEF7EC !important;
+}
+
+/* Gradientes escuros */
+html[data-theme="light"] .from-\[\#181B22\] {
+  --tw-gradient-from: #FFFFFF var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(255 255 255 / 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+html[data-theme="light"] .to-\[\#111318\] {
+  --tw-gradient-to: #F3F5F8 var(--tw-gradient-to-position) !important;
 }
 
 /* Inputs, selects e textareas sempre brancos no modo claro */
@@ -537,26 +581,38 @@ html[data-theme="light"] textarea {
   color-scheme: light;
 }
 
-/* Bordas e divisores */
+/* Bordas e divisores (incluindo variantes com opacidade) */
 html[data-theme="light"] .border-\[\#262A33\],
-html[data-theme="light"] .divide-\[\#262A33\] > :not([hidden]) ~ :not([hidden]) {
+html[data-theme="light"] .border-\[\#262A33\]\/60,
+html[data-theme="light"] .border-\[\#262A33\]\/70,
+html[data-theme="light"] .border-\[\#262A33\]\/80,
+html[data-theme="light"] .divide-\[\#262A33\] > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .divide-\[\#262A33\]\/70 > :not([hidden]) ~ :not([hidden]) {
   border-color: #DCE2EC !important;
 }
 
 html[data-theme="light"] .border-\[\#333844\],
+html[data-theme="light"] .border-\[\#333844\]\/50,
 html[data-theme="light"] .hover\:border-\[\#333844\]:hover,
 html[data-theme="light"] .hover\:border-\[\#424856\]:hover {
   border-color: #C5CEDD !important;
 }
 
+html[data-theme="light"] .border-\[\#111318\],
+html[data-theme="light"] .border-\[\#111318\]\/20 {
+  border-color: #FFFFFF !important;
+}
+
 /* Tipografia */
 html[data-theme="light"] .text-\[\#E7E9ED\],
 html[data-theme="light"] .hover\:text-\[\#E7E9ED\]:hover,
+html[data-theme="light"] .group:hover .group-hover\:text-\[\#E7E9ED\],
 html[data-theme="light"] .text-\[\#C5C8D0\] {
   color: #141821 !important;
 }
 
-html[data-theme="light"] .text-white:not(.bg-\[\#C85558\]):not(.bg-red-500):not(.bg-\[\#7B808F\]):not(.bg-kanban-green):not(.bg-\[\#4A9D74\]) {
+html[data-theme="light"] .text-white:not(.bg-\[\#C85558\]):not(.bg-red-500):not(.bg-\[\#7B808F\]):not(.bg-kanban-green):not(.bg-\[\#4A9D74\]),
+html[data-theme="light"] .hover\:text-white:hover {
   color: #141821 !important;
 }
 
@@ -575,13 +631,22 @@ html[data-theme="light"] .text-\[\#565B68\] {
   color: #6B7488 !important;
 }
 
-/* Preserva texto escuro legível em botões primários âmbar e branco em botões de perigo */
+html[data-theme="light"] .text-\[\#8AB4F8\] {
+  color: #2B62C6 !important;
+}
+
+html[data-theme="light"] .text-\[\#E7A0A2\] {
+  color: #B4383C !important;
+}
+
+/* Preserva texto escuro legível em botões primários âmbar e branco em botões de perigo/status sólidos */
 html[data-theme="light"] .bg-\[\#D97D3D\],
 html[data-theme="light"] .bg-kanban-amber {
   color: #111318 !important;
 }
 html[data-theme="light"] .bg-\[\#C85558\],
-html[data-theme="light"] .bg-red-500 {
+html[data-theme="light"] .bg-red-500,
+html[data-theme="light"] .bg-\[\#4A9D74\] {
   color: #FFFFFF !important;
 }
 
