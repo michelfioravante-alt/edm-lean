@@ -239,7 +239,7 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
                     {!precisaProgramar && data.programado === true && (
                         <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#4A9D74]/40 text-[#4A9D74]">Programado</span>
                     )}
-                    {data.corte_noturno && status === 'Em Usinagem' && (
+                    {data.corte_noturno && columnId === 'emCorte' && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#8B7CF6]/45 bg-[#8B7CF6]/10 text-[#B8AFFF]">
                             <Moon className="w-2.5 h-2.5" /> Corte noturno
                         </span>
@@ -308,7 +308,7 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
                         <span className="font-['IBM_Plex_Mono'] text-[11px] text-[#9DA2AE] font-medium">
                             {qtdProntas}/{qtdTotal}
                         </span>
-                        {status === 'Em Usinagem' && !isPausadoFinal && (
+                        {columnId === 'emCorte' && !isPausadoFinal && (
                             <button
                                 onClick={handleProgressInc}
                                 className="text-[#4A9D74] hover:text-white p-0.5 rounded transition-colors ml-0.5 cursor-pointer"
@@ -357,14 +357,14 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
                         </div>
                     )}
 
-                    {!(status === 'A fazer' || status === 'Concluído') && (
+                    {!(columnId === 'aFazer' || columnId === 'concluido') && (
                         <div className="flex items-center justify-between gap-1.5 pt-1 text-[11px] text-[#565B68] font-['IBM_Plex_Mono']">
                             <span className="flex items-center gap-1.5 min-w-0 truncate">
                                 <Clock className="w-3 h-3 shrink-0" />
                                 Tempo na etapa: {formatarHoras(calcularTempoFaseAtual(data, status, nowMs))}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
-                                {status === 'Em Usinagem' && osSetor !== 'EXTERNO' && (
+                                {columnId === 'emCorte' && osSetor !== 'EXTERNO' && (
                                     <button
                                         type="button"
                                         onClick={handleToggleCorteNoturno}
