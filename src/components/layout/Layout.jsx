@@ -16,7 +16,7 @@ export default function Layout({ children, activeView, onViewChange }) {
         return window.innerWidth >= 768;
     });
     const { role, empresaId } = useAuthStore();
-    const { fetchMaquinas, fetchOperadores, fetchConfiguracoes, fetchEstoque, fetchFerramental, fetchProgramadores, fetchHistoricoConsumiveis, fetchHistoricoQuebrasEstoque, fetchFerramentasMaquina, fetchAutoKanbans, fetchUsuarios, fetchClientes, fetchFornecedores } = useAppStore();
+    const { fetchMaquinas, fetchOperadores, fetchConfiguracoes, fetchEstoque, fetchFerramental, fetchProgramadores, fetchHistoricoConsumiveis, fetchHistoricoQuebrasEstoque, fetchFerramentasMaquina, fetchAutoKanbans, fetchUsuarios, fetchClientes, fetchMoldes, fetchFornecedores } = useAppStore();
 
     // Carrega todos os dados ao ter empresaId disponível
     useEffect(() => {
@@ -29,8 +29,11 @@ export default function Layout({ children, activeView, onViewChange }) {
                 fetchConfiguracoes(),
                 fetchMaquinas(),
                 fetchOperadores(),
+                fetchAutoKanbans(),
             ]);
             useAppStore.setState({ recursosCarregados: true });
+            // Processa rotinas automáticas só depois de carregar máquinas e agendamentos do banco
+            useAppStore.getState().processarKanbansAutomaticos().catch(() => {});
         };
         carregarBase();
 
@@ -40,9 +43,9 @@ export default function Layout({ children, activeView, onViewChange }) {
         fetchHistoricoConsumiveis();
         fetchHistoricoQuebrasEstoque();
         fetchFerramentasMaquina();
-        fetchAutoKanbans();
         fetchUsuarios();
         fetchClientes();
+        fetchMoldes();
         fetchFornecedores();
         const store = useAppStore.getState();
         store.initNetworkWatch();

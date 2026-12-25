@@ -154,8 +154,10 @@ export default function Board({ onNavigate }) {
             if (!pauseData.isPausado && (colKey === 'setup' || colKey === 'emCorte')) {
                 const targetMachine = osData.maquina_nome;
                 if (targetMachine) {
-                    const isOccupied = state.kanban[colKey].some(item =>
+                    const emUso = [...(state.kanban.setup || []), ...(state.kanban.emCorte || [])];
+                    const isOccupied = emUso.some(item =>
                         item.id !== osData.id &&
+                        !kanbanEmFila(item) &&
                         (item.maquina_nome === targetMachine) &&
                         !(item.is_pausado)
                     );
@@ -227,7 +229,10 @@ export default function Board({ onNavigate }) {
         if (destCol === 'setup' || destCol === 'emCorte') {
             const targetMachine = data.maquina_nome || state.kanban[pendingTransition.sourceCol].find(os => os.id === pendingTransition.osId)?.maquina_nome;
             if (targetMachine) {
-                const isOccupied = state.kanban[destCol].some(os =>
+                const emUso = [...(state.kanban.setup || []), ...(state.kanban.emCorte || [])];
+                const isOccupied = emUso.some(os =>
+                    os.id !== pendingTransition.osId &&
+                    !kanbanEmFila(os) &&
                     (os.maquina_nome === targetMachine) &&
                     !(os.is_pausado)
                 );
@@ -319,15 +324,25 @@ export default function Board({ onNavigate }) {
         if (choice === 'split') {
             const total = osData.quantidade || 1;
             const concluidas = Math.max(
-                0,
+                1,
                 Math.min(
                     total - 1,
                     qtdConcluidasManual !== undefined
                         ? qtdConcluidasManual
-                        : (osData.quantidade_concluida || 0)
+                        : (osData.quantidade_concluida || 1)
                 )
             );
             const faltantes = total - concluidas;
+            if (destCol === 'concluido') {
+                setPendingAfericao({
+                    osId,
+                    sourceCol,
+                    destCol,
+                    osData,
+                    splitInfo: { concluidas, faltantes },
+                });
+                return;
+            }
             const nowIso = new Date().toISOString();
             state.splitOrdemServico(osId, sourceCol, destCol, {
                 concluidas,
@@ -385,14 +400,29 @@ export default function Board({ onNavigate }) {
             return;
         }
 
-        moveOrdemServico(ctx.osId, ctx.sourceCol, ctx.destCol, {
-            ...afericaoData,
-            status: COLUMN_TITLES[ctx.destCol],
-            [`timestampEntrada_${ctx.destCol}`]: nowIso
-        }).then(async () => {
+        const executarFinalizacao = ctx.splitInfo
+            ? useAppStore.getState().splitOrdemServico(ctx.osId, ctx.sourceCol, ctx.destCol, {
+                concluidas: ctx.splitInfo.concluidas,
+                faltantes: ctx.splitInfo.faltantes,
+                updatedOsParams: {
+                    ...afericaoData,
+                    status: COLUMN_TITLES[ctx.destCol],
+                    [`timestampEntrada_${ctx.destCol}`]: nowIso,
+                },
+            })
+            : moveOrdemServico(ctx.osId, ctx.sourceCol, ctx.destCol, {
+                ...afericaoData,
+                status: COLUMN_TITLES[ctx.destCol],
+                [`timestampEntrada_${ctx.destCol}`]: nowIso,
+            });
+
+        executarFinalizacao.then(async () => {
             if (afericaoData?.criarRetrabalho && afericaoData?.resultadoAfericao === 'Refugo') {
                 try {
-                    await useAppStore.getState().criarKanbanRetrabalho(ctx.osData, {
+                    const origemRetrabalho = ctx.splitInfo
+                        ? { ...ctx.osData, quantidade: ctx.splitInfo.concluidas }
+                        : ctx.osData;
+                    await useAppStore.getState().criarKanbanRetrabalho(origemRetrabalho, {
                         motivo: afericaoData.motivoRefugo,
                     });
                 } catch (err) {
@@ -570,7 +600,21 @@ export default function Board({ onNavigate }) {
                                         return;
                                     }
                                     if (sourceCol === 'emCorte' && destCol === 'concluido') {
-                                        setShowRegraAfericaoAlert(true);
+                                        const osToMove = kanban[sourceCol]?.find(item => item.id === osId);
+                                        if ((osToMove?.setor || 'CNC') !== 'EXTERNO') {
+                                            setShowRegraAfericaoAlert(true);
+                                            return;
+                                        }
+                                        const nowIso = new Date().toISOString();
+                                        moveOrdemServico(osId, sourceCol, destCol, {
+                                            status: COLUMN_TITLES[destCol],
+                                            voltou_em: osToMove?.voltou_em || nowIso,
+                                            [`timestampEntrada_${destCol}`]: nowIso,
+                                        }).catch((err) => {
+                                            console.error("Erro ao concluir serviço externo:", err);
+                                            setTransitionError(err?.message || "Falha ao salvar.");
+                                            setTimeout(() => setTransitionError(null), 4000);
+                                        });
                                         return;
                                     }
                                     if (destCol === 'setup' && sourceCol === 'emCorte') {

@@ -71,12 +71,24 @@ function QueueCard({ titulo, vazio, itens, onOpen, onVerTodas }) {
     );
 }
 
-function ChaoAgoraPainel({ faixa, onSetor }) {
-    const linhas = [
+const FILTROS_SETOR = [
+    { id: 'TODOS', label: 'Todos' },
+    { id: 'EDM_FIO', label: 'Fio' },
+    { id: 'CNC', label: 'CNC' },
+    { id: 'CONVENCIONAL', label: 'Convencional' },
+    { id: 'EXTERNO', label: 'Externo' },
+];
+
+function ChaoAgoraPainel({ faixa, onSetor, setorFiltro }) {
+    const todas = [
         { id: 'CNC', label: 'CNC', nums: [faixa.cnc.fila, faixa.cnc.setup, faixa.cnc.maquina, faixa.cnc.afericao] },
         { id: 'EDM_FIO', label: 'Eletrofio', nums: [faixa.edm.fila, faixa.edm.setup, faixa.edm.maquina, faixa.edm.afericao] },
+        { id: 'CONVENCIONAL', label: 'Convencional', nums: [faixa.conv.fila, faixa.conv.setup, faixa.conv.maquina, faixa.conv.afericao] },
         { id: 'EXTERNO', label: 'Externo', nums: [faixa.ext.fila, faixa.ext.la, faixa.ext.volta] },
     ];
+    const linhas = setorFiltro && setorFiltro !== 'TODOS'
+        ? todas.filter((l) => l.id === setorFiltro)
+        : todas;
 
     return (
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-[#565B68]">
@@ -111,10 +123,11 @@ export default function HomeGerente({ onNavigate }) {
     const setActiveSector = useAppStore((s) => s.setActiveSector);
     const pedirFiltroCarteira = useAppStore((s) => s.pedirFiltroCarteira);
     const [novaOs, setNovaOs] = useState(false);
+    const [setorFiltro, setSetorFiltro] = useState('TODOS');
 
     const painel = useMemo(
-        () => montarHomeGerente(kanban, estoque, config || {}),
-        [kanban, estoque, config],
+        () => montarHomeGerente(kanban, estoque, config || {}, setorFiltro),
+        [kanban, estoque, config, setorFiltro],
     );
 
     const irCarteira = (filtro) => {
@@ -129,6 +142,7 @@ export default function HomeGerente({ onNavigate }) {
 
     const clicarKpi = (kpi) => {
         if (kpi.view === 'kanban') {
+            if (setorFiltro !== 'TODOS') setActiveSector(setorFiltro);
             onNavigate?.('kanban');
             return;
         }
@@ -152,30 +166,47 @@ export default function HomeGerente({ onNavigate }) {
         openBoard(aviso.os);
     };
 
-    const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const hojeRaw = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const hoje = hojeRaw.charAt(0).toUpperCase() + hojeRaw.slice(1);
 
     return (
         <div className="flex flex-col gap-4 pb-4">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
-                <div>
-                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Inicio</h1>
-                    <p className="text-xs text-[#7B808F] mt-1 capitalize">{hoje} · o que precisa da sua atencao agora</p>
+            <div className="flex flex-col gap-3 border-b border-[#262A33] pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                    <div>
+                        <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Início</h1>
+                        <p className="text-xs text-[#7B808F] mt-1">{hoje} · o que precisa da sua atenção agora</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => irCarteira('todas')}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-semibold cursor-pointer"
+                        >
+                            Carteira completa
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setNovaOs(true)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] text-[#111318] text-xs font-semibold cursor-pointer"
+                        >
+                            <Plus className="w-4 h-4" /> Nova O.S.
+                        </button>
+                    </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    <button
-                        type="button"
-                        onClick={() => irCarteira('todas')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] text-[#9DA2AE] text-xs font-semibold cursor-pointer"
-                    >
-                        Carteira completa
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setNovaOs(true)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] text-[#111318] text-xs font-semibold cursor-pointer"
-                    >
-                        <Plus className="w-4 h-4" /> Nova O.S.
-                    </button>
+
+                {/* Filtro por setor */}
+                <div className="selector-bar py-0.5">
+                    {FILTROS_SETOR.map((s) => (
+                        <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => setSetorFiltro(s.id)}
+                            className={`sel-btn ${setorFiltro === s.id ? 'active' : ''}`}
+                        >
+                            {s.label}
+                        </button>
+                    ))}
                 </div>
             </div>
 
@@ -214,20 +245,20 @@ export default function HomeGerente({ onNavigate }) {
                 ))}
             </div>
 
-            <ChaoAgoraPainel faixa={painel.faixa} onSetor={openSetorKanban} />
+            <ChaoAgoraPainel faixa={painel.faixa} onSetor={openSetorKanban} setorFiltro={setorFiltro} />
 
             <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
                 <div className="xl:col-span-2 border border-[#262A33] rounded-[10px] bg-[#181B22]">
                     <div className="px-3.5 py-2.5 border-b border-[#262A33] flex items-center gap-2">
                         <Bell className="w-3.5 h-3.5 text-[#D97D3D]" />
-                        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">Avisos automaticos</h2>
+                        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">Avisos automáticos</h2>
                         <span className="ml-auto text-[10px] font-mono text-[#565B68]">{painel.avisos.length}</span>
                     </div>
                     {painel.avisos.length === 0 ? (
                         <div className="p-6 flex flex-col items-center text-center gap-2">
                             <CheckCircle2 className="w-8 h-8 text-[#4A9D74]" />
-                            <p className="text-sm text-[#E7E9ED] font-medium">Chao sob controle</p>
-                            <p className="text-xs text-[#7B808F]">Sem atraso, parada longa, CAM no prazo nem estoque critico.</p>
+                            <p className="text-sm text-[#E7E9ED] font-medium">Chão sob controle</p>
+                            <p className="text-xs text-[#7B808F]">Sem atraso, parada longa, CAM pendente nem estoque crítico.</p>
                         </div>
                     ) : (
                         <ul className="divide-y divide-[#262A33] max-h-[420px] overflow-y-auto">
@@ -275,7 +306,7 @@ export default function HomeGerente({ onNavigate }) {
                     />
                     <QueueCard
                         titulo="Pronto / a cobrar"
-                        vazio="Nenhuma peca pronta para retirada."
+                        vazio="Nenhuma peça pronta para retirada."
                         itens={painel.filas.prontas}
                         onOpen={(row) => irCarteira('peca_pronta')}
                         onVerTodas={() => irCarteira('peca_pronta')}
@@ -285,7 +316,7 @@ export default function HomeGerente({ onNavigate }) {
 
             <p className="text-[10px] text-[#565B68] flex items-center gap-1.5">
                 <Clock className="w-3 h-3" />
-                Historico de movimentos continua em Registros. Graficos da semana ficam no Dashboard executivo.
+                Histórico de movimentos continua em Registros. Gráficos da semana ficam no Dashboard executivo.
             </p>
 
             <NovaOSForm

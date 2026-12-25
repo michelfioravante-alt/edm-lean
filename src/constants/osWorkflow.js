@@ -100,6 +100,62 @@ export function statusEhConcluido(os) {
     return s === 'Concluído';
 }
 
+export function osEntregue(os) {
+    return !!os?.entregue_em;
+}
+
+/** Evolução percentual individual de um kanban conforme sua etapa atual. */
+export function progressoKanban(os) {
+    if (!os) return 0;
+    if (statusEhConcluido(os)) return 100;
+    if (kanbanEmFila(os)) return 0;
+    const s = os.status || '';
+    if (s === 'Inspeção') return 85;
+    if (s === 'Em Usinagem') return 65;
+    if (s === 'Set-up') return 35;
+    // Em "A fazer": se já foi programado (ou setor não exige programação CAM), marca 15%
+    return kanbanPrecisaProgramar(os) ? 0 : 15;
+}
+
+/** Porcentagem completa e contadores por estágio de um molde/agrupamento. */
+export function progressoMolde(kanbans = []) {
+    const lista = kanbans || [];
+    const total = lista.length;
+    if (!total) {
+        return { total: 0, done: 0, naFila: 0, aFazer: 0, emSetup: 0, emCorte: 0, emInspecao: 0, pct: 0 };
+    }
+    let done = 0;
+    let naFila = 0;
+    let aFazer = 0;
+    let emSetup = 0;
+    let emCorte = 0;
+    let emInspecao = 0;
+    let somaPct = 0;
+
+    lista.forEach((os) => {
+        somaPct += progressoKanban(os);
+        if (statusEhConcluido(os)) done += 1;
+        else if (kanbanEmFila(os)) naFila += 1;
+        else if (os.status === 'Inspeção') emInspecao += 1;
+        else if (os.status === 'Em Usinagem') emCorte += 1;
+        else if (os.status === 'Set-up') emSetup += 1;
+        else aFazer += 1;
+    });
+
+    const pct = done === total ? 100 : Math.round(somaPct / total);
+    return { total, done, naFila, aFazer, emSetup, emCorte, emInspecao, pct };
+}
+
+/** Lista códigos de molde / O.S. agrupada já existentes no quadro (para autocomplete). */
+export function listarCodigosMoldeExistentes(kanban) {
+    const set = new Set();
+    todosKanbans(kanban).forEach((c) => {
+        const cod = String(c?.codigo_molde || '').trim().toUpperCase();
+        if (cod) set.add(cod);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
 export function roteiroDaOs(os, irmaos) {
     const r = os?.roteiro;
     if (Array.isArray(r) && r.length) return r;
@@ -270,7 +326,8 @@ export function agruparCarteira(kanban, config = {}) {
     const cards = todosKanbans(kanban);
     const groups = new Map();
     cards.forEach((c) => {
-        const gid = c.os_grupo_id || c.id;
+        const codMolde = String(c.codigo_molde || '').trim().toUpperCase();
+        const gid = codMolde ? `molde::${codMolde}` : (c.os_grupo_id || c.id);
         if (!groups.has(gid)) groups.set(gid, []);
         groups.get(gid).push(c);
     });
@@ -278,7 +335,7 @@ export function agruparCarteira(kanban, config = {}) {
     return [...groups.entries()].map(([grupoId, kanbans]) => {
         kanbans.sort((a, b) => (a.roteiro_ordem || 0) - (b.roteiro_ordem || 0));
         const head = kanbans.find((k) => k.codigo_molde) || kanbans[0];
-        // Molde = tem código de ferramenta/job. Roteiro multi-setor sem código ≠ molde.
+        // Molde = tem código de ferramenta/molde ou Nº O.S. agrupadora.
         const isMolde = !!(head.codigo_molde && String(head.codigo_molde).trim());
         const abertos = kanbans.filter((k) => !statusEhConcluido(k));
         const gargalo = abertos[0] || null;
@@ -291,14 +348,18 @@ export function agruparCarteira(kanban, config = {}) {
             return s === 'Em Usinagem';
         });
         const aProgramar = kanbans.some(kanbanPrecisaProgramar);
-        const pecaPronta = kanbans.some(statusEhConcluido) && abertos.length > 0;
+        const prontasNaoEntregues = kanbans.some((k) => statusEhConcluido(k) && !osEntregue(k));
+        const pecaPronta = prontasNaoEntregues && abertos.length > 0;
         const tudoPronto = abertos.length === 0;
+        const entregue = kanbans.length > 0 && tudoPronto && kanbans.every(osEntregue);
+        const progresso = progressoMolde(kanbans);
 
         return {
             grupoId,
             head,
             kanbans,
             isMolde,
+            progresso,
             titulo: isMolde
                 ? (head.codigo_molde || head.codigo_peca)
                 : (head.codigo_peca),
@@ -313,9 +374,12 @@ export function agruparCarteira(kanban, config = {}) {
             aProgramar,
             pecaPronta,
             tudoPronto,
+            entregue,
+            prontoParaRetirada: prontasNaoEntregues,
             externos,
         };
     }).sort((a, b) => {
+        if (a.entregue !== b.entregue) return a.entregue ? 1 : -1;
         if (a.atrasada !== b.atrasada) return a.atrasada ? -1 : 1;
         if (a.tudoPronto !== b.tudoPronto) return a.tudoPronto ? 1 : -1;
         return 0;

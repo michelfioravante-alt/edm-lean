@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, ArrowUpRight } from 'lucide-react';
+import { Plus, ArrowUpRight, CheckCircle2, RotateCcw } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import Modal from '../components/common/Modal';
 import Button from '../components/common/Button';
@@ -23,11 +23,13 @@ const FILTROS = [
     { id: 'atrasando', label: 'Atrasando prazo' },
     { id: 'a_programar', label: 'A programar' },
     { id: 'em_terceiro', label: 'Em terceiro' },
-    { id: 'peca_pronta', label: 'Peça pronta p/ retirada' },
+    { id: 'peca_pronta', label: 'Pronta p/ retirada' },
+    { id: 'entregues', label: 'Entregues' },
 ];
 
 function gargaloTexto(row) {
-    if (row.tudoPronto) return 'Conjunto pronto';
+    if (row.entregue) return 'Entregue ao cliente';
+    if (row.tudoPronto) return 'Conjunto pronto p/ retirada';
     const p = row.passoAberto;
     if (p?.kind === 'marco') return `${p.label} (marco)`;
     const g = p?.os || row.gargalo;
@@ -50,7 +52,11 @@ export default function Carteira({ onNavigate }) {
     const moveOrdemServico = useAppStore((s) => s.moveOrdemServico);
     const syncRoteiroGrupo = useAppStore((s) => s.syncRoteiroGrupo);
     const fornecedores = useAppStore((s) => s.fornecedores);
+    const moldes = useAppStore((s) => s.moldes);
+    const updateMolde = useAppStore((s) => s.updateMolde);
+    const marcarEntregueGrupo = useAppStore((s) => s.marcarEntregueGrupo);
     const notificarApp = useAppStore((s) => s.notificarApp);
+    const [salvandoEntrega, setSalvandoEntrega] = useState(false);
     const [filtro, setFiltro] = useState('todas');
     const [busca, setBusca] = useState('');
     const [ficha, setFicha] = useState(null);
@@ -69,12 +75,35 @@ export default function Carteira({ onNavigate }) {
     const linhas = useMemo(() => {
         const q = busca.trim().toLowerCase();
         return carteira.filter((row) => {
+            if (filtro === 'todas' && row.entregue) return false;
             if (filtro === 'atrasando' && !row.atrasada) return false;
             if (filtro === 'a_programar' && !row.aProgramar) return false;
             if (filtro === 'em_terceiro' && !row.emTerceiro) return false;
-            if (filtro === 'peca_pronta' && !row.pecaPronta) return false;
+            if (filtro === 'peca_pronta' && !((row.pecaPronta || row.tudoPronto) && !row.entregue)) return false;
+            if (filtro === 'entregues' && !row.entregue) return false;
             if (!q) return true;
-            return (
+            const alternarEntregaFicha = async (row, entregar) => {
+        if (!row || salvandoEntrega) return;
+        setSalvandoEntrega(true);
+        try {
+            await marcarEntregueGrupo(row.kanbans, entregar);
+            if (row.isMolde) {
+                const cod = String(row.head?.codigo_molde || row.titulo || '').trim().toUpperCase();
+                const moldeRow = (moldes || []).find((m) => String(m.codigo || '').trim().toUpperCase() === cod);
+                if (moldeRow && row.tudoPronto) {
+                    await updateMolde(moldeRow.id, { status: entregar ? 'entregue' : 'ativo' });
+                }
+            }
+            notificarApp(entregar ? `${row.titulo} marcado como entregue.` : `Entrega de ${row.titulo} reaberta.`, 'sucesso');
+            setFicha(null);
+        } catch (err) {
+            notificarApp(err?.message || 'Não foi possível atualizar a entrega.');
+        } finally {
+            setSalvandoEntrega(false);
+        }
+    };
+
+    return (
                 (row.titulo || '').toLowerCase().includes(q)
                 || (row.cliente || '').toLowerCase().includes(q)
             );
@@ -123,6 +152,27 @@ export default function Carteira({ onNavigate }) {
             return;
         }
         setEnvioExterno(k);
+    };
+
+    const alternarEntregaFicha = async (row, entregar) => {
+        if (!row || salvandoEntrega) return;
+        setSalvandoEntrega(true);
+        try {
+            await marcarEntregueGrupo(row.kanbans, entregar);
+            if (row.isMolde) {
+                const cod = String(row.head?.codigo_molde || row.titulo || '').trim().toUpperCase();
+                const moldeRow = (moldes || []).find((m) => String(m.codigo || '').trim().toUpperCase() === cod);
+                if (moldeRow && row.tudoPronto) {
+                    await updateMolde(moldeRow.id, { status: entregar ? 'entregue' : 'ativo' });
+                }
+            }
+            notificarApp(entregar ? `${row.titulo} marcado como entregue.` : `Entrega de ${row.titulo} reaberta.`, 'sucesso');
+            setFicha(null);
+        } catch (err) {
+            notificarApp(err?.message || 'Não foi possível atualizar a entrega.');
+        } finally {
+            setSalvandoEntrega(false);
+        }
     };
 
     return (
@@ -327,7 +377,28 @@ export default function Carteira({ onNavigate }) {
                             {ficha.kanbans.map((k, i) => {
                                 const custo = custoHoraKanban(k, config || {});
                                 const setor = k.setor;
-                                return (
+                                const alternarEntregaFicha = async (row, entregar) => {
+        if (!row || salvandoEntrega) return;
+        setSalvandoEntrega(true);
+        try {
+            await marcarEntregueGrupo(row.kanbans, entregar);
+            if (row.isMolde) {
+                const cod = String(row.head?.codigo_molde || row.titulo || '').trim().toUpperCase();
+                const moldeRow = (moldes || []).find((m) => String(m.codigo || '').trim().toUpperCase() === cod);
+                if (moldeRow && row.tudoPronto) {
+                    await updateMolde(moldeRow.id, { status: entregar ? 'entregue' : 'ativo' });
+                }
+            }
+            notificarApp(entregar ? `${row.titulo} marcado como entregue.` : `Entrega de ${row.titulo} reaberta.`, 'sucesso');
+            setFicha(null);
+        } catch (err) {
+            notificarApp(err?.message || 'Não foi possível atualizar a entrega.');
+        } finally {
+            setSalvandoEntrega(false);
+        }
+    };
+
+    return (
                                     <li key={k.id} className="flex flex-col sm:flex-row sm:items-center gap-2 justify-between border border-[#262A33] rounded-[8px] px-3 py-2 bg-[#111318]">
                                         <div>
                                             <div className="text-sm text-[#E7E9ED]">
@@ -350,7 +421,32 @@ export default function Carteira({ onNavigate }) {
                                 );
                             })}
                         </ul>
-                        <Button type="button" variant="outline" onClick={() => setFicha(null)}>Fechar</Button>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#262A33]">
+                            <Button type="button" variant="outline" onClick={() => setFicha(null)}>Fechar</Button>
+                            {ficha.entregue ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={salvandoEntrega}
+                                    onClick={() => alternarEntregaFicha(ficha, false)}
+                                    className="gap-1.5"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    {salvandoEntrega ? 'Salvando…' : 'Desfazer entrega'}
+                                </Button>
+                            ) : (ficha.pecaPronta || ficha.tudoPronto) ? (
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    disabled={salvandoEntrega}
+                                    onClick={() => alternarEntregaFicha(ficha, true)}
+                                    className="gap-1.5"
+                                >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    {salvandoEntrega ? 'Salvando…' : 'Marcar entregue ao cliente'}
+                                </Button>
+                            ) : null}
+                        </div>
                     </div>
                 )}
             </Modal>

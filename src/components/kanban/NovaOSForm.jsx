@@ -3,7 +3,8 @@ import Button from '../common/Button';
 import Modal from '../common/Modal';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { listaEtapasRoteiro, labelSetor, geraCartaoEtapa, montarRoteiro, slugEtapaPersonalizada } from '../../constants/osWorkflow';
+import { listaEtapasRoteiro, labelSetor, geraCartaoEtapa, montarRoteiro, slugEtapaPersonalizada, agruparCarteira, progressoMolde } from '../../constants/osWorkflow';
+import MoldeCombobox from '../common/MoldeCombobox';
 import { nomesClienteAutocomplete } from '../../constants/roles';
 import {
     Plus, Trash2, Flag, ArrowRight, X, Calculator, History, Loader2,
@@ -75,12 +76,17 @@ export default function NovaOSForm({
     initialModo,
     variante,
     onIrParaMoldes,
+    initialMolde,
+    initialCliente,
 }) {
     const clientes = useAppStore((s) => s.clientes);
+    const moldes = useAppStore((s) => s.moldes);
+    const kanban = useAppStore((s) => s.kanban);
     const config = useAppStore((s) => s.configuracoesGlobais);
     const activeSector = useAppStore((s) => s.activeSector);
     const addOrdemServico = useAppStore((s) => s.addOrdemServico);
     const addGrupoOrdensServico = useAppStore((s) => s.addGrupoOrdensServico);
+    const garantirMolde = useAppStore((s) => s.garantirMolde);
     const notificarApp = useAppStore((s) => s.notificarApp);
     const etapasPersonalizadas = useAppStore((s) => s.configuracoesGlobais?.etapasPersonalizadas) || [];
     const salvarEtapasPersonalizadas = useAppStore((s) => s.salvarEtapasPersonalizadas);
@@ -130,6 +136,45 @@ export default function NovaOSForm({
     const [historicoSugestao, setHistoricoSugestao] = useState(null);
     const [loadingHistoricoCodigo, setLoadingHistoricoCodigo] = useState(false);
     const nomesClientes = nomesClienteAutocomplete(clientes, nomeEmpresa);
+
+    const opcoesMoldes = React.useMemo(() => {
+        const mapa = new Map();
+        const gruposAtivos = agruparCarteira(kanban, config || {}).filter((g) => g.isMolde);
+        const porCodigo = new Map();
+        gruposAtivos.forEach((g) => {
+            const cod = String(g.head?.codigo_molde || '').trim().toUpperCase();
+            if (cod) porCodigo.set(cod, g);
+        });
+
+        (moldes || []).forEach((m) => {
+            const cod = String(m.codigo || '').trim().toUpperCase();
+            if (!cod) return;
+            const grp = porCodigo.get(cod);
+            const prog = grp ? (grp.progresso || progressoMolde(grp.kanbans)) : { total: 0, pct: 0 };
+            mapa.set(cod, {
+                id: m.id,
+                codigo: cod,
+                cliente: m.cliente || grp?.cliente || '',
+                prazo_entrega: m.prazo_entrega || grp?.prazo || '',
+                totalKanbans: prog.total,
+                pct: prog.pct,
+            });
+        });
+
+        porCodigo.forEach((grp, cod) => {
+            if (mapa.has(cod)) return;
+            const prog = grp.progresso || progressoMolde(grp.kanbans);
+            mapa.set(cod, {
+                codigo: cod,
+                cliente: grp.cliente || '',
+                prazo_entrega: grp.prazo || '',
+                totalKanbans: prog.total,
+                pct: prog.pct,
+            });
+        });
+
+        return Array.from(mapa.values()).sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR'));
+    }, [moldes, kanban, config]);
 
     const selecionarProcesso = useCallback((proc) => {
         setProcesso(proc);
@@ -190,11 +235,13 @@ export default function NovaOSForm({
         if (!isOpen) return;
         const nextModo = varianteEfetiva === 'molde' ? 'molde' : 'avulsa';
         setModo(nextModo);
+        if (initialMolde) setCodigoMolde(String(initialMolde).trim().toUpperCase());
+        if (initialCliente) setCliente(String(initialCliente).trim());
         if (nextModo === 'avulsa' && !initialFromHistorico) {
             setProcesso(null);
             setShowRoteiroModal(false);
         }
-    }, [isOpen, varianteEfetiva, initialFromHistorico]);
+    }, [isOpen, varianteEfetiva, initialFromHistorico, initialMolde, initialCliente]);
 
     const processarImagemAnexo = useCallback(async (file) => {
         if (!file || !String(file.type || '').startsWith('image/')) return;
@@ -415,7 +462,7 @@ export default function NovaOSForm({
     const cabecalho = () => ({
         cliente: cliente.trim(),
         codigoPeca: codigoPeca.trim() || codigoMolde.trim() || 'S/N',
-        codigoMolde: modo === 'molde' ? codigoMolde.trim() : '',
+        codigoMolde: codigoMolde.trim().toUpperCase(),
         prazoEntrega,
         valorOrcado: valorOrcado === '' ? null : parseMoedaBr(valorOrcado),
         quantidade: parseInt(quantidade, 10) || 1,
@@ -441,6 +488,13 @@ export default function NovaOSForm({
                 notificarApp('Inclua pelo menos CNC, eletrofio, convencional ou serviço externo.', 'aviso');
                 setIsSubmitting(false);
                 return;
+            }
+            if (codigoMolde.trim()) {
+                await garantirMolde({
+                    codigo: codigoMolde.trim().toUpperCase(),
+                    cliente: cliente.trim(),
+                    prazoEntrega,
+                });
             }
             const precisaGrupo = linhas.length > 1;
             let criados = [];
@@ -801,19 +855,37 @@ export default function NovaOSForm({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                     {/* COLUNA ESQUERDA: Dados principais + Tempos do processo */}
                     <div className="space-y-3">
-                        <div>
-                            <label className={labelCls}>Cliente *</label>
-                            <input
-                                list="os-clientes-nomes"
-                                value={cliente}
-                                onChange={(e) => setCliente(e.target.value)}
-                                required
-                                placeholder="Nome do cliente"
-                                className={inputCls}
-                            />
-                            <datalist id="os-clientes-nomes">
-                                {nomesClientes.map((nome) => <option key={nome} value={nome} />)}
-                            </datalist>
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label className={labelCls}>Cliente *</label>
+                                <input
+                                    list="os-clientes-nomes"
+                                    value={cliente}
+                                    onChange={(e) => setCliente(e.target.value)}
+                                    required
+                                    placeholder="Nome do cliente"
+                                    className={inputCls}
+                                />
+                                <datalist id="os-clientes-nomes">
+                                    {nomesClientes.map((nome) => <option key={nome} value={nome} />)}
+                                </datalist>
+                            </div>
+                            <div>
+                                <label className={labelCls}>Molde / Nº O.S.</label>
+                                <MoldeCombobox
+                                    value={codigoMolde}
+                                    onChange={setCodigoMolde}
+                                    opcoes={opcoesMoldes}
+                                    placeholder="Opcional · buscar ou criar"
+                                    inputCls={inputCls}
+                                    onSelectMolde={(m) => {
+                                        if (m?.cliente && !cliente.trim()) setCliente(m.cliente);
+                                        if (m?.prazo_entrega && !prazoEntrega) {
+                                            setPrazoEntrega(String(m.prazo_entrega).slice(0, 10));
+                                        }
+                                    }}
+                                />
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-3 gap-2.5">

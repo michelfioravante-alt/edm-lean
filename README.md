@@ -100,13 +100,13 @@ npm run build
 
 ## Banco de dados (Supabase)
 
-Execute os scripts de [`supabase/sql/`](supabase/sql/) no **SQL Editor**, **na ordem** (`01_schema.sql` → `22_hardening_advisors.sql`). Todos são idempotentes depois do `01`.
+Execute os scripts de [`supabase/sql/`](supabase/sql/) no **SQL Editor**, **na ordem** (`01_schema.sql` → `25_ciclos_pacote2.sql`). Todos são idempotentes depois do `01`.
 
-Destaques recentes no banco: `16` auth/PIN, `17` regras de OS/estoque, `18` onboarding, `19` `ultima_execucao`, `20` `em_fila`, `21` `mover_os` SECURITY DEFINER, `22` hardening de advisors (RLS, `search_path`, índices de FKs).
+Destaques recentes no banco: `16` auth/PIN, `17` regras de OS/estoque, `18` onboarding, `19` `ultima_execucao`, `20` `em_fila`, `21` `mover_os` SECURITY DEFINER, `22` hardening de advisors, `23` tabela `moldes`, `24` trava de máquina e `CONVENCIONAL`, `25` fechamento de entrega (`entregue_em`).
 
 ### Checklist de cliente novo (onboarding)
 
-1. Projeto Supabase com scripts `01`→`22` aplicados.
+1. Projeto Supabase com scripts `01`→`25` aplicados.
 2. Auth: e-mail/senha; se usar terminal de chão, habilitar **Anonymous sign-ins**.
 3. Em **Authentication → Providers → Email**: senha mínima **8+**; se o plano permitir, ligar **Leaked password protection** (HaveIBeenPwned — Pro).
 4. Em **Authentication → Rate Limits**: manter limites padrão (ou mais apertados) para login/recover.

@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Modal from '../common/Modal';
+import MoldeCombobox from '../common/MoldeCombobox';
 import { Pencil, Zap } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { agruparCarteira, progressoMolde } from '../../constants/osWorkflow';
 
 /** Mantém a lista de nomes do tamanho do nº de setups, preservando os já digitados. */
 function ajustarNomes(nomes, total) {
@@ -9,7 +11,43 @@ function ajustarNomes(nomes, total) {
 }
 
 export default function EditOSModal({ isOpen, onClose, osData }) {
-    const { editOrdemServico, programadores, clientes } = useAppStore();
+    const { editOrdemServico, garantirMolde, programadores, clientes, moldes, kanban, configuracoesGlobais } = useAppStore();
+
+    const opcoesMoldes = useMemo(() => {
+        const mapa = new Map();
+        const gruposAtivos = agruparCarteira(kanban, configuracoesGlobais || {}).filter((g) => g.isMolde);
+        const porCodigo = new Map();
+        gruposAtivos.forEach((g) => {
+            const cod = String(g.head?.codigo_molde || '').trim().toUpperCase();
+            if (cod) porCodigo.set(cod, g);
+        });
+        (moldes || []).forEach((m) => {
+            const cod = String(m.codigo || '').trim().toUpperCase();
+            if (!cod) return;
+            const grp = porCodigo.get(cod);
+            const prog = grp ? (grp.progresso || progressoMolde(grp.kanbans)) : { total: 0, pct: 0 };
+            mapa.set(cod, {
+                id: m.id,
+                codigo: cod,
+                cliente: m.cliente || grp?.cliente || '',
+                prazo_entrega: m.prazo_entrega || grp?.prazo || '',
+                totalKanbans: prog.total,
+                pct: prog.pct,
+            });
+        });
+        porCodigo.forEach((grp, cod) => {
+            if (mapa.has(cod)) return;
+            const prog = grp.progresso || progressoMolde(grp.kanbans);
+            mapa.set(cod, {
+                codigo: cod,
+                cliente: grp.cliente || '',
+                prazo_entrega: grp.prazo || '',
+                totalKanbans: prog.total,
+                pct: prog.pct,
+            });
+        });
+        return Array.from(mapa.values()).sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR'));
+    }, [moldes, kanban, configuracoesGlobais]);
 
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -119,6 +157,16 @@ export default function EditOSModal({ isOpen, onClose, osData }) {
             // Reduzir o nº de setups não pode deixar a O.S. apontando para um setup inexistente.
             const setupAtual = parseInt(osData.setup_atual ?? 1) || 1;
             if (setupAtual > form.totalSetups) payload.setupAtual = form.totalSetups;
+
+            const codMoldeNorm = String(form.codigoMolde || '').trim().toUpperCase();
+            payload.codigoMolde = codMoldeNorm;
+            if (codMoldeNorm) {
+                await garantirMolde({
+                    codigo: codMoldeNorm,
+                    cliente: form.cliente.trim(),
+                    prazoEntrega: form.prazoEntrega,
+                });
+            }
 
             await editOrdemServico(osData.id, payload);
             onClose();
@@ -288,14 +336,18 @@ export default function EditOSModal({ isOpen, onClose, osData }) {
                             />
                         </div>
                         <div>
-                            <label className={labelCls}>Código do Molde</label>
-                            <input
-                                type="text"
-                                name="codigoMolde"
+                            <label className={labelCls}>Molde / Nº O.S.</label>
+                            <MoldeCombobox
                                 value={form.codigoMolde}
-                                onChange={handleChange}
-                                placeholder="Ex: M-2024"
-                                className={inputCls}
+                                onChange={(val) => setForm((p) => ({ ...p, codigoMolde: val }))}
+                                opcoes={opcoesMoldes}
+                                placeholder="Buscar ou digitar…"
+                                inputCls={inputCls}
+                                onSelectMolde={(m) => {
+                                    if (m?.cliente && !form.cliente.trim()) {
+                                        setForm((p) => ({ ...p, cliente: m.cliente }));
+                                    }
+                                }}
                             />
                         </div>
                         <div>

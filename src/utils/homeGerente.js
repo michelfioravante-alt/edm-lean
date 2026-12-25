@@ -58,11 +58,28 @@ function countSector(list, sector) {
     return (list || []).filter((os) => sectorOf(os) === sector && !statusEhConcluido(os)).length;
 }
 
-export function montarHomeGerente(kanban, estoque, config = {}) {
-    const carteira = agruparCarteira(kanban, config);
-    const cards = todosKanbans(kanban);
+function filtrarKanbanPorSetor(kanban, setorFiltro) {
+    if (!setorFiltro || setorFiltro === 'TODOS') return kanban || {};
+    const out = {};
+    Object.keys(kanban || {}).forEach((col) => {
+        out[col] = (kanban[col] || []).filter((os) => sectorOf(os) === setorFiltro);
+    });
+    return out;
+}
+
+export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'TODOS') {
+    const kanbanBase = filtrarKanbanPorSetor(kanban, setorFiltro);
+    const estoqueBase = !setorFiltro || setorFiltro === 'TODOS'
+        ? (estoque || [])
+        : (estoque || []).filter((item) => {
+            const s = item?.setor || 'TODOS';
+            return s === setorFiltro || s === 'TODOS';
+        });
+
+    const carteira = agruparCarteira(kanbanBase, config);
+    const cards = todosKanbans(kanbanBase);
     const open = cards.filter((os) => !statusEhConcluido(os));
-    const ranking = rankingFornecedoresExternos(kanban);
+    const ranking = rankingFornecedoresExternos(kanbanBase);
     const avgByVendor = Object.fromEntries(ranking.map((r) => [r.nome, r.mediaDias]));
 
     const late = carteira.filter((r) => r.atrasada && !r.tudoPronto);
@@ -71,29 +88,46 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
     ));
     const toProgram = carteira.filter((r) => r.aProgramar && !r.tudoPronto);
     const atVendor = carteira.filter((r) => r.emTerceiro);
-    const ready = carteira.filter((r) => r.pecaPronta || r.tudoPronto);
+    const ready = carteira.filter((r) => (r.pecaPronta || r.tudoPronto) && !r.entregue);
     const wipRs = open.reduce((s, os) => s + (custoHoraKanban(os, config).custo || 0), 0);
 
     const faixa = {
         cnc: {
-            fila: countSector(kanban.aFazer, 'CNC'),
-            setup: countSector(kanban.setup, 'CNC'),
-            maquina: countSector(kanban.emCorte, 'CNC'),
-            afericao: countSector(kanban.afericao, 'CNC'),
+            fila: countSector(kanbanBase.aFazer, 'CNC'),
+            setup: countSector(kanbanBase.setup, 'CNC'),
+            maquina: countSector(kanbanBase.emCorte, 'CNC'),
+            afericao: countSector(kanbanBase.afericao, 'CNC'),
         },
         edm: {
-            fila: countSector(kanban.aFazer, 'EDM_FIO'),
-            setup: countSector(kanban.setup, 'EDM_FIO'),
-            maquina: countSector(kanban.emCorte, 'EDM_FIO'),
-            afericao: countSector(kanban.afericao, 'EDM_FIO'),
+            fila: countSector(kanbanBase.aFazer, 'EDM_FIO'),
+            setup: countSector(kanbanBase.setup, 'EDM_FIO'),
+            maquina: countSector(kanbanBase.emCorte, 'EDM_FIO'),
+            afericao: countSector(kanbanBase.afericao, 'EDM_FIO'),
+        },
+        conv: {
+            fila: countSector(kanbanBase.aFazer, 'CONVENCIONAL'),
+            setup: countSector(kanbanBase.setup, 'CONVENCIONAL'),
+            maquina: countSector(kanbanBase.emCorte, 'CONVENCIONAL'),
+            afericao: countSector(kanbanBase.afericao, 'CONVENCIONAL'),
         },
         ext: {
-            fila: countSector(kanban.aFazer, 'EXTERNO'),
-            la: countSector(kanban.emCorte, 'EXTERNO'),
-            volta: countSector(kanban.afericao, 'EXTERNO')
-                + (kanban.concluido || []).filter((os) => sectorOf(os) === 'EXTERNO' && sameDay(endDate(os))).length,
+            fila: countSector(kanbanBase.aFazer, 'EXTERNO'),
+            la: countSector(kanbanBase.emCorte, 'EXTERNO'),
+            volta: countSector(kanbanBase.afericao, 'EXTERNO')
+                + (kanbanBase.concluido || []).filter((os) => sectorOf(os) === 'EXTERNO' && sameDay(endDate(os))).length,
         },
     };
+
+    const naMaquinaTotal = faixa.cnc.maquina + faixa.edm.maquina + faixa.conv.maquina;
+    const hintMaquina = setorFiltro === 'CNC'
+        ? `CNC ${faixa.cnc.maquina}`
+        : setorFiltro === 'EDM_FIO'
+            ? `Eletrofio ${faixa.edm.maquina}`
+            : setorFiltro === 'CONVENCIONAL'
+                ? `Convencional ${faixa.conv.maquina}`
+                : setorFiltro === 'EXTERNO'
+                    ? 'Acompanhamento externo'
+                    : `CNC ${faixa.cnc.maquina} · Fio ${faixa.edm.maquina}${faixa.conv.maquina ? ` · Conv. ${faixa.conv.maquina}` : ''}`;
 
     const kpis = [
         {
@@ -108,15 +142,15 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
             id: 'cam',
             label: 'A programar',
             value: toProgram.length,
-            hint: 'CAM ainda nao informado',
+            hint: 'CAM ainda não informado',
             tone: toProgram.length ? 'warn' : 'ok',
             filtroCarteira: 'a_programar',
         },
         {
             id: 'maq',
-            label: 'Na maquina agora',
-            value: faixa.cnc.maquina + faixa.edm.maquina,
-            hint: `CNC ${faixa.cnc.maquina} · eletrofio ${faixa.edm.maquina}`,
+            label: 'Na máquina agora',
+            value: naMaquinaTotal,
+            hint: hintMaquina,
             tone: 'neutral',
             view: 'kanban',
         },
@@ -132,7 +166,7 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
             id: 'ext',
             label: 'No terceiro',
             value: atVendor.length,
-            hint: faixa.ext.la ? `${faixa.ext.la} peca(s) la agora` : 'Nenhum ciclo aberto',
+            hint: faixa.ext.la ? `${faixa.ext.la} peça(s) lá agora` : 'Nenhum ciclo aberto',
             tone: atVendor.length ? 'warn' : 'ok',
             filtroCarteira: 'em_terceiro',
         },
@@ -167,7 +201,7 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
             id: `hoje-${row.grupoId}`,
             sev: 'amber',
             titulo: `Entrega hoje — ${rowTitle(row)}`,
-            detalhe: row.aProgramar ? 'Ainda esta a programar' : (row.cliente || ''),
+            detalhe: row.aProgramar ? 'Ainda está a programar' : (row.cliente || ''),
             acao: row.aProgramar ? 'Programar' : 'Ver quadro',
             os: row.gargalo || row.head,
             view: 'kanban',
@@ -180,7 +214,7 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
         avisos.push({
             id: `pausa-${os.id}`,
             sev: 'red',
-            titulo: `Parada ha ${h.toFixed(1)} h — ${partCode(os)}`,
+            titulo: `Parada há ${h.toFixed(1)} h — ${partCode(os)}`,
             detalhe: os.motivo_pausa || labelSetor(sectorOf(os)),
             acao: 'Ver kanban',
             os,
@@ -188,7 +222,7 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
         });
     });
 
-    [...(kanban.concluido || []), ...(kanban.afericao || [])].filter(isScrap).forEach((os) => {
+    [...(kanbanBase.concluido || []), ...(kanbanBase.afericao || [])].filter(isScrap).forEach((os) => {
         if (!sameDay(endDate(os)) && !sameDay(os.updated_at)) return;
         avisos.push({
             id: `refugo-${os.id}`,
@@ -210,7 +244,7 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
             id: `cam-${row.grupoId}`,
             sev: 'amber',
             titulo: `CAM no caminho do prazo — ${rowTitle(row)}`,
-            detalhe: 'Sem programacao e o relogio do cliente corre',
+            detalhe: 'Sem programação e o relógio do cliente corre',
             acao: 'Programar',
             os: row.gargalo || row.head,
             view: 'kanban',
@@ -228,7 +262,7 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
             id: `ext-${os.id}`,
             sev: 'amber',
             titulo: `${Math.round(dias)} d no terceiro — ${partCode(os)}`,
-            detalhe: `${nome}${media != null ? ` · media ${media.toFixed(1)} d` : ''}`,
+            detalhe: `${nome}${media != null ? ` · média ${media.toFixed(1)} d` : ''}`,
             acao: 'Fila externo',
             os,
             view: 'carteira',
@@ -236,7 +270,7 @@ export function montarHomeGerente(kanban, estoque, config = {}) {
         });
     });
 
-    (estoque || []).filter((item) => precisaPedirEstoque(item)).forEach((item) => {
+    estoqueBase.filter((item) => precisaPedirEstoque(item)).forEach((item) => {
         avisos.push({
             id: `est-${item.id}`,
             sev: 'amber',

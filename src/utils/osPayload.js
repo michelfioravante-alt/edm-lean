@@ -6,6 +6,7 @@
 const ALIASES = {
     codigo_peca: ['codigoPeca'],
     link_desenho: ['linkDesenho'],
+    entregue_em: ['entregueEm'],
     is_prioridade: ['isPrioridade'],
     is_retrabalho: ['isRetrabalho'],
     is_pausado: ['isPausado'],
@@ -51,7 +52,7 @@ const ALIASES = {
 const COLUNAS_SEM_ALIAS = [
     'cliente', 'setor', 'status', 'quantidade', 'posicao', 'parent_id', 'programado', 'roteiro',
     'fornecedor_id', 'fornecedor_nome', 'tipo_servico_externo', 'enviado_em', 'voltou_em',
-    'aguardando_tt', 'observacao_tt',
+    'aguardando_tt', 'observacao_tt', 'entregue_em',
 ];
 
 const COLUNAS = [...Object.keys(ALIASES), ...COLUNAS_SEM_ALIAS];
@@ -66,7 +67,7 @@ const COLUNAS_CRIACAO = [
     'fornecedor_id', 'fornecedor_nome', 'tipo_servico_externo', 'enviado_em', 'voltou_em',
     'total_setups', 'setup_atual', 'nomes_setups', 'detalhes_setups', 'codigo_molde', 'componente_molde',
     'numero_programa', 'link_programa', 'checklist_ferramentas', 'nx_import', 'estrategia_ferramental',
-    'aguardando_tt', 'observacao_tt', 'em_fila', 'observacoes', 'folha_imagem',
+    'aguardando_tt', 'observacao_tt', 'entregue_em', 'em_fila', 'observacoes', 'folha_imagem',
 ];
 
 const inteiro = (padrao) => (v) => parseInt(v, 10) || padrao;

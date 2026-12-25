@@ -84,6 +84,41 @@ export const ferramentalService = {
         });
     },
 
+    async somarHorasUso({ maquinaId, horasDelta, estoqueItemIds = [] }) {
+        const horas = Number(horasDelta);
+        if (!Number.isFinite(horas) || horas <= 0) return [];
+        const empresaId = getEmpresaId();
+
+        // Ferramentas físicas alocadas na máquina ou correspondentes aos SKUs montados na O.S.
+        const { data: lista, error } = await supabase
+            .from('ferramental')
+            .select('id, horas_usadas, vida_util_horas, maquina_id, estoque_item_id, status')
+            .eq('empresa_id', empresaId)
+            .in('status', ['em_uso', 'disponivel']);
+        if (error || !lista?.length) return [];
+
+        const skuSet = new Set((estoqueItemIds || []).filter(Boolean));
+        const alvos = lista.filter((f) =>
+            (maquinaId && f.maquina_id === maquinaId)
+            || (f.status === 'em_uso' && skuSet.size > 0 && skuSet.has(f.estoque_item_id))
+        );
+        if (!alvos.length) return [];
+
+        const atualizadas = [];
+        for (const f of alvos) {
+            const novasHoras = Math.round(((Number(f.horas_usadas) || 0) + horas) * 100) / 100;
+            const { data: upd, error: updErr } = await supabase
+                .from('ferramental')
+                .update({ horas_usadas: novasHoras })
+                .eq('id', f.id)
+                .eq('empresa_id', empresaId)
+                .select()
+                .single();
+            if (!updErr && upd) atualizadas.push(upd);
+        }
+        return atualizadas;
+    },
+
     async remove(id) {
         const empresaId = getEmpresaId();
         const { error } = await supabase

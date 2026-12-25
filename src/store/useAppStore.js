@@ -10,6 +10,7 @@ import { autoKanbanService } from '../services/autoKanbanService';
 import { perfisService } from '../services/perfisService';
 import { convitesService } from '../services/convitesService';
 import { clientesService } from '../services/clientesService';
+import { moldesService } from '../services/moldesService';
 import { fornecedoresService } from '../services/fornecedoresService';
 import { historicoQuebrasEstoqueService } from '../services/historicoQuebrasEstoqueService';
 import { movimentacoesEstoqueService } from '../services/movimentacoesEstoqueService';
@@ -96,6 +97,7 @@ export const useAppStore = create((set, get) => ({
     operadores: [],
     programadores: [],
     clientes: [],
+    moldes: [],
     fornecedores: [],
     usuarios: [],
     erroOperacao: null, // Mensagem de falha (toast no layout)
@@ -437,6 +439,54 @@ export const useAppStore = create((set, get) => ({
         } catch (e) {
             console.warn('fetchClientes:', e.message);
         }
+    },
+
+    fetchMoldes: async () => {
+        try {
+            const data = await moldesService.fetchAll();
+            set({ moldes: data });
+        } catch (e) {
+            console.warn('fetchMoldes:', e.message);
+        }
+    },
+
+    addMolde: async (dados) => {
+        const novo = await moldesService.create(dados);
+        set((state) => ({
+            moldes: [novo, ...state.moldes.filter((m) => m.id !== novo.id)],
+        }));
+        return novo;
+    },
+
+    garantirMolde: async ({ codigo, cliente, prazoEntrega }) => {
+        const cod = String(codigo || '').trim().toUpperCase();
+        if (!cod) return null;
+        try {
+            const molde = await moldesService.ensureByCodigo({ codigo: cod, cliente, prazoEntrega });
+            if (molde) {
+                set((state) => {
+                    const jaTem = state.moldes.some((m) => m.id === molde.id);
+                    return jaTem ? state : { moldes: [molde, ...state.moldes] };
+                });
+            }
+            return molde;
+        } catch (e) {
+            console.warn('garantirMolde:', e.message);
+            return null;
+        }
+    },
+
+    updateMolde: async (id, dados) => {
+        const atualizado = await moldesService.update(id, dados);
+        set((state) => ({
+            moldes: state.moldes.map((m) => (m.id === id ? atualizado : m)),
+        }));
+        return atualizado;
+    },
+
+    removeMolde: async (id) => {
+        await moldesService.remove(id);
+        set((state) => ({ moldes: state.moldes.filter((m) => m.id !== id) }));
     },
 
     fetchFornecedores: async () => {
@@ -803,6 +853,7 @@ export const useAppStore = create((set, get) => ({
         const refetchMaquinas = () => debounceRefetch('maquinas', () => useAppStore.getState().fetchMaquinas?.());
         const refetchProgramadores = () => debounceRefetch('programadores', () => useAppStore.getState().fetchProgramadores?.());
         const refetchClientes = () => debounceRefetch('clientes', () => useAppStore.getState().fetchClientes?.());
+        const refetchMoldes = () => debounceRefetch('moldes', () => useAppStore.getState().fetchMoldes?.());
         const refetchEstoque = () => debounceRefetch('estoque', () => useAppStore.getState().fetchEstoque?.());
         const refetchHistoricoConsumiveis = () => debounceRefetch('historico', () => useAppStore.getState().fetchHistoricoConsumiveis?.());
 
@@ -886,6 +937,7 @@ export const useAppStore = create((set, get) => ({
             .on('postgres_changes', { event: '*', schema: 'public', table: 'maquinas', filter: `empresa_id=eq.${empresaId}` }, refetchMaquinas)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'programadores', filter: `empresa_id=eq.${empresaId}` }, refetchProgramadores)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'clientes', filter: `empresa_id=eq.${empresaId}` }, refetchClientes)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'moldes', filter: `empresa_id=eq.${empresaId}` }, refetchMoldes)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'estoque_itens', filter: `empresa_id=eq.${empresaId}` }, refetchEstoque)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'historico_consumiveis', filter: `empresa_id=eq.${empresaId}` }, refetchHistoricoConsumiveis)
             .subscribe((status) => {
@@ -1151,9 +1203,45 @@ export const useAppStore = create((set, get) => ({
         }
 
         if (destCol === 'concluido') {
+            try {
+                const st = useAppStore.getState();
+                const osFinal = st.kanban.concluido?.find((o) => o.id === osId);
+                const setorFinal = osFinal?.setor || 'CNC';
+                if (setorFinal !== 'EDM_FIO' && setorFinal !== 'EXTERNO') {
+                    const horasCorte = Number(osFinal?.tempos_fases?.emCorte)
+                        || ((Number(osFinal?.tempo_estimado_corte_horas) || 0)
+                            + (Number(osFinal?.tempo_estimado_corte_minutos) || 0) / 60);
+                    const maq = (st.maquinas || []).find((m) => m.nome === osFinal?.maquina_nome);
+                    const skusOs = (st.ferramentasMaquina || [])
+                        .filter((fm) => fm.os_id === osId && fm.ativo)
+                        .map((fm) => fm.estoque_item_id)
+                        .filter(Boolean);
+                    if (horasCorte > 0 && (maq?.id || skusOs.length > 0)) {
+                        const atualizadas = await ferramentalService.somarHorasUso({
+                            maquinaId: maq?.id || null,
+                            horasDelta: horasCorte,
+                            estoqueItemIds: skusOs,
+                        });
+                        if (atualizadas?.length) {
+                            await st.fetchFerramental();
+                        }
+                    }
+                }
+            } catch (ferrErr) {
+                console.warn('somarHorasUso ferramental:', ferrErr?.message);
+            }
             await ferramentasMaquinaService.limparPorOs(osId);
             await useAppStore.getState().fetchFerramentasMaquina();
         }
+    },
+
+    marcarEntregueGrupo: async (kanbans = [], entregue = true) => {
+        const alvo = (kanbans || []).filter((k) => k?.id && k.status === 'Concluído');
+        if (!alvo.length) return;
+        const ts = entregue ? new Date().toISOString() : null;
+        await Promise.all(
+            alvo.map((k) => useAppStore.getState().editOrdemServico(k.id, { entregue_em: ts }))
+        );
     },
 
     deleteOrdemServico: async (osId, colKey) => {
@@ -1366,6 +1454,11 @@ export const useAppStore = create((set, get) => ({
         const setupFaltMin = Math.round(setupTotalMin * ratioFaltantes);
         const corteFaltMin = Math.round(corteTotalMin * ratioFaltantes);
 
+        const valorOrig = Number(originalOsData.valor_orcado);
+        const temValor = Number.isFinite(valorOrig) && valorOrig > 0;
+        const valorConcl = temValor ? Math.round(valorOrig * ratioConcluidas * 100) / 100 : undefined;
+        const valorFalt = temValor ? Math.round(valorOrig * ratioFaltantes * 100) / 100 : undefined;
+
         const paramsOriginal = {
             ...updatedOsParams,
             quantidade: concluidas,
@@ -1373,7 +1466,8 @@ export const useAppStore = create((set, get) => ({
             tempo_estimado_setup_horas: Math.floor(setupConclMin / 60),
             tempo_estimado_setup_minutos: setupConclMin % 60,
             tempo_estimado_corte_horas: Math.floor(corteConclMin / 60),
-            tempo_estimado_corte_minutos: corteConclMin % 60
+            tempo_estimado_corte_minutos: corteConclMin % 60,
+            ...(temValor ? { valor_orcado: valorConcl } : {}),
         };
 
         const oldKanban = structuredClone(state.kanban);
@@ -1382,7 +1476,7 @@ export const useAppStore = create((set, get) => ({
             // 2. Move a original com quantidade e tempos proporcionais às peças concluídas
             await state.moveOrdemServico(osId, sourceCol, destCol, paramsOriginal);
 
-            // 3. Cria a complementar com tempos proporcionais às peças faltantes
+            // 3. Cria a complementar limpa (sem máquina/operador/aferição da original)
             const { id, created_at, updated_at, ...cleanData } = originalOsData;
             const novaOs = {
                 ...cleanData,
@@ -1391,6 +1485,15 @@ export const useAppStore = create((set, get) => ({
                 quantidadeConcluida: 0,
                 status: 'A fazer',
                 parent_id: osId,
+                maquina_nome: null,
+                operador_atual: null,
+                resultado_afericao: null,
+                motivo_refugo: null,
+                timestamp_entrada_setup: null,
+                timestamp_entrada_emcorte: null,
+                timestamp_entrada_afericao: null,
+                timestamp_entrada_concluido: null,
+                ...(temValor ? { valor_orcado: valorFalt, valorOrcado: valorFalt } : {}),
                 tempo_estimado_setup_horas: Math.floor(setupFaltMin / 60),
                 tempo_estimado_setup_minutos: setupFaltMin % 60,
                 tempo_estimado_corte_horas: Math.floor(corteFaltMin / 60),

@@ -50,7 +50,6 @@ function trialExpirado(plano, dataCriacao) {
 
 function App() {
     const [activeView, setActiveView] = useState('kanban');
-    const { processarKanbansAutomaticos } = useAppStore();
     const { user, role, isInitialized, initializeAuth, plano, dataCriacao, nomeEmpresa, logout, isResettingPassword } = useAuthStore();
     const [currentHash, setCurrentHash] = useState(window.location.hash || '#home');
 
@@ -66,13 +65,6 @@ function App() {
         window.addEventListener('hashchange', handleHashChange);
         return () => window.removeEventListener('hashchange', handleHashChange);
     }, []);
-
-    // Cron simulado roda toda vez que o app inicializa
-    useEffect(() => {
-        if (isInitialized) {
-            processarKanbansAutomaticos();
-        }
-    }, [processarKanbansAutomaticos, isInitialized]);
 
     const prevRoleRef = useRef(null);
     useEffect(() => {

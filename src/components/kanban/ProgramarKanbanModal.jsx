@@ -12,6 +12,10 @@ import {
     serializarChecklistFerramentas,
 } from '../../utils/ferramentasChecklist';
 
+function ajustarNomesSetups(nomes, total) {
+    return Array.from({ length: total }, (_, i) => nomes?.[i] || `OP${(i + 1) * 10}`);
+}
+
 export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
     const { programadores, estoque, fetchEstoque, editOrdemServico, notificarApp } = useAppStore();
     const [saving, setSaving] = useState(false);
@@ -76,6 +80,11 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
             const checklist = serializarChecklistFerramentas(
                 (form.checklistFerramentas || []).filter((r) => r.estoqueItemId || r.estoque_item_id || r.nome),
             );
+            const totalSetups = Math.min(10, Math.max(1, parseInt(form.totalSetups, 10) || 1));
+            const nomesSetups = ajustarNomesSetups(form.nomesSetups, totalSetups);
+            const detalhesOrig = osData.detalhes_setups || [];
+            const detalhesSetups = nomesSetups.map((nome, i) => ({ ...(detalhesOrig[i] || {}), nome }));
+
             await editOrdemServico(osData.id, {
                 programador: form.programador,
                 tempoEstimadoCorteHoras: form.tempoEstimadoCorteHoras,
@@ -85,6 +94,9 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
                 numeroPrograma: form.numeroPrograma,
                 linkPrograma: form.linkPrograma || null,
                 checklistFerramentas: checklist,
+                totalSetups,
+                nomesSetups,
+                detalhesSetups,
                 programado: true,
             });
             onClose();
@@ -185,6 +197,48 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
                         ))}
                         {!(form.checklistFerramentas || []).length && (
                             <p className="text-[11px] text-[#565B68] italic">Nenhuma ferramenta ainda. Importe a folha ou adicione do estoque.</p>
+                        )}
+                    </div>
+                )}
+
+                {isCnc && (
+                    <div className="border border-[#262A33] rounded-[8px] p-3 space-y-2.5 bg-[#111318]">
+                        <div className="flex items-center justify-between gap-3">
+                            <div>
+                                <label className={`${labelCls} mb-0`}>Setups / Viradas de Peça</label>
+                                <p className="text-[10px] text-[#565B68]">Para peças com mais de uma fixação (OP10, OP20…)</p>
+                            </div>
+                            <input
+                                type="number"
+                                min="1"
+                                max="10"
+                                value={form.totalSetups}
+                                onChange={(e) => {
+                                    const total = Math.min(10, Math.max(1, parseInt(e.target.value, 10) || 1));
+                                    setForm((p) => ({ ...p, totalSetups: total, nomesSetups: ajustarNomesSetups(p.nomesSetups, total) }));
+                                }}
+                                className={`${inputCls} w-20 py-1.5 text-center`}
+                            />
+                        </div>
+                        {form.totalSetups > 1 && (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                                {ajustarNomesSetups(form.nomesSetups, form.totalSetups).map((nome, i) => (
+                                    <div key={i} className="flex items-center gap-1.5">
+                                        <span className="text-[10px] font-mono text-[#7B808F] shrink-0">{i + 1}º</span>
+                                        <input
+                                            type="text"
+                                            value={nome}
+                                            onChange={(e) => {
+                                                const next = ajustarNomesSetups(form.nomesSetups, form.totalSetups);
+                                                next[i] = e.target.value;
+                                                setForm((p) => ({ ...p, nomesSetups: next }));
+                                            }}
+                                            placeholder={`OP${(i + 1) * 10}`}
+                                            className={`${inputCls} py-1.5 text-xs font-mono`}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
                         )}
                     </div>
                 )}
