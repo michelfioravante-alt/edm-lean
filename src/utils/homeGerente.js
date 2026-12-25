@@ -347,7 +347,7 @@ export function montarMaquinasAoVivo(maquinas = [], kanban = {}, setorFiltro = '
                 label = os.motivo_pausa ? `Pausada · ${os.motivo_pausa}` : 'Pausada';
             } else if (osCorte) {
                 estado = 'corte';
-                label = 'Em corte';
+                label = os.corte_noturno ? 'Corte noturno' : 'Em corte';
             } else {
                 estado = 'setup';
                 label = 'Em set-up';

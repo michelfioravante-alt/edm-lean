@@ -298,6 +298,10 @@ export const osService = {
     /** Transição de coluna: o banco fecha a fase com a hora do servidor (mover_os). */
     async moveOs(id, destCol, params = {}) {
         const { valor_orcado: valor, ...campos } = camposLivres(params);
+        if (params?.fim_fase_real) campos.fim_fase_real = params.fim_fase_real;
+        if (params?.horas_corte_manual != null && params.horas_corte_manual !== '') {
+            campos.horas_corte_manual = Number(params.horas_corte_manual);
+        }
         if (valor !== undefined) await salvarValor(id, valor);
         return rpcOs('mover_os', { p_os_id: id, p_destino: destCol, p_campos: campos });
     },

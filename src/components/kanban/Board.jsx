@@ -16,6 +16,7 @@ import MachineOccupiedModal from './MachineOccupiedModal';
 import ExtraSetupModal from './ExtraSetupModal';
 import SplitModal from './SplitModal';
 import EnviarExternoModal from './EnviarExternoModal';
+import FimCorteNoturnoModal from './FimCorteNoturnoModal';
 import RelatorioEncerramentoModal from './RelatorioEncerramentoModal';
 import { Plus, Lock, Cpu, Zap, RotateCw, Factory, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -29,6 +30,7 @@ import { SETORES_PROGRAMADOR, setorPermitido, filtrarEstoqueDoPerfil, setorEfeti
 export default function Board({ onNavigate }) {
     // Seletores granulares
     const kanban = useAppStore(state => state.kanban);
+    const maquinas = useAppStore(state => state.maquinas);
     const estoque = useAppStore(state => state.estoque);
     const fornecedores = useAppStore(state => state.fornecedores);
     const kanbanStage = useAppStore(state => state.kanbanStage);
@@ -81,6 +83,7 @@ export default function Board({ onNavigate }) {
     const [pendingDevolverCorteSetup, setPendingDevolverCorteSetup] = useState(null);
     const [pendingEtapaAnterior, setPendingEtapaAnterior] = useState(null);
     const [pendingExternoEnvio, setPendingExternoEnvio] = useState(null);
+    const [pendingFimNoturno, setPendingFimNoturno] = useState(null);
     const [relatorioEncerramento, setRelatorioEncerramento] = useState(null);
     const destaqueOsId = useAppStore((s) => s.destaqueOsId);
     const limparDestaqueOs = useAppStore((s) => s.limparDestaqueOs);
@@ -122,6 +125,17 @@ export default function Board({ onNavigate }) {
         if (pauseContext) {
             const state = useAppStore.getState();
             const { osData, colKey } = pauseContext;
+
+            if (pauseData?.tipo === 'pausaRetroativaGenerica') {
+                state.registrarPausaRetroativa(osData.id, colKey, {
+                    horaInicio: pauseData.horaInicio,
+                    horaFim: pauseData.horaFim,
+                    motivo: pauseData.motivo,
+                    observacao: pauseData.observacao,
+                });
+                setPauseContext(null);
+                return;
+            }
 
             if (pauseData?.tipo === 'faltaEnergiaRetroativa') {
                 if (pauseData.aplicarGlobal) {
@@ -291,6 +305,37 @@ export default function Board({ onNavigate }) {
         }).catch((err) => {
             console.error("Erro ao mover O.S.:", err);
             notificarApp(err?.message || 'Falha ao salvar. Tente novamente.');
+        });
+    };
+
+    const precisaConfirmarCorteNoturno = (os) => {
+        if (!os || (os.setor || 'CNC') === 'EXTERNO') return false;
+        if (os.corte_noturno) return true;
+        const entradaIso = os.timestamp_entrada_emcorte;
+        if (!entradaIso) return false;
+        const entrada = new Date(entradaIso);
+        const agora = new Date();
+        if (Number.isNaN(entrada.getTime())) return false;
+        if (entrada.toDateString() !== agora.toDateString()) return true;
+        const maq = (maquinas || []).find((m) => m.nome === os.maquina_nome);
+        const decorridoH = (agora.getTime() - entrada.getTime()) / 3600000;
+        return !!(maq?.roda_noturno && decorridoH >= 4);
+    };
+
+    const handleConfirmFimNoturno = (overrideParams = {}) => {
+        if (!pendingFimNoturno) return;
+        const ctx = pendingFimNoturno;
+        const { osId, sourceCol, destCol } = ctx;
+        setPendingFimNoturno(null);
+        const nowIso = new Date().toISOString();
+        moveOrdemServico(osId, sourceCol, destCol, {
+            status: COLUMN_TITLES[destCol],
+            [`timestampEntrada_${destCol}`]: nowIso,
+            ...overrideParams,
+        }).catch((err) => {
+            console.error("Erro ao encerrar corte noturno:", err);
+            setPendingFimNoturno(ctx);
+            notificarApp(err?.message || 'Falha ao encerrar corte.');
         });
     };
 
@@ -729,6 +774,10 @@ export default function Board({ onNavigate }) {
                                         }
                                     } else {
                                         const osToMove = kanban[sourceCol]?.find(item => item.id === osId);
+                                        if (sourceCol === 'emCorte' && destCol === 'afericao' && precisaConfirmarCorteNoturno(osToMove)) {
+                                            setPendingFimNoturno({ osId, sourceCol, destCol, osData: osToMove });
+                                            return;
+                                        }
                                         if ((osToMove?.quantidade || 1) > 1 && destCol === 'concluido') {
                                             setSplitContext({ osId, sourceCol, destCol, osData: osToMove });
                                         } else {
@@ -936,6 +985,15 @@ export default function Board({ onNavigate }) {
                         destCol={splitContext.destCol}
                         onConfirm={handleConfirmSplit}
                         onClose={() => setSplitContext(null)}
+                    />
+                )}
+
+                {pendingFimNoturno && (
+                    <FimCorteNoturnoModal
+                        isOpen={!!pendingFimNoturno}
+                        osData={pendingFimNoturno.osData}
+                        onConfirm={handleConfirmFimNoturno}
+                        onClose={() => setPendingFimNoturno(null)}
                     />
                 )}
 

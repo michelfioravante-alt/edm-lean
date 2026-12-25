@@ -52,7 +52,7 @@ const ALIASES = {
 const COLUNAS_SEM_ALIAS = [
     'cliente', 'setor', 'status', 'quantidade', 'posicao', 'parent_id', 'programado', 'roteiro',
     'fornecedor_id', 'fornecedor_nome', 'tipo_servico_externo', 'enviado_em', 'voltou_em',
-    'aguardando_tt', 'observacao_tt', 'entregue_em',
+    'aguardando_tt', 'observacao_tt', 'entregue_em', 'corte_noturno',
 ];
 
 const COLUNAS = [...Object.keys(ALIASES), ...COLUNAS_SEM_ALIAS];

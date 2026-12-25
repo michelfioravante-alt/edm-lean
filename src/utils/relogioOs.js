@@ -71,7 +71,15 @@ export function osMovida(os, destCol, params = {}, agoraIso = new Date().toISOSt
     const origem = statusToColKey(os.status);
     const tempos = { ...(os.tempos_fases || {}) };
     if (FASES_CRONOMETRADAS.includes(origem)) {
-        tempos[origem] = (Number(tempos[origem]) || 0) + horasPassagemAtual(os, origem, ms(agoraIso));
+        let delta = horasPassagemAtual(os, origem, ms(agoraIso));
+        if (origem === 'emCorte') {
+            if (params?.horas_corte_manual != null && params.horas_corte_manual !== '') {
+                delta = Math.max(0, Number(params.horas_corte_manual) || 0);
+            } else if (params?.fim_fase_real) {
+                delta = horasPassagemAtual(os, origem, Math.min(ms(params.fim_fase_real), ms(agoraIso)));
+            }
+        }
+        tempos[origem] = (Number(tempos[origem]) || 0) + delta;
     }
     const campos = camposLivres(params);
     const ajustes = destCol === 'aFazer'
@@ -89,6 +97,7 @@ export function osMovida(os, destCol, params = {}, agoraIso = new Date().toISOSt
         data_pausa: null,
         motivo_pausa: null,
         observacao_pausa: null,
+        ...(origem === 'emCorte' && destCol !== 'emCorte' ? { corte_noturno: false } : {}),
         ...(COLUNA_ENTRADA[destCol] && { [COLUNA_ENTRADA[destCol]]: agoraIso }),
     };
 }

@@ -54,7 +54,20 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     const [horaFimEnergia, setHoraFimEnergia] = useState('');
     const [aplicarGlobal, setAplicarGlobal] = useState(true);
 
+    // Pausa retroativa universal (para qualquer motivo padrão, ex.: máquina parou na madrugada)
+    const [pausaRetroativa, setPausaRetroativa] = useState(false);
+    const [horaInicioRetro, setHoraInicioRetro] = useState('');
+    const [horaFimRetro, setHoraFimRetro] = useState('');
+
     const isAlreadyPaused = osData?.is_pausado;
+    const MOTIVOS_FLUXO_PROPRIO = [
+        'Envio Tratamento Térmico (Ext.)',
+        'Troca de Ferramenta',
+        'Quebra de Ferramenta',
+        'Falta de Energia',
+        'Troca de Insumo',
+    ];
+    const podeSerRetroativa = !isAlreadyPaused && !!motivo && !MOTIVOS_FLUXO_PROPRIO.includes(motivo);
 
     const maquinaOsNome = osData?.maquina_nome || '';
     const ferramentasNaMaquina = (ferramentasMaquina || []).filter(
@@ -111,6 +124,9 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
         setHoraInicioEnergia('');
         setHoraFimEnergia('');
         setAplicarGlobal(true);
+        setPausaRetroativa(false);
+        setHoraInicioRetro('');
+        setHoraFimRetro('');
     };
 
     const handleSubmit = async (e) => {
@@ -234,6 +250,25 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                 aplicarGlobal
             });
 
+            resetForm();
+            return;
+        } else if (podeSerRetroativa && pausaRetroativa) {
+            if (!horaInicioRetro || !horaFimRetro) {
+                notificarApp('Informe o horário de início e retorno da parada retroativa.', 'aviso');
+                return;
+            }
+            if (horaInicioRetro === horaFimRetro) {
+                notificarApp('Horário de retorno deve ser diferente do início.', 'aviso');
+                return;
+            }
+            const obsRetro = `Parada retroativa (${horaInicioRetro} → ${horaFimRetro})${observacao ? ` · ${observacao}` : ''}`;
+            onConfirm({
+                tipo: 'pausaRetroativaGenerica',
+                motivo,
+                horaInicio: horaInicioRetro,
+                horaFim: horaFimRetro,
+                observacao: obsRetro,
+            });
             resetForm();
             return;
         }
@@ -677,6 +712,51 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                             </div>
                         )}
 
+                        {podeSerRetroativa && (
+                            <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-3 space-y-2.5">
+                                <label className="flex items-start gap-2 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={pausaRetroativa}
+                                        onChange={(e) => setPausaRetroativa(e.target.checked)}
+                                        className="mt-0.5 w-4 h-4 rounded border-[#333844] bg-[#111318] text-kanban-amber focus:ring-kanban-amber"
+                                    />
+                                    <div>
+                                        <span className="text-xs font-bold text-[#E7E9ED] block">
+                                            Registrar parada retroativa (já aconteceu antes, ex.: madrugada)
+                                        </span>
+                                        <span className="text-[11px] text-[#7B808F] block mt-0.5">
+                                            Desconta o tempo parado do cronômetro sem pausar a O.S. agora. Aceita virada de meia-noite.
+                                        </span>
+                                    </div>
+                                </label>
+                                {pausaRetroativa && (
+                                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-[#7B808F] mb-1">Início da parada</label>
+                                            <input
+                                                type="time"
+                                                value={horaInicioRetro}
+                                                onChange={(e) => setHoraInicioRetro(e.target.value)}
+                                                required
+                                                className="w-full p-2 border border-[#262A33] rounded-lg font-mono font-bold text-sm text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-[#7B808F] mb-1">Retorno à usinagem</label>
+                                            <input
+                                                type="time"
+                                                value={horaFimRetro}
+                                                onChange={(e) => setHoraFimRetro(e.target.value)}
+                                                required
+                                                className="w-full p-2 border border-[#262A33] rounded-lg font-mono font-bold text-sm text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         {(motivo !== '' && motivo !== 'Outros' && motivo !== 'Quebra de Ferramenta' && motivo !== 'Troca de Ferramenta') && (
                             <div>
                                 <label className="block text-sm font-bold text-[#E7E9ED] mb-2">Observação Extra (Opcional)</label>
@@ -717,7 +797,9 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                         {salvandoTroca ? 'Registrando...' : (isAlreadyPaused ? 'Retomar Produção' : (
                             motivo === 'Quebra de Ferramenta'
                                 ? (quebraRetroativo ? 'Registrar quebra (retroativo)' : 'Registrar quebra e pausar')
-                                : (motivo === 'Troca de Ferramenta' ? 'Registrar setup e pausar' : 'Confirmar Pausa')
+                                : (motivo === 'Troca de Ferramenta'
+                                    ? 'Registrar setup e pausar'
+                                    : (podeSerRetroativa && pausaRetroativa ? 'Registrar parada retroativa' : 'Confirmar Pausa'))
                         ))}
                     </Button>
                 </div>

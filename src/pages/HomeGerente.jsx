@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
     AlertTriangle, ArrowRight, Bell, CheckCircle2, Clock,
-    CircleHelp, Cpu, Package, PauseCircle, Plus,
+    CircleHelp, Cpu, Moon, Package, PauseCircle, Plus,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import NovaOSForm from '../components/kanban/NovaOSForm';
@@ -304,7 +304,8 @@ export default function HomeGerente({ onNavigate }) {
                                         </span>
                                         <span className="text-[9px] font-mono uppercase text-[#565B68] shrink-0">{labelSetor(m.setor)}</span>
                                     </div>
-                                    <span className={`self-start text-[10px] font-semibold px-1.5 py-0.5 rounded border truncate max-w-full ${st.badge}`}>
+                                    <span className={`self-start inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border truncate max-w-full ${st.badge}`}>
+                                        {m.os?.corte_noturno && m.estado === 'corte' && <Moon className="w-2.5 h-2.5 shrink-0" />}
                                         {m.label}
                                     </span>
                                     {m.os ? (

@@ -2,7 +2,7 @@ import React, { useState, useEffect, memo } from 'react';
 import { 
     Calendar, User, Monitor, Clock, Link as LinkIcon, 
     Copy, Check, Plus, ArrowRight, ArrowLeft, Eye, 
-    Pause, Play, AlertCircle, Cpu, Zap, RotateCw 
+    Pause, Play, AlertCircle, Cpu, Zap, RotateCw, Moon 
 } from 'lucide-react';
 import { calcularTempoFaseAtual } from '../../utils/manufacturingMath';
 import { formatarHoras } from '../../utils/formatters';
@@ -45,6 +45,8 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
     } = data;
 
     const updateOrdemServico = useAppStore(state => state.updateOrdemServico);
+    const editOrdemServico = useAppStore(state => state.editOrdemServico);
+    const notificarApp = useAppStore(state => state.notificarApp);
     const maquinas = useAppStore(state => state.maquinas);
     const kanban = useAppStore(state => state.kanban);
     const configuracoesGlobais = useAppStore(state => state.configuracoesGlobais);
@@ -86,6 +88,23 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
         const current = quantidade_concluida || 0;
         if (current >= max) return;
         updateOrdemServico(data.id, { quantidade_concluida: current + 1 });
+    };
+
+    const handleToggleCorteNoturno = (e) => {
+        e.stopPropagation();
+        const novo = !data.corte_noturno;
+        editOrdemServico(data.id, { corte_noturno: novo })
+            .then(() => {
+                notificarApp(
+                    novo
+                        ? 'Corte noturno ativado — ao encerrar o corte, informe as horas reais.'
+                        : 'Corte noturno desativado.',
+                    'sucesso',
+                );
+            })
+            .catch((err) => {
+                notificarApp(err?.message || 'Não foi possível atualizar o modo noturno.');
+            });
     };
 
     // Ícone da máquina de acordo com setor
@@ -220,6 +239,11 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
                     {!precisaProgramar && data.programado === true && (
                         <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#4A9D74]/40 text-[#4A9D74]">Programado</span>
                     )}
+                    {data.corte_noturno && status === 'Em Usinagem' && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#8B7CF6]/45 bg-[#8B7CF6]/10 text-[#B8AFFF]">
+                            <Moon className="w-2.5 h-2.5" /> Corte noturno
+                        </span>
+                    )}
                     {irmaos.length > 1 && (
                         <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#262A33] text-[#7B808F]">{irmaos.length} kanbans nesta O.S.</span>
                     )}
@@ -334,23 +358,42 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
                     )}
 
                     {!(status === 'A fazer' || status === 'Concluído') && (
-                        <div className="flex items-center justify-between pt-1 text-[11px] text-[#565B68] font-['IBM_Plex_Mono']">
-                            <span className="flex items-center gap-1.5">
-                                <Clock className="w-3 h-3" />
+                        <div className="flex items-center justify-between gap-1.5 pt-1 text-[11px] text-[#565B68] font-['IBM_Plex_Mono']">
+                            <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                <Clock className="w-3 h-3 shrink-0" />
                                 Tempo na etapa: {formatarHoras(calcularTempoFaseAtual(data, status, nowMs))}
                             </span>
-                            {onPauseRequest && (
-                                <button
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onPauseRequest(data);
-                                    }}
-                                    className="p-1 hover:text-[#E7E9ED] transition-colors cursor-pointer"
-                                    title={isPausadoFinal ? "Retomar" : "Pausar"}
-                                >
-                                    {isPausadoFinal ? <Play className="w-3 h-3 text-[#4A9D74]" /> : <Pause className="w-3 h-3 text-[#C99A4A]" />}
-                                </button>
-                            )}
+                            <div className="flex items-center gap-1 shrink-0">
+                                {status === 'Em Usinagem' && osSetor !== 'EXTERNO' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleToggleCorteNoturno}
+                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold border transition-colors cursor-pointer ${
+                                            data.corte_noturno
+                                                ? 'border-[#8B7CF6]/55 bg-[#8B7CF6]/15 text-[#B8AFFF]'
+                                                : 'border-[#262A33] text-[#7B808F] hover:text-[#E7E9ED] hover:border-[#333844]'
+                                        }`}
+                                        title={data.corte_noturno
+                                            ? 'Corte noturno ativo — clique para desativar'
+                                            : 'Ativar corte noturno (máquina rodando sem operador após o turno)'}
+                                    >
+                                        <Moon className="w-2.5 h-2.5" />
+                                        Noturno
+                                    </button>
+                                )}
+                                {onPauseRequest && (
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onPauseRequest(data);
+                                        }}
+                                        className="p-1 hover:text-[#E7E9ED] transition-colors cursor-pointer"
+                                        title={isPausadoFinal ? "Retomar" : "Pausar"}
+                                    >
+                                        {isPausadoFinal ? <Play className="w-3 h-3 text-[#4A9D74]" /> : <Pause className="w-3 h-3 text-[#C99A4A]" />}
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     )}
                 </div>

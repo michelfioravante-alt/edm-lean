@@ -639,6 +639,10 @@ html[data-theme="light"] .text-\[\#E7A0A2\] {
   color: #B4383C !important;
 }
 
+html[data-theme="light"] .text-\[\#B8AFFF\] {
+  color: #5B46D9 !important;
+}
+
 /* Preserva texto escuro legível em botões primários âmbar e branco em botões de perigo/status sólidos */
 html[data-theme="light"] .bg-\[\#D97D3D\],
 html[data-theme="light"] .bg-kanban-amber {

@@ -24,8 +24,8 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
 | `src/constants/osWorkflow.js` | Regras de negócio puras: roteiros, `kanbanPrecisaProgramar`, `progressoMolde`, `etapaAnteriorPendente`, `horasKanban`, `agruparCarteira` |
 | `src/constants/sectorConstants.js` | Definição dos setores (`CNC`, `EDM_FIO`, `CONVENCIONAL`, `EXTERNO`, `TODOS`), colunas e pausas |
 | `src/pages/` | Telas: `HomeGerente`, `Carteira`, `Moldes`, `Dashboard`, `Registros`, `Estoque`, `Ferramental`, `Clientes`, `ConfigSettings`, `LandingPage`, `Login`, `JoinCompany` |
-| `src/components/kanban/` | `Board`, `Card`, `NovaOSForm`, `EditOSModal`, `ProgramarKanbanModal`, `TransitionModal`, `PauseModal`, `AfericaoModal`, `AcompanhamentoModal`, `RelatorioEncerramentoModal` |
-| `supabase/sql/01..27` | Scripts SQL idempotentes aplicados em ordem no Supabase |
+| `src/components/kanban/` | `Board`, `Card`, `NovaOSForm`, `EditOSModal`, `ProgramarKanbanModal`, `TransitionModal`, `PauseModal`, `FimCorteNoturnoModal`, `AfericaoModal`, `AcompanhamentoModal`, `RelatorioEncerramentoModal` |
+| `supabase/sql/01..28` | Scripts SQL idempotentes aplicados em ordem no Supabase |
 
 ---
 
@@ -42,6 +42,7 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
 - **Inspeção obrigatória**: `emCorte → concluido` exige passar por `afericao` (exceto `EXTERNO`), gravando `resultado_afericao` (`Aprovada` / `Refugo`) e opcionalmente gerando retrabalho.
 - **Split de lote (`quantidade > 1`)**: ao dividir na conclusão, passa pelo `AfericaoModal`, divide tempos e `valor_orcado` proporcionalmente e limpa máquina/operador/aferição no cartão restante.
 - **Encadeamento multi-etapa**: quando uma peça tem várias etapas (`os_grupo_id` + `roteiro_ordem`), cartões dependentes em `A fazer` exibem `Aguardando <setor> · <status> (máquina)` e pedem confirmação caso alguém tente iniciar set-up antes da etapa anterior concluir.
+- **Corte Noturno & Pausa Retroativa**: cartões em `Em Usinagem` podem ser marcados como `Corte noturno` (`ordens_servico.corte_noturno`). Ao mover de `Em Usinagem → Inspeção` (se noturno, se virou meia-noite ou se máquina `roda_noturno` rodou `>= 4h`), abre `FimCorteNoturnoModal` para informar as horas reais cortadas ou o horário exato de parada (via `horas_corte_manual` / `fim_fase_real` na RPC `mover_os`), descartando horas ociosas da madrugada. O `PauseModal` também permite lançar paradas retroativas (com virada de meia-noite) para qualquer motivo padrão via `registrar_pausa_os`.
 
 ### Moldes, Entrega & Ferramental
 - **Moldes (`public.moldes` + `ordens_servico.codigo_molde`)**: qualquer O.S. criada ou editada com o mesmo `codigo_molde` agrupa automaticamente no mesmo Molde (`molde::<CODIGO>`).
@@ -74,4 +75,4 @@ Guia técnico curto e objetivo para desenvolvedores e agentes de IA entenderem r
   - `trg_os_proteger_estado`: bloqueia `UPDATE` direto em `status`, `tempos_fases`, `pausas` e `timestamp_entrada_*`; mudanças de estado passam obrigatoriamente pelas RPCs `SECURITY DEFINER`: `mover_os`, `pausar_os`, `retomar_os`, `registrar_pausa_os`, `excluir_os`.
   - `trg_estoque_proteger_quantidade`: saldo só muda via `movimentar_estoque` / `decrementar_estoque`.
 - **Segurança financeira**: `valor_orcado` fica isolado em `public.os_valores` (RLS exclusivo `usuario_e_admin()`).
-- **Migrations**: sempre adicionar novo script numerado e idempotente em `supabase/sql/` (`28_...sql`), aplicar no Supabase e rodar os Advisors (`security` + `performance`).
+- **Migrations**: sempre adicionar novo script numerado e idempotente em `supabase/sql/` (`29_...sql`), aplicar no Supabase e rodar os Advisors (`security` + `performance`).
