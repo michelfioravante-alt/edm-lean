@@ -18,7 +18,7 @@ import SplitModal from './SplitModal';
 import EnviarExternoModal from './EnviarExternoModal';
 import FimCorteNoturnoModal from './FimCorteNoturnoModal';
 import RelatorioEncerramentoModal from './RelatorioEncerramentoModal';
-import { Plus, Lock, Cpu, Zap, RotateCw, Factory, AlertTriangle, CheckCircle2, Clock, Moon } from 'lucide-react';
+import { Plus, Lock, Cpu, Zap, RotateCw, Factory, AlertTriangle, CheckCircle2, Clock, Moon, Minimize2, Maximize2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { ErrorBoundary } from '../common/ErrorBoundary';
@@ -87,6 +87,24 @@ export default function Board({ onNavigate }) {
     const [pendingToggleNoturno, setPendingToggleNoturno] = useState(null);
     const [salvandoNoturno, setSalvandoNoturno] = useState(false);
     const [relatorioEncerramento, setRelatorioEncerramento] = useState(null);
+    const [compactAll, setCompactAll] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return localStorage.getItem('edm_kanban_compact') === '1';
+    });
+    const [cardCompactOverrides, setCardCompactOverrides] = useState({});
+
+    const toggleCompactAll = () => {
+        const next = !compactAll;
+        setCompactAll(next);
+        setCardCompactOverrides({});
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('edm_kanban_compact', next ? '1' : '0');
+        }
+    };
+
+    const handleToggleCardCompact = (osId, nextCompact) => {
+        setCardCompactOverrides((prev) => ({ ...prev, [osId]: nextCompact }));
+    };
     const destaqueOsId = useAppStore((s) => s.destaqueOsId);
     const limparDestaqueOs = useAppStore((s) => s.limparDestaqueOs);
     const osDeepLinkId = useAppStore((s) => s.osDeepLinkId);
@@ -458,9 +476,9 @@ export default function Board({ onNavigate }) {
         }
     };
 
-    const handleReorder = (colKey, startIndex, endIndex) => {
+    const handleReorder = (colKey, startIndex, endIndex, visibleIds) => {
         const { reorderOrdemServico } = useAppStore.getState();
-        reorderOrdemServico(colKey, startIndex, endIndex);
+        reorderOrdemServico(colKey, startIndex, endIndex, visibleIds);
     };
 
     const handleConfirmAfericao = (afericaoData) => {
@@ -628,17 +646,32 @@ export default function Board({ onNavigate }) {
                         </div>
                     )}
 
-                    {/* Botão Nova OS Desktop */}
-                    <div className="hidden sm:flex items-center">
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => setIsModalOpen(true)}
-                            className="gap-1.5 shadow-sm"
+                    {/* Ações da barra do Kanban: Compactar/Expandir + Nova OS */}
+                    <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={toggleCompactAll}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border text-xs font-semibold transition-colors cursor-pointer ${
+                                compactAll
+                                    ? 'border-[#D97D3D]/60 bg-[#D97D3D]/15 text-[#E7E9ED]'
+                                    : 'border-[#333844] text-[#9DA2AE] hover:text-[#E7E9ED] hover:bg-[#1F232B]'
+                            }`}
+                            title={compactAll ? 'Expandir todos os cartões' : 'Minimizar todos os cartões para ver mais peças'}
                         >
-                            <Plus className="w-4 h-4 stroke-[2.2]" />
-                            <span>Nova O.S.</span>
-                        </Button>
+                            {compactAll ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+                            <span>{compactAll ? 'Expandir cards' : 'Minimizar cards'}</span>
+                        </button>
+                        <div className="hidden sm:flex items-center">
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => setIsModalOpen(true)}
+                                className="gap-1.5 shadow-sm"
+                            >
+                                <Plus className="w-4 h-4 stroke-[2.2]" />
+                                <span>Nova O.S.</span>
+                            </Button>
+                        </div>
                     </div>
                 </div>
 
@@ -716,6 +749,9 @@ export default function Board({ onNavigate }) {
                                 title={title}
                                 cards={getFilteredCards(columnKey, kanban[columnKey] || [])}
                                 theme={COLUMN_THEMES[columnKey]}
+                                compactAll={compactAll}
+                                cardCompactOverrides={cardCompactOverrides}
+                                onToggleCardCompact={handleToggleCardCompact}
                                 onReorderRequest={handleReorder}
                                 onTransitionRequest={(osId, sourceCol, destCol) => {
                                     if (!destCol) return;

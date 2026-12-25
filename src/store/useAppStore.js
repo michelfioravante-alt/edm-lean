@@ -2088,24 +2088,55 @@ export const useAppStore = create((set, get) => ({
         }
     },
 
-    reorderOrdemServico: async (colKey, startIndex, endIndex) => {
+    reorderOrdemServico: async (colKey, startIndex, endIndex, visibleIds = null) => {
         const state = useAppStore.getState();
-        const list = Array.from(state.kanban[colKey]);
-        const [removed] = list.splice(startIndex, 1);
-        list.splice(endIndex, 0, removed);
+        const fullList = Array.from(state.kanban[colKey] || []);
+        if (!fullList.length) return;
+
+        let newList;
+        if (Array.isArray(visibleIds) && visibleIds.length > 0) {
+            // Reordena apenas os cards visíveis (respeitando filtro de setor e cards ocultos em_fila)
+            const idSet = new Set(visibleIds);
+            const reorderedVisible = Array.from(visibleIds);
+            if (startIndex < 0 || startIndex >= reorderedVisible.length || endIndex < 0 || endIndex >= reorderedVisible.length) {
+                return;
+            }
+            const [movedId] = reorderedVisible.splice(startIndex, 1);
+            reorderedVisible.splice(endIndex, 0, movedId);
+
+            const byId = new Map(fullList.map((o) => [o.id, o]));
+            let ptr = 0;
+            newList = fullList.map((item) => {
+                if (!idSet.has(item.id)) return item;
+                const nextId = reorderedVisible[ptr++];
+                return byId.get(nextId) || item;
+            });
+        } else {
+            if (startIndex < 0 || startIndex >= fullList.length || endIndex < 0 || endIndex >= fullList.length) {
+                return;
+            }
+            newList = fullList;
+            const [removed] = newList.splice(startIndex, 1);
+            newList.splice(endIndex, 0, removed);
+        }
+
+        // Atualiza posição local em memória para consistência imediata
+        const withPositions = colKey === 'aFazer'
+            ? newList.map((os, idx) => ({ ...os, posicao: idx + 1 }))
+            : newList;
 
         // Atualiza estado local primeiro (Optimistic)
-        set((state) => ({
+        set((s) => ({
             kanban: {
-                ...state.kanban,
-                [colKey]: list
-            }
+                ...s.kanban,
+                [colKey]: withPositions,
+            },
         }));
 
         // Se for a coluna 'aFazer', persiste a nova ordem no banco
         if (colKey === 'aFazer') {
             try {
-                await osService.updatePositions(list.map(os => os.id));
+                await osService.updatePositions(withPositions.map((os) => os.id));
             } catch (error) {
                 console.error("Erro ao persistir ordem das OS", error);
             }

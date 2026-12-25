@@ -2,7 +2,8 @@ import React, { useState, useEffect, memo } from 'react';
 import { 
     Calendar, User, Monitor, Clock, Link as LinkIcon, 
     Copy, Check, Plus, ArrowRight, ArrowLeft, Eye, 
-    Pause, Play, AlertCircle, Cpu, Zap, RotateCw, Moon 
+    Pause, Play, AlertCircle, Cpu, Zap, RotateCw, Moon,
+    ChevronDown, ChevronUp
 } from 'lucide-react';
 import { calcularTempoFaseAtual } from '../../utils/manufacturingMath';
 import { formatarHoras } from '../../utils/formatters';
@@ -22,7 +23,17 @@ function observacaoLegivel(obs, maquinas) {
     });
 }
 
-const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseRequest, onCorteNoturnoRequest, onProgramarRequest }) => {
+const Card = ({
+    data,
+    columnId,
+    isCompact = false,
+    onToggleCompact,
+    onViewRequest,
+    onTransitionRequest,
+    onPauseRequest,
+    onCorteNoturnoRequest,
+    onProgramarRequest,
+}) => {
     const destaqueOsId = useAppStore((s) => s.destaqueOsId);
     const isDestaque = destaqueOsId && data.id === destaqueOsId;
     const {
@@ -157,6 +168,77 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
     const progressPct = Math.min(100, Math.round((qtdProntas / qtdTotal) * 100));
     const thumbSrc = useFolhaImagemSrc(data.folha_imagem);
 
+    if (isCompact) {
+        return (
+            <div
+                className={`bg-[#181B22] border rounded-[9px] overflow-hidden transition-colors duration-150 hover:border-[#333844] group ${
+                    isDestaque
+                        ? 'border-[#D97D3D] ring-1 ring-[#D97D3D]/40'
+                        : isPrioridadeFinal
+                            ? 'border-[#C85558]/50'
+                            : etapaPendente
+                                ? 'border-[#C99A4A]/45'
+                                : 'border-[#262A33]'
+                } ${isPrioridadeFinal ? 'border-l-[3px] border-l-[#C85558]' : etapaPendente ? 'border-l-[3px] border-l-[#C99A4A]' : isOverdue ? 'border-l-[3px] border-l-[#C85558]/80' : ''} ${isOptimistic ? 'opacity-80 cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
+                onDoubleClick={() => !isOptimistic && onViewRequest?.(data)}
+            >
+                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#1F232B]">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <MachineIcon className="w-3.5 h-3.5 text-[#D97D3D] shrink-0" />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-['Space_Grotesk'] font-semibold text-[13px] text-[#E7E9ED] truncate" title={`${codPeca}${cliente ? ` — ${cliente}` : ''}`}>
+                                    {codPeca}
+                                </span>
+                                {data.corte_noturno && columnId === 'emCorte' && (
+                                    <Moon className="w-3 h-3 text-[#B8AFFF] shrink-0" title="Corte noturno ativo" />
+                                )}
+                                {isPausadoFinal && (
+                                    <span className="w-2 h-2 rounded-full bg-[#C99A4A] shrink-0" title="Pausado" />
+                                )}
+                                {!isPausadoFinal && isOverdue && (
+                                    <span className="w-2 h-2 rounded-full bg-[#C85558] shrink-0" title="Atrasada" />
+                                )}
+                            </div>
+                            {(cliente || maquina) && (
+                                <div className="text-[10.5px] text-[#7B808F] truncate leading-tight">
+                                    {[cliente, maquina].filter(Boolean).join(' · ')}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0 kanban-no-drag">
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onViewRequest?.(data);
+                            }}
+                            className="p-1 rounded text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#111318] transition-colors cursor-pointer"
+                            title="Abrir detalhes"
+                        >
+                            <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        {onToggleCompact && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleCompact();
+                                }}
+                                className="p-1 rounded text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#111318] transition-colors cursor-pointer"
+                                title="Expandir cartão"
+                            >
+                                <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div
             className={`bg-[#181B22] border rounded-[10px] overflow-hidden transition-colors duration-150 hover:border-[#333844] group ${
@@ -176,8 +258,8 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
             }}
         >
             {/* 1. CARD HEADER (Identificação Técnica) */}
-            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#1F232B] border-b border-[#262A33]">
-                <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 px-3.5 py-2.5 bg-[#1F232B] border-b border-[#262A33]">
+                <div className="flex items-center gap-2 min-w-0">
                     <div className="flex items-center gap-1 text-[11px] font-semibold text-[#D97D3D] uppercase tracking-[0.3px] shrink-0">
                         <MachineIcon className="w-3 h-3 stroke-[1.8]" />
                         <span>{getMachineLabel()}</span>
@@ -186,8 +268,21 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
                         {codPeca}
                     </span>
                 </div>
-                <div className="shrink-0">
+                <div className="flex items-center gap-1 shrink-0 kanban-no-drag">
                     {getStatusTag()}
+                    {onToggleCompact && (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleCompact();
+                            }}
+                            className="p-0.5 rounded text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#111318] transition-colors cursor-pointer"
+                            title="Minimizar cartão"
+                        >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                    )}
                 </div>
             </div>
 
