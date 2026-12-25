@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { listarKanbansDoGrupo, labelSetor, custoHoraKanban, horasKanban, kanbanEmFila } from '../../constants/osWorkflow';
+import { consolidarHorasGrupo } from '../../utils/horasProducao';
 import RoteiroFluxo from './RoteiroFluxo';
 import { formatarMoedaBRL } from '../../utils/formatters';
 
@@ -39,9 +40,10 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
     const configuracoesGlobais = useAppStore((s) => s.configuracoesGlobais);
     const syncRoteiroGrupo = useAppStore((s) => s.syncRoteiroGrupo);
     const irmaos = listarKanbansDoGrupo(kanban, activeData);
+    const resumoGrupo = irmaos.length > 1 ? consolidarHorasGrupo(irmaos, configuracoesGlobais || {}) : null;
     const printSrc = useFolhaImagemSrc(activeData.folha_imagem);
     const custoInfo = custoHoraKanban(activeData, configuracoesGlobais || {});
-    const tempos = horasKanban(activeData);
+    const tempos = horasKanban(activeData, { incluirAoVivo: true });
     const editOrdemServico = useAppStore((s) => s.editOrdemServico);
     const isGestor = useAuthStore((s) => s.role) === 'admin';
     const emFila = kanbanEmFila(activeData);
@@ -260,6 +262,40 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                     </div>
 
                     {/* Grid de Informações Vitais */}
+                    {resumoGrupo && (
+                        <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-4 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <h5 className="text-xs font-bold uppercase text-[#565B68] flex items-center gap-2">
+                                    <Clock className="w-4 h-4 text-[#D97D3D]" /> Horas desta peça por processo (roteiro completo)
+                                </h5>
+                                <span className="font-mono text-xs font-semibold text-[#D97D3D]">
+                                    Total: {resumoGrupo.formatado.totalReal}
+                                </span>
+                            </div>
+                            <div className="divide-y divide-[#262A33]/70">
+                                {resumoGrupo.etapas.map((et, idx) => (
+                                    <div key={et.id || idx} className="py-1.5 flex items-center justify-between gap-3 text-xs">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <span className="font-mono text-[10px] text-[#7B808F]">{idx + 1}.</span>
+                                            <span className={`font-medium truncate ${et.id === activeData.id ? 'text-[#D97D3D]' : 'text-[#E7E9ED]'}`}>
+                                                {et.setorLabel}
+                                            </span>
+                                            <span className={`text-[10px] px-1.5 py-0.5 rounded ${et.concluida ? 'bg-[#4A9D74]/15 text-[#4A9D74]' : 'bg-[#111318] text-[#7B808F]'}`}>
+                                                {et.status}
+                                            </span>
+                                        </div>
+                                        <div className="font-mono text-[#9DA2AE] shrink-0 flex items-center gap-3">
+                                            <span className="hidden sm:inline text-[10.5px] text-[#565B68]">
+                                                Setup {et.formatado.setupReal} · Corte {et.formatado.corteReal}
+                                            </span>
+                                            <span className="text-[#E7E9ED] font-semibold">{et.formatado.totalReal}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-4">
                             <h5 className="text-xs font-bold uppercase text-[#565B68] mb-3 flex items-center gap-2">
@@ -399,6 +435,40 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                             )}
                         </div>
                     </div>
+
+                    {resumoGrupo && (
+                        <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-4 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <h5 className="text-xs font-bold uppercase text-[#565B68] flex items-center gap-2">
+                                    <Clock className="w-4 h-4 text-[#D97D3D]" /> Horas desta peça por processo (roteiro completo)
+                                </h5>
+                                <span className="font-mono text-xs font-semibold text-[#D97D3D]">
+                                    Total: {resumoGrupo.formatado.totalReal}
+                                </span>
+                            </div>
+                            <div className="divide-y divide-[#262A33]/70">
+                                {resumoGrupo.etapas.map((et, idx) => (
+                                    <div key={et.id || idx} className="py-1.5 flex items-center justify-between gap-3 text-xs">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <span className="font-mono text-[10px] text-[#7B808F]">{idx + 1}.</span>
+                                            <span className={`font-medium truncate ${et.id === activeData.id ? 'text-[#D97D3D]' : 'text-[#E7E9ED]'}`}>
+                                                {et.setorLabel}
+                                            </span>
+                                            <span className={`text-[10px] px-1.5 py-0.5 rounded ${et.concluida ? 'bg-[#4A9D74]/15 text-[#4A9D74]' : 'bg-[#111318] text-[#7B808F]'}`}>
+                                                {et.status}
+                                            </span>
+                                        </div>
+                                        <div className="font-mono text-[#9DA2AE] shrink-0 flex items-center gap-3">
+                                            <span className="hidden sm:inline text-[10.5px] text-[#565B68]">
+                                                Setup {et.formatado.setupReal} · Corte {et.formatado.corteReal}
+                                            </span>
+                                            <span className="text-[#E7E9ED] font-semibold">{et.formatado.totalReal}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-4">

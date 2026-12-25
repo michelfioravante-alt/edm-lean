@@ -441,6 +441,37 @@ export const useAppStore = create((set, get) => ({
         }
     },
 
+    garantirCliente: async (nome) => {
+        const limpo = String(nome || '').trim();
+        if (!limpo) return null;
+        const norm = limpo.toLowerCase();
+        const nomeEmpresa = String(useAuthStore.getState().nomeEmpresa || '').trim().toLowerCase();
+        if (norm === 'outros' || norm === 'manutenção interna' || (nomeEmpresa && norm === nomeEmpresa)) {
+            return null;
+        }
+        const jaNaLista = (useAppStore.getState().clientes || []).find(
+            (c) => String(c?.nome || '').trim().toLowerCase() === norm
+        );
+        if (jaNaLista) return jaNaLista;
+        try {
+            const criado = await clientesService.ensureByNome(limpo);
+            if (criado) {
+                set((state) => {
+                    const existe = state.clientes.some((c) => c.id === criado.id);
+                    return existe ? state : {
+                        clientes: [...state.clientes, criado].sort((a, b) =>
+                            String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR')
+                        ),
+                    };
+                });
+            }
+            return criado;
+        } catch (e) {
+            console.warn('garantirCliente:', e.message);
+            return null;
+        }
+    },
+
     fetchMoldes: async () => {
         try {
             const data = await moldesService.fetchAll();

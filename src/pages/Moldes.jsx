@@ -9,10 +9,11 @@ import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import {
     agruparCarteira, labelSetor, statusEhConcluido, kanbanEmFila,
-    kanbanPrecisaProgramar, progressoKanban, progressoMolde,
+    kanbanPrecisaProgramar, progressoKanban, progressoMolde, todosKanbans,
 } from '../constants/osWorkflow';
 import { nomesClienteAutocomplete } from '../constants/roles';
 import { useFolhaImagemSrc } from '../services/osPrints';
+import { osService } from '../services/osService';
 import NovaOSForm from '../components/kanban/NovaOSForm';
 import AcompanhamentoModal from '../components/kanban/AcompanhamentoModal';
 import Modal from '../components/common/Modal';
@@ -115,6 +116,7 @@ function ConfirmEnviarSetorModal({
 
 function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes }) {
     const addMolde = useAppStore((s) => s.addMolde);
+    const garantirCliente = useAppStore((s) => s.garantirCliente);
     const notificarApp = useAppStore((s) => s.notificarApp);
 
     const [codigo, setCodigo] = useState('');
@@ -136,6 +138,9 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
         if (!codigo.trim() || salvando) return;
         setSalvando(true);
         try {
+            if (cliente.trim()) {
+                await garantirCliente(cliente.trim());
+            }
             const novo = await addMolde({
                 codigo: codigo.trim().toUpperCase(),
                 cliente: cliente.trim(),
@@ -238,15 +243,37 @@ export default function Moldes({ onNavigate }) {
     const [toast, setToast] = useState('');
     const [confirmEnvio, setConfirmEnvio] = useState(null);
     const [relatorioMoldeOpen, setRelatorioMoldeOpen] = useState(false);
+    const [osMoldesHistorico, setOsMoldesHistorico] = useState([]);
+
+    // Carrega todas as O.S. com codigo_molde do banco (sem corte de 48h) para % e horas exatas
+    useEffect(() => {
+        let ativo = true;
+        osService.fetchTodasDeMoldes()
+            .then((rows) => { if (ativo) setOsMoldesHistorico(rows || []); })
+            .catch(() => {});
+        return () => { ativo = false; };
+    }, [moldesDb.length]);
 
     const nomesClientes = useMemo(
         () => nomesClienteAutocomplete(clientes, nomeEmpresa),
         [clientes, nomeEmpresa],
     );
 
+    // Mescla kanban ao vivo (prioridade) + histórico completo de moldes do banco (sem limite de 48h)
+    const kanbanCompletoMoldes = useMemo(() => {
+        const vivos = todosKanbans(kanban);
+        const idsVivos = new Set(vivos.map((o) => o.id));
+        const antigos = (osMoldesHistorico || []).filter((o) => !idsVivos.has(o.id));
+        return {
+            ...kanban,
+            concluido: [...(kanban.concluido || []), ...antigos.filter(statusEhConcluido)],
+            aFazer: [...(kanban.aFazer || []), ...antigos.filter((o) => !statusEhConcluido(o))],
+        };
+    }, [kanban, osMoldesHistorico]);
+
     // Mescla tabela `moldes` do Supabase com todos os kanbans agrupados por `codigo_molde`
     const grupos = useMemo(() => {
-        const gruposKanban = agruparCarteira(kanban, config || {}).filter((g) => g.isMolde);
+        const gruposKanban = agruparCarteira(kanbanCompletoMoldes, config || {}).filter((g) => g.isMolde);
         const porCodigo = new Map();
 
         gruposKanban.forEach((g) => {

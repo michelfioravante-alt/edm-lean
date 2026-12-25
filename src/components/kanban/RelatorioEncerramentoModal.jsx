@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X, Download, Clock, History, Loader2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { resumoHorasOs, exportRelatorioPecaCsv, codigoPecaOs } from '../../utils/horasProducao';
+import { resumoHorasOs, exportRelatorioPecaCsv, codigoPecaOs, consolidarHorasGrupo } from '../../utils/horasProducao';
+import { listarKanbansDoGrupo } from '../../constants/osWorkflow';
 import { osService } from '../../services/osService';
 import { formatarHoras } from '../../utils/formatters';
 
@@ -22,6 +23,7 @@ function LinhaHoras({ label, real, orcado }) {
 
 export default function RelatorioEncerramentoModal({ isOpen, osData, onClose }) {
     const config = useAppStore((s) => s.configuracoesGlobais);
+    const kanban = useAppStore((s) => s.kanban);
     const isGestor = useAuthStore((s) => s.role) === 'admin';
     const [historico, setHistorico] = useState([]);
     const [loadingHist, setLoadingHist] = useState(false);
@@ -30,6 +32,12 @@ export default function RelatorioEncerramentoModal({ isOpen, osData, onClose }) 
         () => (osData ? resumoHorasOs(osData, config || {}) : null),
         [osData, config],
     );
+
+    const resumoGrupo = useMemo(() => {
+        if (!osData) return null;
+        const irmaos = listarKanbansDoGrupo(kanban, osData);
+        return irmaos.length > 1 ? consolidarHorasGrupo(irmaos, config || {}) : null;
+    }, [kanban, osData, config]);
 
     useEffect(() => {
         if (!isOpen || !osData) return;
@@ -86,6 +94,26 @@ export default function RelatorioEncerramentoModal({ isOpen, osData, onClose }) 
                             </p>
                         ) : null}
                     </div>
+
+                    {resumoGrupo && (
+                        <div className="rounded-[10px] border border-[#262A33] bg-[#111318] p-4 space-y-2">
+                            <div className="flex items-center justify-between">
+                                <p className="text-[10px] uppercase tracking-wider text-[#565B68]">Acumulado da peça por processo</p>
+                                <span className="font-mono text-xs font-semibold text-[#D97D3D]">{resumoGrupo.formatado.totalReal}</span>
+                            </div>
+                            <div className="divide-y divide-[#262A33]/70">
+                                {resumoGrupo.etapas.map((et, idx) => (
+                                    <div key={et.id || idx} className="py-1.5 flex items-center justify-between text-xs">
+                                        <span className="text-[#E7E9ED]">
+                                            {idx + 1}. {et.setorLabel}{' '}
+                                            <span className={`text-[10px] ${et.concluida ? 'text-[#4A9D74]' : 'text-[#C99A4A]'}`}>({et.status})</span>
+                                        </span>
+                                        <span className="font-mono text-[#E7E9ED]">{et.formatado.totalReal}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-2 gap-2 text-[12px]">
                         <div className="rounded-md border border-[#262A33] bg-[#111318] px-3 py-2">

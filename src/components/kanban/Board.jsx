@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Column from './Column';
 import Button from '../common/Button';
+import Modal from '../common/Modal';
 import NovaOSForm from './NovaOSForm';
 import ProgramarKanbanModal from './ProgramarKanbanModal';
 import TransitionModal from './TransitionModal';
@@ -21,7 +22,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { KANBAN_COLUMNS } from '../../constants/cncProcess';
 import { SECTORS } from '../../constants/sectorConstants';
-import { kanbanPrecisaProgramar, todosKanbans, kanbanEmFila } from '../../constants/osWorkflow';
+import { kanbanPrecisaProgramar, todosKanbans, kanbanEmFila, etapaAnteriorPendente } from '../../constants/osWorkflow';
 import { SETORES_PROGRAMADOR, setorPermitido, filtrarEstoqueDoPerfil, setorEfetivoProgramador } from '../../constants/roles';
 
 export default function Board({ onNavigate }) {
@@ -75,6 +76,7 @@ export default function Board({ onNavigate }) {
     const [transitionError, setTransitionError] = useState(null);
     const [pendingDevolverAFazer, setPendingDevolverAFazer] = useState(null);
     const [pendingDevolverCorteSetup, setPendingDevolverCorteSetup] = useState(null);
+    const [pendingEtapaAnterior, setPendingEtapaAnterior] = useState(null);
     const [relatorioEncerramento, setRelatorioEncerramento] = useState(null);
     const destaqueOsId = useAppStore((s) => s.destaqueOsId);
     const limparDestaqueOs = useAppStore((s) => s.limparDestaqueOs);
@@ -631,6 +633,13 @@ export default function Board({ onNavigate }) {
                                             setProgramarOs(osToMove || null);
                                             return;
                                         }
+                                        if (sourceCol === 'aFazer') {
+                                            const pend = etapaAnteriorPendente(kanban, osToMove);
+                                            if (pend) {
+                                                setPendingEtapaAnterior({ osId, sourceCol, destCol, osData: osToMove, pendente: pend });
+                                                return;
+                                            }
+                                        }
                                         if (destCol === 'setup' && sourceCol === 'afericao') {
                                             setExtraSetupContext({ osId, sourceCol, destCol, osData: osToMove });
                                         } else if (sourceCol === 'afericao' && destCol === 'emCorte') {
@@ -690,6 +699,53 @@ export default function Board({ onNavigate }) {
                     osData={programarOs}
                     onClose={() => setProgramarOs(null)}
                 />
+
+                {pendingEtapaAnterior && (
+                    <Modal
+                        isOpen={!!pendingEtapaAnterior}
+                        onClose={() => setPendingEtapaAnterior(null)}
+                        title="Etapa anterior ainda em aberto"
+                        maxWidth="max-w-md"
+                        noScroll
+                    >
+                        <div className="space-y-4">
+                            <div className="rounded-[8px] border border-[#C99A4A]/40 bg-[rgba(201,154,74,0.1)] p-3 space-y-1.5">
+                                <p className="text-xs font-semibold text-[#C99A4A] uppercase tracking-wider">Onde a peça está agora</p>
+                                <p className="text-sm font-semibold text-[#E7E9ED]">
+                                    {pendingEtapaAnterior.pendente.setorLabel} → {pendingEtapaAnterior.pendente.statusLabel}
+                                    {pendingEtapaAnterior.pendente.isPausado ? ' (Pausado)' : ''}
+                                </p>
+                                {(pendingEtapaAnterior.pendente.maquina || pendingEtapaAnterior.pendente.operador) && (
+                                    <p className="text-xs text-[#9DA2AE]">
+                                        {[
+                                            pendingEtapaAnterior.pendente.maquina ? `Máquina: ${pendingEtapaAnterior.pendente.maquina}` : null,
+                                            pendingEtapaAnterior.pendente.operador ? `Operador: ${pendingEtapaAnterior.pendente.operador}` : null,
+                                        ].filter(Boolean).join(' · ')}
+                                    </p>
+                                )}
+                            </div>
+                            <p className="text-xs text-[#9DA2AE] leading-relaxed">
+                                A etapa anterior ainda não foi concluída no quadro. Se a peça (ou parte do lote) já chegou fisicamente no setor, você pode iniciar o set-up mesmo assim.
+                            </p>
+                            <div className="flex justify-end gap-2.5 pt-2 border-t border-[#262A33]">
+                                <Button type="button" variant="outline" onClick={() => setPendingEtapaAnterior(null)}>
+                                    Cancelar
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    onClick={() => {
+                                        const { osId, sourceCol, destCol, osData } = pendingEtapaAnterior;
+                                        setPendingEtapaAnterior(null);
+                                        setPendingTransition({ osId, sourceCol, destCol, osData });
+                                    }}
+                                >
+                                    Sim, iniciar assim mesmo
+                                </Button>
+                            </div>
+                        </div>
+                    </Modal>
+                )}
 
                 {pendingTransition && (
                     <TransitionModal

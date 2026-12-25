@@ -51,6 +51,45 @@ export const clientesService = {
         return data;
     },
 
+    async ensureByNome(nome) {
+        const limpo = String(nome || '').trim();
+        if (!limpo) return null;
+        const empresaId = getEmpresaId();
+
+        const { data: existing } = await supabase
+            .from('clientes')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .ilike('nome', limpo)
+            .maybeSingle();
+
+        if (existing) return existing;
+
+        const { data, error } = await supabase
+            .from('clientes')
+            .insert({
+                empresa_id: empresaId,
+                nome: limpo,
+                contatos: [],
+            })
+            .select()
+            .single();
+
+        if (error) {
+            if (error.code === '23505') {
+                const { data: again } = await supabase
+                    .from('clientes')
+                    .select('*')
+                    .eq('empresa_id', empresaId)
+                    .ilike('nome', limpo)
+                    .maybeSingle();
+                return again || null;
+            }
+            throw error;
+        }
+        return data;
+    },
+
     async remove(id) {
         const empresaId = getEmpresaId();
         const { error } = await supabase

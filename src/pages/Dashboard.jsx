@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import KpiCard from '../components/dashboard/KpiCard';
 import LeadTimeChart from '../components/dashboard/LeadTimeChart';
@@ -16,6 +16,7 @@ import OrcadoVsCustoChart from '../components/dashboard/OrcadoVsCustoChart';
 import FornecedoresChart from '../components/dashboard/FornecedoresChart';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
+import { osService } from '../services/osService';
 import {
     agregarKpis,
     brl,
@@ -34,7 +35,7 @@ import {
 } from 'lucide-react';
 import ExportarDadosModal from '../components/common/ExportarDadosModal';
 
-const SETOR_LABEL = { CNC: 'CNC', EDM_FIO: 'Eletrofio', EXTERNO: 'Externo' };
+const SETOR_LABEL = { CNC: 'CNC', EDM_FIO: 'Eletrofio', CONVENCIONAL: 'Convencional', EXTERNO: 'Externo' };
 
 export default function Dashboard() {
     const kanban = useAppStore((s) => s.kanban);
@@ -57,15 +58,35 @@ export default function Dashboard() {
     const [turno, setTurno] = useState('todos');
     const [setorFilter, setSetorFilter] = useState(initialSector);
     const [exportOpen, setExportOpen] = useState(false);
+    const [concluidasBanco, setConcluidasBanco] = useState([]);
+    const [carregandoPeriodo, setCarregandoPeriodo] = useState(false);
+
+    // Busca no Supabase todas as O.S. concluídas no período selecionado (sem corte de 48h)
+    useEffect(() => {
+        let ativo = true;
+        setCarregandoPeriodo(true);
+        osService.fetchConcluidasPeriodo(periodo)
+            .then((rows) => { if (ativo) setConcluidasBanco(rows || []); })
+            .catch(() => { if (ativo) setConcluidasBanco([]); })
+            .finally(() => { if (ativo) setCarregandoPeriodo(false); });
+        return () => { ativo = false; };
+    }, [periodo, kanban.concluido?.length]);
+
+    const concluidasCombinadas = useMemo(() => {
+        const mapa = new Map();
+        (concluidasBanco || []).forEach((o) => mapa.set(o.id, o));
+        (kanban.concluido || []).forEach((o) => mapa.set(o.id, o));
+        return Array.from(mapa.values());
+    }, [concluidasBanco, kanban.concluido]);
 
     const concluidas = useMemo(
-        () => filtrarConcluidas(kanban.concluido || [], {
+        () => filtrarConcluidas(concluidasCombinadas, {
             setor: setorFilter,
             periodo,
             turno,
             turnos: configuracoesGlobais?.turnos,
         }),
-        [kanban.concluido, setorFilter, periodo, turno, configuracoesGlobais?.turnos],
+        [concluidasCombinadas, setorFilter, periodo, turno, configuracoesGlobais?.turnos],
     );
 
     const ativas = useMemo(() => filtrarAtivas(kanban, setorFilter), [kanban, setorFilter]);
@@ -91,7 +112,8 @@ export default function Dashboard() {
                                 {isProgrammerLocked ? 'Indicadores do setor' : 'Painel da ferramentaria'}
                             </h2>
                             <p className="text-[#565B68] mt-0.5 text-xs max-w-xl">
-                                Concluídas seguem o período e o turno. WIP aqui é contagem de peças no quadro (na Home, WIP é em R$). Eficiência CAM = previsto ÷ setup+corte — sem dado aparece —.
+                                Concluídas seguem o período e o turno direto do banco. WIP aqui é contagem de peças no quadro (na Home, WIP é em R$). Eficiência CAM = previsto ÷ setup+corte — sem dado aparece —.
+                                {carregandoPeriodo ? ' Atualizando período…' : ''}
                             </p>
                         </div>
                     </div>
@@ -103,6 +125,7 @@ export default function Dashboard() {
                                 <select className="bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer" value={setorFilter} onChange={(e) => setSetorFilter(e.target.value)}>
                                     <option value="CNC">Centro CNC</option>
                                     <option value="EDM_FIO">Eletrofio</option>
+                                    <option value="CONVENCIONAL">Convencional</option>
                                 </select>
                             </div>
                         ) : (
@@ -112,6 +135,7 @@ export default function Dashboard() {
                                     <option value="TODOS">Toda a fábrica</option>
                                     <option value="CNC">CNC</option>
                                     <option value="EDM_FIO">Eletrofio</option>
+                                    <option value="CONVENCIONAL">Convencional</option>
                                     <option value="EXTERNO">Serviço externo</option>
                                 </select>
                             </div>

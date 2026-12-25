@@ -67,7 +67,8 @@ async function rpcOs(funcao, args) {
 
 export const osService = {
 
-    // Abertas + concluídas das últimas 48h (histórico antigo fica em Registros / searchHistorico)
+    // Abertas + concluídas ainda não entregues + concluídas das últimas 48h
+    // (A coluna visual Concluído no Board continua limitando a 48h / máx. 20 cards)
     async fetchAllAtivas() {
         const empresaId = getEmpresaId();
         const corteConcluido = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
@@ -76,11 +77,11 @@ export const osService = {
             .select('*')
             .eq('empresa_id', empresaId)
             .neq('status', 'Excluído')
-            .or(`status.neq.Concluído,timestamp_entrada_concluido.gte."${corteConcluido}"`)
+            .or(`status.neq.Concluído,entregue_em.is.null,timestamp_entrada_concluido.gte."${corteConcluido}"`)
             .order('posicao', { ascending: true })
             .order('is_prioridade', { ascending: false })
             .order('created_at', { ascending: true })
-            .limit(500);
+            .limit(800);
 
         if (error) throw error;
         return comValores(data);
@@ -158,6 +159,99 @@ export const osService = {
             codigoPeca,
             limit,
         }).then((rows) => rows.filter((o) => o.status === 'Concluído'));
+    },
+
+    /** Concluídas de um período específico para o Dashboard ('hoje' | 'semana' | 'mes' | 'YYYY-MM'). */
+    async fetchConcluidasPeriodo(periodo = 'mes') {
+        const empresaId = getEmpresaId();
+        const now = new Date();
+        let inicio;
+        let fim = null;
+
+        if (periodo === 'hoje') {
+            inicio = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+        } else if (periodo === 'semana') {
+            inicio = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        } else if (periodo === 'mes') {
+            inicio = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+        } else if (/^\d{4}-\d{2}$/.test(String(periodo))) {
+            const [y, m] = String(periodo).split('-').map(Number);
+            inicio = new Date(y, m - 1, 1, 0, 0, 0);
+            fim = new Date(y, m, 1, 0, 0, 0);
+        } else {
+            inicio = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+        }
+
+        let q = supabase
+            .from('ordens_servico')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .eq('status', 'Concluído')
+            .gte('timestamp_entrada_concluido', inicio.toISOString())
+            .order('timestamp_entrada_concluido', { ascending: false })
+            .limit(1000);
+
+        if (fim) {
+            q = q.lt('timestamp_entrada_concluido', fim.toISOString());
+        }
+
+        const { data, error } = await q;
+        if (error) throw error;
+        return comValores(data);
+    },
+
+    /** Todas as O.S. ligadas a algum molde (sem corte de 48h — garante % e horas exatas do molde). */
+    async fetchTodasDeMoldes() {
+        const empresaId = getEmpresaId();
+        const { data, error } = await supabase
+            .from('ordens_servico')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .neq('status', 'Excluído')
+            .not('codigo_molde', 'is', null)
+            .neq('codigo_molde', '')
+            .order('created_at', { ascending: false })
+            .limit(1000);
+        if (error) throw error;
+        return comValores(data);
+    },
+
+    /** O.S. concluídas e já entregues ao cliente (para a aba Entregues da Carteira). */
+    async fetchEntregues(limit = 200) {
+        const empresaId = getEmpresaId();
+        const { data, error } = await supabase
+            .from('ordens_servico')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .neq('status', 'Excluído')
+            .not('entregue_em', 'is', null)
+            .order('entregue_em', { ascending: false })
+            .limit(limit);
+        if (error) throw error;
+        return comValores(data);
+    },
+
+    /** Histórico real para a aba Registros (por mês YYYY-MM ou mais recentes sem limite de 48h). */
+    async fetchHistoricoRegistros({ mes, limit = 250 } = {}) {
+        const empresaId = getEmpresaId();
+        let q = supabase
+            .from('ordens_servico')
+            .select('*')
+            .eq('empresa_id', empresaId)
+            .neq('status', 'Excluído')
+            .order('created_at', { ascending: false })
+            .limit(limit);
+
+        if (mes && /^\d{4}-\d{2}$/.test(mes)) {
+            const [y, m] = mes.split('-').map(Number);
+            const ini = new Date(y, m - 1, 1, 0, 0, 0).toISOString();
+            const fim = new Date(y, m, 1, 0, 0, 0).toISOString();
+            q = q.gte('created_at', ini).lt('created_at', fim);
+        }
+
+        const { data, error } = await q;
+        if (error) throw error;
+        return comValores(data);
     },
 
     async create(osData) {

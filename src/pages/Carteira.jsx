@@ -13,7 +13,9 @@ import {
     colKeyDoKanban,
     rankingFornecedoresExternos,
     diasEntre,
+    todosKanbans,
 } from '../constants/osWorkflow';
+import { osService } from '../services/osService';
 import RoteiroFluxo from '../components/kanban/RoteiroFluxo';
 import EnviarExternoModal from '../components/kanban/EnviarExternoModal';
 import { formatarMoedaBRL } from '../utils/formatters';
@@ -62,6 +64,7 @@ export default function Carteira({ onNavigate }) {
     const [ficha, setFicha] = useState(null);
     const [novaOs, setNovaOs] = useState(false);
     const [envioExterno, setEnvioExterno] = useState(null);
+    const [entreguesBanco, setEntreguesBanco] = useState([]);
     const filtroPedido = useAppStore((s) => s.carteiraFiltroPedido);
 
     useEffect(() => {
@@ -70,7 +73,26 @@ export default function Carteira({ onNavigate }) {
         useAppStore.setState({ carteiraFiltroPedido: null });
     }, [filtroPedido]);
 
-    const carteira = useMemo(() => agruparCarteira(kanban, config || {}), [kanban, config]);
+    useEffect(() => {
+        if (filtro !== 'entregues') return undefined;
+        let ativo = true;
+        osService.fetchEntregues(200)
+            .then((rows) => { if (ativo) setEntreguesBanco(rows || []); })
+            .catch(() => {});
+        return () => { ativo = false; };
+    }, [filtro]);
+
+    const kanbanComEntregues = useMemo(() => {
+        if (filtro !== 'entregues' || !entreguesBanco.length) return kanban;
+        const idsVivos = new Set(todosKanbans(kanban).map((o) => o.id));
+        const antigos = entreguesBanco.filter((o) => !idsVivos.has(o.id));
+        return {
+            ...kanban,
+            concluido: [...(kanban.concluido || []), ...antigos],
+        };
+    }, [kanban, filtro, entreguesBanco]);
+
+    const carteira = useMemo(() => agruparCarteira(kanbanComEntregues, config || {}), [kanbanComEntregues, config]);
 
     const linhas = useMemo(() => {
         const q = busca.trim().toLowerCase();

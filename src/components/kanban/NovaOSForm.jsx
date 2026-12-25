@@ -87,6 +87,7 @@ export default function NovaOSForm({
     const addOrdemServico = useAppStore((s) => s.addOrdemServico);
     const addGrupoOrdensServico = useAppStore((s) => s.addGrupoOrdensServico);
     const garantirMolde = useAppStore((s) => s.garantirMolde);
+    const garantirCliente = useAppStore((s) => s.garantirCliente);
     const notificarApp = useAppStore((s) => s.notificarApp);
     const etapasPersonalizadas = useAppStore((s) => s.configuracoesGlobais?.etapasPersonalizadas) || [];
     const salvarEtapasPersonalizadas = useAppStore((s) => s.salvarEtapasPersonalizadas);
@@ -488,6 +489,9 @@ export default function NovaOSForm({
                 notificarApp('Inclua pelo menos CNC, eletrofio, convencional ou serviço externo.', 'aviso');
                 setIsSubmitting(false);
                 return;
+            }
+            if (cliente.trim()) {
+                await garantirCliente(cliente.trim());
             }
             if (codigoMolde.trim()) {
                 await garantirMolde({

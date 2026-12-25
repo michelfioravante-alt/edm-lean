@@ -236,11 +236,46 @@ export function custoHoraDoSetor(setor, config = {}) {
     return padrao;
 }
 
-export function horasKanban(os) {
+function faseAtivaDaOs(os) {
+    const s = os?.status || '';
+    if (s === 'Set-up') return { fase: 'setup', ts: os?.timestamp_entrada_setup };
+    if (s === 'Em Usinagem') return { fase: 'emCorte', ts: os?.timestamp_entrada_emcorte };
+    if (s === 'Inspeção') return { fase: 'afericao', ts: os?.timestamp_entrada_afericao };
+    return null;
+}
+
+/** Horas correndo ao vivo na fase ativa da O.S. (descontando pausas na fase). */
+export function horasFaseAoVivo(os, agoraMs = Date.now()) {
+    const ativa = faseAtivaDaOs(os);
+    if (!ativa?.ts) return { fase: null, horas: 0 };
+    const inicioMs = new Date(ativa.ts).getTime();
+    if (Number.isNaN(inicioMs)) return { fase: ativa.fase, horas: 0 };
+    const fimMs = os?.is_pausado && os?.data_pausa
+        ? Math.min(agoraMs, new Date(os.data_pausa).getTime() || agoraMs)
+        : agoraMs;
+    const brutoH = Math.max(0, (fimMs - inicioMs) / (1000 * 60 * 60));
+    const pausasFaseH = (os?.historico_pausas || []).reduce((acc, p) => {
+        if (p?.fase && p.fase !== ativa.fase) return acc;
+        const pi = p?.inicio ? new Date(p.inicio).getTime() : NaN;
+        const pf = p?.fim ? new Date(p.fim).getTime() : NaN;
+        if (Number.isNaN(pi) || Number.isNaN(pf) || pf <= inicioMs || pi >= fimMs) return acc;
+        const overlap = Math.max(0, Math.min(pf, fimMs) - Math.max(pi, inicioMs));
+        return acc + overlap / (1000 * 60 * 60);
+    }, 0);
+    return { fase: ativa.fase, horas: Math.max(0, brutoH - pausasFaseH) };
+}
+
+export function horasKanban(os, { incluirAoVivo = false, agoraMs = Date.now() } = {}) {
     const fases = os?.tempos_fases || {};
-    const setupReal = Number(fases.setup) || 0;
-    const corteReal = Number(fases.emCorte) || 0;
-    const afericaoReal = Number(fases.afericao) || 0;
+    let setupReal = Number(fases.setup) || 0;
+    let corteReal = Number(fases.emCorte) || 0;
+    let afericaoReal = Number(fases.afericao) || 0;
+    if (incluirAoVivo && !statusEhConcluido(os)) {
+        const vivo = horasFaseAoVivo(os, agoraMs);
+        if (vivo.fase === 'setup') setupReal += vivo.horas;
+        else if (vivo.fase === 'emCorte') corteReal += vivo.horas;
+        else if (vivo.fase === 'afericao') afericaoReal += vivo.horas;
+    }
     const reais = setupReal + corteReal + afericaoReal;
     const setupEst = (Number(os?.tempo_estimado_setup_horas) || 0)
         + (Number(os?.tempo_estimado_setup_minutos) || 0) / 60;
@@ -269,6 +304,29 @@ export function listarKanbansDoGrupo(kanban, os) {
         });
     });
     return all.sort((a, b) => (a.roteiro_ordem || 0) - (b.roteiro_ordem || 0));
+}
+
+/** Retorna a etapa anterior ainda aberta de uma O.S. multi-etapa (onde a peça física está agora). */
+export function etapaAnteriorPendente(kanban, os) {
+    if (!os?.os_grupo_id) return null;
+    const ordemAtual = Number(os.roteiro_ordem) || 0;
+    if (ordemAtual <= 1) return null;
+    const irmaos = listarKanbansDoGrupo(kanban, os);
+    const anterior = irmaos.find(
+        (k) => k.id !== os.id && (Number(k.roteiro_ordem) || 0) < ordemAtual && !statusEhConcluido(k)
+    );
+    if (!anterior) return null;
+    const statusLabel = anterior.setor === 'EXTERNO'
+        ? labelStatusExterno(anterior)
+        : (kanbanEmFila(anterior) ? 'Na fila do molde' : (anterior.status || 'A fazer'));
+    return {
+        os: anterior,
+        setorLabel: labelSetor(anterior.setor),
+        statusLabel,
+        maquina: anterior.maquina_nome || null,
+        operador: anterior.operador_atual || null,
+        isPausado: !!anterior.is_pausado,
+    };
 }
 
 export function novoGrupoId() {

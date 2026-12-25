@@ -8,7 +8,7 @@ import { calcularTempoFaseAtual } from '../../utils/manufacturingMath';
 import { formatarHoras } from '../../utils/formatters';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { kanbanPrecisaProgramar, labelSetor, custoHoraKanban, listarKanbansDoGrupo, horasKanban } from '../../constants/osWorkflow';
+import { kanbanPrecisaProgramar, labelSetor, custoHoraKanban, listarKanbansDoGrupo, horasKanban, etapaAnteriorPendente } from '../../constants/osWorkflow';
 import { lerChecklistFerramentas, progressoChecklist, lerLinkPrograma } from '../../utils/ferramentasChecklist';
 import { useFolhaImagemSrc } from '../../services/osPrints';
 
@@ -50,6 +50,7 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
     const configuracoesGlobais = useAppStore(state => state.configuracoesGlobais);
     const precisaProgramar = kanbanPrecisaProgramar(data);
     const irmaos = listarKanbansDoGrupo(kanban, data);
+    const etapaPendente = columnId === 'aFazer' ? etapaAnteriorPendente(kanban, data) : null;
     const custoInfo = custoHoraKanban(data, configuracoesGlobais || {});
     const temposPrev = horasKanban(data);
     const chkFerr = progressoChecklist(lerChecklistFerramentas(data));
@@ -154,8 +155,14 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
     return (
         <div
             className={`bg-[#181B22] border rounded-[10px] overflow-hidden transition-colors duration-150 hover:border-[#333844] group ${
-                isDestaque ? 'border-[#D97D3D] ring-1 ring-[#D97D3D]/40' : (isPrioridadeFinal ? 'border-[#C85558]/50' : 'border-[#262A33]')
-            } ${isPrioridadeFinal ? 'border-l-[3px] border-l-[#C85558]' : ''} ${isOptimistic ? 'opacity-80 cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
+                isDestaque
+                    ? 'border-[#D97D3D] ring-1 ring-[#D97D3D]/40'
+                    : isPrioridadeFinal
+                        ? 'border-[#C85558]/50'
+                        : etapaPendente
+                            ? 'border-[#C99A4A]/45'
+                            : 'border-[#262A33]'
+            } ${isPrioridadeFinal ? 'border-l-[3px] border-l-[#C85558]' : etapaPendente ? 'border-l-[3px] border-l-[#C99A4A]' : ''} ${isOptimistic ? 'opacity-80 cursor-wait' : 'cursor-grab active:cursor-grabbing'}`}
             onDoubleClick={() => !isOptimistic && onViewRequest?.(data)}
             onClick={(e) => {
                 if (window.innerWidth < 768 && !isOptimistic && !e.target.closest('button') && !e.target.closest('a')) {
@@ -178,6 +185,20 @@ const Card = ({ data, columnId, onViewRequest, onTransitionRequest, onPauseReque
                     {getStatusTag()}
                 </div>
             </div>
+
+            {/* Faixa de dependência: onde a peça está na etapa anterior */}
+            {etapaPendente && (
+                <div className="px-3.5 py-1.5 bg-[rgba(201,154,74,0.12)] border-b border-[#C99A4A]/30 flex items-center gap-1.5 text-[10.5px] text-[#E7E9ED]">
+                    <Clock className="w-3 h-3 text-[#C99A4A] shrink-0" />
+                    <span className="truncate">
+                        <strong className="text-[#C99A4A]">Aguardando {etapaPendente.setorLabel}</strong>
+                        {' · '}
+                        {etapaPendente.statusLabel}
+                        {etapaPendente.maquina ? ` (${etapaPendente.maquina})` : ''}
+                        {etapaPendente.isPausado ? ' · Pausado' : ''}
+                    </span>
+                </div>
+            )}
 
             {thumbSrc ? (
                 <div className="h-[72px] border-b border-[#262A33] bg-white overflow-hidden flex items-center justify-center px-1">

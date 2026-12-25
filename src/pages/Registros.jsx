@@ -42,6 +42,7 @@ export default function Registros() {
     const [page, setPage] = useState(1);
     const [excluidos, setExcluidos] = useState([]);
     const [loadingExcluidos, setLoadingExcluidos] = useState(true);
+    const [historicoMensal, setHistoricoMensal] = useState([]);
     const [historicoBanco, setHistoricoBanco] = useState([]);
     const [loadingHistorico, setLoadingHistorico] = useState(false);
     const [repetirOs, setRepetirOs] = useState(null);
@@ -54,6 +55,15 @@ export default function Registros() {
             .catch(e => console.error('[Registros] fetchExcluidos ERRO:', e.message))
             .finally(() => setLoadingExcluidos(false));
     }, []);
+
+    // Carrega histórico real do Supabase (sem corte de 48h), respeitando o filtro de mês
+    useEffect(() => {
+        let ativo = true;
+        osService.fetchHistoricoRegistros({ mes: mesFilter || undefined, limit: 250 })
+            .then((rows) => { if (ativo) setHistoricoMensal(rows || []); })
+            .catch(() => { if (ativo) setHistoricoMensal([]); });
+        return () => { ativo = false; };
+    }, [mesFilter]);
 
     // Busca no banco peças fora do kanban (ex.: concluídas há mais de 48h)
     useEffect(() => {
@@ -74,16 +84,22 @@ export default function Registros() {
 
     const mesesDisponiveis = useMemo(() => gerarMeses(), []);
 
-    // Junta todas as O.S. de todas as colunas
-    const todasAsOS = useMemo(() => [
-        ...(kanban?.aFazer || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.aFazer })),
-        ...(kanban?.setup || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.setup })),
-        ...(kanban?.emCorte || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.emCorte })),
-        ...(kanban?.afericao || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.afericao })),
-        ...(kanban?.concluido || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.concluido })),
-        // Excluídas vêm de fetch separado ao Supabase (não estão no kanban store)
-        ...(excluidos || []).map(os => ({ ...os, statusLocal: 'Excluído' }))
-    ], [kanban, excluidos]);
+    // Junta todas as O.S. (kanban ao vivo + histórico completo do banco + excluídas), sem duplicar
+    const todasAsOS = useMemo(() => {
+        const vivos = [
+            ...(kanban?.aFazer || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.aFazer })),
+            ...(kanban?.setup || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.setup })),
+            ...(kanban?.emCorte || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.emCorte })),
+            ...(kanban?.afericao || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.afericao })),
+            ...(kanban?.concluido || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.concluido })),
+        ];
+        const idsVivos = new Set(vivos.map((os) => os.id));
+        const antigos = (historicoMensal || [])
+            .filter((os) => !idsVivos.has(os.id))
+            .map((os) => ({ ...os, statusLocal: os.status || COLUMN_LABELS.concluido }));
+        const exc = (excluidos || []).map(os => ({ ...os, statusLocal: 'Excluído' }));
+        return [...vivos, ...antigos, ...exc];
+    }, [kanban, historicoMensal, excluidos]);
 
     const osDoPerfil = useMemo(() => filtrarPorSetorDoPerfil(todasAsOS, role, activeSector), [todasAsOS, role, activeSector]);
 

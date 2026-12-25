@@ -61,8 +61,8 @@ export function dadosFormularioRepetirPeca(os, config = {}) {
     };
 }
 
-export function resumoHorasOs(os, config = {}) {
-    const h = horasKanban(os);
+export function resumoHorasOs(os, config = {}, { incluirAoVivo = true } = {}) {
+    const h = horasKanban(os, { incluirAoVivo });
     const custo = custoHoraKanban(os, config);
     const pausas = horasPausaOs(os);
     const setor = os?.setor || 'CNC';
@@ -104,6 +104,39 @@ export function resumoHorasOs(os, config = {}) {
             pausas: formatarHoras(pausas),
             referenciaInterna: formatarMoedaBRL(custo.custo),
             concluidoEm: formatarDataBR(pickOs(os, 'timestamp_entrada_concluido', 'created_at')),
+        },
+    };
+}
+
+export function consolidarHorasGrupo(irmaos = [], config = {}) {
+    const lista = (irmaos || []).filter(Boolean);
+    const etapas = lista.map((os) => {
+        const r = resumoHorasOs(os, config, { incluirAoVivo: true });
+        return {
+            os,
+            id: os.id,
+            ordem: os.roteiro_ordem || 1,
+            setor: r.setor,
+            setorLabel: r.setorLabel,
+            status: os.status || 'A fazer',
+            concluida: statusEhConcluido(os),
+            setupReal: r.setupReal,
+            corteReal: r.corteReal,
+            afericaoReal: r.afericaoReal,
+            totalReal: r.totalReal,
+            totalEst: r.totalEst,
+            formatado: r.formatado,
+        };
+    });
+    const totalReal = etapas.reduce((s, e) => s + e.totalReal, 0);
+    const totalEst = etapas.reduce((s, e) => s + e.totalEst, 0);
+    return {
+        etapas,
+        totalReal,
+        totalEst,
+        formatado: {
+            totalReal: formatarHoras(totalReal),
+            totalEst: formatarHoras(totalEst),
         },
     };
 }

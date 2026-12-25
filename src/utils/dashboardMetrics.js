@@ -177,7 +177,7 @@ export function agregarKpis(concluidas, ativas, config) {
 }
 
 export function metricasPorSetor(concluidas, config) {
-    return ['CNC', 'EDM_FIO', 'EXTERNO'].map((id) => {
+    return ['CNC', 'EDM_FIO', 'CONVENCIONAL', 'EXTERNO'].map((id) => {
         const lista = concluidas.filter((o) => setorDaOs(o) === id);
         return { id, ...agregarKpis(lista, [], config) };
     });

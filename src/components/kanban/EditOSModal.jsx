@@ -11,7 +11,7 @@ function ajustarNomes(nomes, total) {
 }
 
 export default function EditOSModal({ isOpen, onClose, osData }) {
-    const { editOrdemServico, garantirMolde, programadores, clientes, moldes, kanban, configuracoesGlobais } = useAppStore();
+    const { editOrdemServico, garantirMolde, garantirCliente, programadores, clientes, moldes, kanban, configuracoesGlobais } = useAppStore();
 
     const opcoesMoldes = useMemo(() => {
         const mapa = new Map();
@@ -160,6 +160,9 @@ export default function EditOSModal({ isOpen, onClose, osData }) {
 
             const codMoldeNorm = String(form.codigoMolde || '').trim().toUpperCase();
             payload.codigoMolde = codMoldeNorm;
+            if (form.cliente.trim()) {
+                await garantirCliente(form.cliente.trim());
+            }
             if (codMoldeNorm) {
                 await garantirMolde({
                     codigo: codMoldeNorm,
