@@ -8,7 +8,6 @@ import {
     DollarSign, Copy, Wrench, Clock, RefreshCw, Cpu, Layers, Sparkles, Database, Pencil, Moon,
 } from 'lucide-react';
 import { demoSeedService } from '../services/demoSeedService';
-import { ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../constants/cncProcess';
 import { TIPOS_SERVICO_EXTERNO, listaEtapasRoteiro, rotuloTipoServicoExterno, slugEtapaPersonalizada } from '../constants/osWorkflow';
 import { PAPEIS_CONVITE, papelFromId, rotuloPapelConvite, gerarPinConvite, pinConviteLivre } from '../utils/papeisAcesso';
 import { rotinasParaSetor, rotinaPorId, rotuloSetorMaquina, agruparMaquinasPorSetor } from '../constants/rotinasManutencao';
@@ -175,21 +174,6 @@ export default function ConfigSettings({ onNavigate }) {
             setToastMsg(`Erro ao remover ${rotulo}: ${err.message}`);
             setTimeout(() => setToastMsg(''), 3500);
         }
-    };
-
-    const handleSalvarMagazine = async (e) => {
-        e.preventDefault();
-        try {
-            await salvarConfiguracoes({
-                ...configuracaoDaTela(),
-                modoMagazineDefault: modoMagazineLocal,
-                baixaEstoqueNoSetup: baixaEstoqueSetupLocal,
-            });
-            setToastMsg('Preferências de ferramentas salvas!');
-        } catch (err) {
-            setToastMsg('Erro ao salvar: ' + err.message);
-        }
-        setTimeout(() => setToastMsg(''), 3500);
     };
 
     const handleTurnoChange = (index, field, value) => {
@@ -863,51 +847,6 @@ export default function ConfigSettings({ onNavigate }) {
                                     </div>
                                 );
                             })()}
-                        </div>
-                    </div>
-
-                    {/* Preferências de Magazine Ferramental */}
-                    <div className={cardClasses}>
-                        <div className={headerClasses}>
-                            <div className="flex items-center gap-2">
-                                <Wrench className="text-kanban-amber w-4 h-4" />
-                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Estratégia Ferramental & Magazine CNC</h3>
-                            </div>
-                        </div>
-                        <div className="p-4">
-                            <form onSubmit={handleSalvarMagazine} className="space-y-4">
-                                <div className="space-y-2">
-                                    {ESTRATEGIA_FERRAMENTAL_OPTIONS.map((opt) => (
-                                        <label key={opt.key} className={`flex items-start gap-2.5 p-3 rounded-[8px] border cursor-pointer transition-all ${modoMagazineLocal === opt.key ? 'border-kanban-amber/60 bg-kanban-amber/10' : 'border-[#262A33] hover:bg-[#111318]/70'}`}>
-                                            <input
-                                                type="radio"
-                                                name="modoMagazine"
-                                                checked={modoMagazineLocal === opt.key}
-                                                onChange={() => setModoMagazineLocal(opt.key)}
-                                                className="mt-1 accent-amber-500"
-                                            />
-                                            <div>
-                                                <span className="font-bold text-[#E7E9ED] text-sm">{opt.label}</span>
-                                                <p className="text-xs text-[#7B808F] mt-0.5">{opt.hint}</p>
-                                            </div>
-                                        </label>
-                                    ))}
-                                </div>
-
-                                <label className="flex items-start gap-3 p-3 bg-[#111318]/70 border border-[#262A33]/80 rounded-xl text-xs text-[#E7E9ED] cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={baixaEstoqueSetupLocal}
-                                        onChange={(e) => setBaixaEstoqueSetupLocal(e.target.checked)}
-                                        className="mt-0.5 accent-amber-500"
-                                    />
-                                    <span>Descontar estoque de fresas/insertos automaticamente ao montar magazine completo no setup</span>
-                                </label>
-
-                                <div className="flex justify-end">
-                                    <Button type="submit" variant="primary" size="sm">Salvar Preferências Ferramental</Button>
-                                </div>
-                            </form>
                         </div>
                     </div>
 

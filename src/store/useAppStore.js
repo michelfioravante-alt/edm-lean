@@ -939,15 +939,19 @@ export const useAppStore = create((set, get) => ({
             slot,
             ferramentaSaiuId,
             fimDeCiclo,
+            baixarEstoque = false,
         } = dados;
 
-        const itemEstoque = state.estoque.find((i) => i.id === estoqueItemId);
-        if (!itemEstoque || qtdEstoque(itemEstoque) < 1) {
-            throw new Error('Item sem estoque disponível.');
+        if (baixarEstoque) {
+            const itemEstoque = state.estoque.find((i) => i.id === estoqueItemId);
+            if (!itemEstoque || qtdEstoque(itemEstoque) < 1) {
+                throw new Error('Item sem estoque disponível para dar baixa.');
+            }
         }
 
         const prefixo = fimDeCiclo ? 'Fim de ciclo / setup nova ferramenta' : 'Troca';
-        const obsFinal = `${prefixo}: ${itemNome} · ${maquinaNome} · ${operadorNome}${slot ? ` · ${slot}` : ''}${codigoPeca ? ` · peça ${codigoPeca}` : ''}${observacao ? `. ${observacao}` : ''}`;
+        const notaBaixa = baixarEstoque ? ' (-1 estoque)' : '';
+        const obsFinal = `${prefixo}: ${itemNome}${notaBaixa} · ${maquinaNome} · ${operadorNome}${slot ? ` · ${slot}` : ''}${codigoPeca ? ` · peça ${codigoPeca}` : ''}${observacao ? `. ${observacao}` : ''}`;
 
         try {
             const reg = await ferramentasMaquinaService.instalar({
@@ -967,12 +971,14 @@ export const useAppStore = create((set, get) => ({
                 await ferramentasMaquinaService.retirarPorId(ferramentaSaiuId, fimDeCiclo ? 'fim_ciclo' : 'troca');
             }
 
-            await state.consumirEstoqueItem(
-                estoqueItemId,
-                1,
-                `${fimDeCiclo ? 'Fim de ciclo / troca' : 'Troca de ferramenta'} (${maquinaNome || 'máquina'})`,
-                operadorNome,
-            );
+            if (baixarEstoque) {
+                await state.consumirEstoqueItem(
+                    estoqueItemId,
+                    1,
+                    `${fimDeCiclo ? 'Fim de ciclo / troca' : 'Troca de ferramenta'} (${maquinaNome || 'máquina'})`,
+                    operadorNome,
+                );
+            }
 
             if (reg) await state.fetchFerramentasMaquina();
 

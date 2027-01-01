@@ -53,6 +53,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     const [ferramentaOperador, setFerramentaOperador] = useState('');
     const [ferramentaSaiuId, setFerramentaSaiuId] = useState('');
     const [trocaSlot, setTrocaSlot] = useState('');
+    const [baixarEstoqueTroca, setBaixarEstoqueTroca] = useState(false);
     const [quebraRetroativo, setQuebraRetroativo] = useState(false);
     const [horaInicioQuebra, setHoraInicioQuebra] = useState('');
     const [horaFimQuebra, setHoraFimQuebra] = useState('');
@@ -128,6 +129,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
         setFerramentaOperador('');
         setFerramentaSaiuId('');
         setTrocaSlot('');
+        setBaixarEstoqueTroca(false);
         setQuebraRetroativo(false);
         setHoraInicioQuebra('');
         setHoraFimQuebra('');
@@ -181,6 +183,10 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                 return;
             }
             const item = estoque.find((i) => i.id === ferramentaEstoqueId);
+            if (baixarEstoqueTroca && (!item || qtdEstoque(item) < 1)) {
+                notificarApp('Sem saldo em estoque para dar baixa nesta ferramenta.', 'aviso');
+                return;
+            }
             const maquinaNome = maquinas.find((m) => m.id === ferramentaMaquina)?.nome || '';
             onConfirm({
                 tipo: 'trocaFerramentaEstoque',
@@ -193,6 +199,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                 slot: trocaSlot.trim() || null,
                 ferramentaSaiuId: ferramentaSaiuId || null,
                 fimDeCiclo: !!ferramentaSaiuId || isModoLote,
+                baixarEstoque: baixarEstoqueTroca,
             });
             resetForm();
             return;
@@ -611,19 +618,36 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                 )}
 
                                 <div>
-                                    <label className="block text-sm font-bold text-[#7B808F] mb-1">Nova ferramenta (estoque) *</label>
+                                    <label className="block text-sm font-bold text-[#7B808F] mb-1">Ferramenta que entrou *</label>
                                     <AppSelect
                                         value={ferramentaEstoqueId}
                                         onChange={(e) => setFerramentaEstoqueId(e.target.value)}
                                         className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]"
                                         required
                                     >
-                                        <option value="" disabled>Selecione no estoque...</option>
-                                        {filteredEstoque.filter((i) => i.quantidade > 0).map((item) => (
-                                            <option key={item.id} value={item.id}>{item.nome} (Disp: {item.quantidade})</option>
-                                        ))}
+                                        <option value="" disabled>Selecione a ferramenta...</option>
+                                        {filteredEstoque.map((item) => {
+                                            const saldo = qtdEstoque(item);
+                                            const semSaldo = baixarEstoqueTroca && saldo < 1;
+                                            return (
+                                                <option key={item.id} value={item.id} disabled={semSaldo}>
+                                                    {item.nome} (Estoque: {formatarQtdEstoque(saldo, unidadeEstoque(item))}){semSaldo ? ' — sem saldo' : ''}
+                                                </option>
+                                            );
+                                        })}
                                     </AppSelect>
                                 </div>
+                                <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#111318] border border-[#262A33] text-xs text-[#E7E9ED] cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={baixarEstoqueTroca}
+                                        onChange={(e) => setBaixarEstoqueTroca(e.target.checked)}
+                                        className="mt-0.5 accent-[#D97D3D]"
+                                    />
+                                    <span>
+                                        <strong>Retirei 1 unidade nova do estoque</strong> (dar baixa). Deixe desmarcado se for ferramenta reutilizável já em uso.
+                                    </span>
+                                </label>
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
                                         <label className="block text-sm font-bold text-[#7B808F] mb-1">Posição / T</label>
