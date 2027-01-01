@@ -3,7 +3,7 @@ import Modal from '../common/Modal';
 import Button from '../common/Button';
 import { useAppStore } from '../../store/useAppStore';
 
-import { MOTIVOS_PAUSA_CNC } from '../../constants/cncProcess';
+import { MOTIVOS_PAUSA_CNC, statusToColKey } from '../../constants/cncProcess';
 import { SECTORS, filtrarRecursosDoSetor, normalizarSetorId } from '../../constants/sectorConstants';
 import {
     estoqueParaFerramental,
@@ -18,10 +18,105 @@ import {
 import AppSelect from '../common/AppSelect';
 
 export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
-    const { estoque, maquinas, operadores, ferramental, registrarTrocaConsumivel, configuracoesGlobais, ferramentasMaquina, activeSector, notificarApp } = useAppStore();
+    const { kanban, estoque, maquinas, operadores, ferramental, registrarTrocaConsumivel, configuracoesGlobais, ferramentasMaquina, activeSector, notificarApp } = useAppStore();
 
     const osSector = normalizarSetorId(osData?.setor || activeSector || 'CNC');
-    const MOTIVOS_PAUSA = SECTORS[osSector]?.motivosPausa || MOTIVOS_PAUSA_CNC;
+    const osCol = statusToColKey(osData?.status) || 'emCorte';
+
+    const { atalhosRapidos, motivosDisponiveis } = (() => {
+        if (osCol === 'afericao') {
+            const atalhos = [
+                'Aguardando instrumento / CMM',
+                'Dúvida de desenho / tolerância',
+                'Entrada de outra O.S.',
+                'Intervalo',
+            ];
+            return {
+                atalhosRapidos: atalhos,
+                motivosDisponiveis: [...atalhos, 'Falta de Operador', 'Falta de Energia', 'Outros'],
+            };
+        }
+
+        if (osCol === 'setup') {
+            if (osSector === 'EDM_FIO') {
+                const atalhos = [
+                    'Ajuste de Zero / Referência',
+                    'Troca de Resina / Filtro',
+                    'Falta de Material / Fixação',
+                    'Entrada de outra O.S.',
+                ];
+                return {
+                    atalhosRapidos: atalhos,
+                    motivosDisponiveis: [
+                        ...atalhos,
+                        'Troca de Insumo',
+                        'Aguardando Programa / Desenho',
+                        'Manutenção Corretiva',
+                        'Intervalo',
+                        'Falta de Energia',
+                        'Falta de Operador',
+                        'Outros',
+                    ],
+                };
+            }
+            const atalhos = [
+                'Ajuste de Offset / Zero',
+                'Troca de Ferramenta',
+                'Falta de Material / Fixação',
+                'Entrada de outra O.S.',
+            ];
+            return {
+                atalhosRapidos: atalhos,
+                motivosDisponiveis: [
+                    ...atalhos,
+                    'Aguardando Programa / Desenho',
+                    'Troca de Insumo',
+                    'Manutenção Corretiva',
+                    'Intervalo',
+                    'Falta de Energia',
+                    'Falta de Operador',
+                    'Outros',
+                ],
+            };
+        }
+
+        // Em Usinagem / Em Corte
+        if (osSector === 'EDM_FIO') {
+            const atalhos = [
+                'Quebra de Fio',
+                'Troca de Resina / Filtro',
+                'Troca de Insumo',
+                'Ajuste de Parâmetros',
+                'Entrada de outra O.S.',
+                'Falta de Energia',
+            ];
+            return {
+                atalhosRapidos: atalhos,
+                motivosDisponiveis: [
+                    ...atalhos,
+                    'Manutenção Corretiva',
+                    'Intervalo',
+                    'Falta de Operador',
+                    'Outros',
+                ],
+            };
+        }
+
+        const baseSetor = SECTORS[osSector]?.motivosPausa || MOTIVOS_PAUSA_CNC;
+        const atalhos = [
+            'Troca de Inserto',
+            'Troca de Ferramenta',
+            'Quebra de Ferramenta',
+            'Ajuste de Offset / Zero',
+            'Entrada de outra O.S.',
+            'Envio Tratamento Térmico (Ext.)',
+        ];
+        const extras = baseSetor.filter((m) => !atalhos.includes(m));
+        return {
+            atalhosRapidos: atalhos,
+            motivosDisponiveis: [...atalhos, ...extras],
+        };
+    })();
 
     const filteredEstoque = estoqueParaFerramental(estoque || []).filter(item => {
         if (!item.setor || item.setor === 'TODOS' || osSector === 'TODOS') return true;
@@ -71,6 +166,19 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     const [pausaRetroativa, setPausaRetroativa] = useState(false);
     const [horaInicioRetro, setHoraInicioRetro] = useState('');
     const [horaFimRetro, setHoraFimRetro] = useState('');
+    const [pausarOutrasDoOperador, setPausarOutrasDoOperador] = useState(true);
+
+    const operadorAtualOs = (osData?.operador_atual || osData?.operador || '').trim();
+    const outrasOsDoOperador = !operadorAtualOs
+        ? []
+        : [...(kanban?.setup || []), ...(kanban?.emCorte || []), ...(kanban?.afericao || [])]
+            .filter((o) =>
+                o.id !== osData?.id
+                && !o.is_pausado
+                && !o.corte_noturno
+                && o.setor !== 'EXTERNO'
+                && (o.operador_atual || o.operador || '').trim() === operadorAtualOs
+            );
 
     const isAlreadyPaused = osData?.is_pausado;
     const MOTIVOS_FLUXO_PROPRIO = [
@@ -84,6 +192,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     const podeSerRetroativa = !isAlreadyPaused && !!motivo && !MOTIVOS_FLUXO_PROPRIO.includes(motivo);
 
     const maquinaOsNome = osData?.maquina_nome || '';
+    const maqVinculada = maquinaOsNome ? maquinas.find((x) => x.nome === maquinaOsNome) : null;
     const ferramentasNaMaquina = (ferramentasMaquina || []).filter(
         (f) => (f.maquinaNome || f.maquina_nome) === maquinaOsNome || (f.osId || f.os_id) === osData?.id
     );
@@ -143,6 +252,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
         setPausaRetroativa(false);
         setHoraInicioRetro('');
         setHoraFimRetro('');
+        setPausarOutrasDoOperador(true);
     };
 
     const handleSubmit = async (e) => {
@@ -307,11 +417,17 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                 dataRetomada: new Date().toISOString()
             });
         } else {
+            const outrasOsIds = motivo === 'Intervalo' && pausarOutrasDoOperador && outrasOsDoOperador.length > 0
+                ? outrasOsDoOperador
+                    .map((o) => ({ id: o.id, colKey: statusToColKey(o.status) }))
+                    .filter((x) => x.colKey)
+                : [];
             onConfirm({
                 isPausado: true,
                 motivoPausa: motivo,
                 observacaoPausa: obsFinal,
-                dataPausa: new Date().toISOString()
+                dataPausa: new Date().toISOString(),
+                outrasOsIds,
             });
         }
 
@@ -321,100 +437,100 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     if (!osData) return null;
 
     const codigoPeca = osData.codigo_peca;
+    const labelCls = 'block text-[10.5px] font-semibold uppercase tracking-wider text-[#7B808F] mb-1.5';
+    const inputCls = 'w-full px-3 py-2 border border-[#262A33] rounded-[7px] bg-[#111318] text-[13px] text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D] transition-colors';
 
     return (
         <Modal
             isOpen={isOpen}
             onClose={onClose}
-            title={isAlreadyPaused ? `Retomar Produção: ${codigoPeca}` : `Pausar O.S: ${codigoPeca}`}
+            title={isAlreadyPaused ? `Retomar O.S. ${codigoPeca || ''}` : `Pausar O.S. ${codigoPeca || ''}`}
             maxWidth="max-w-md"
         >
             <form onSubmit={handleSubmit} className="space-y-4">
                 {isAlreadyPaused ? (
-                    <div className="bg-[#181B22] border border-[#4A9D74]/30 p-8 rounded-xl text-[#E7E9ED] shadow-xl relative overflow-hidden text-center">
-                        <div className="absolute top-0 left-0 w-full h-1.5 bg-kanban-green"></div>
-                        <h3 className="text-2xl font-bold text-white mb-2 tracking-tight">Deseja Retomar Produção?</h3>
-                        <p className="text-[#7B808F] text-sm">A workstation será reativada e o cronômetro voltará a contar.</p>
+                    <div className="rounded-[9px] border border-[#4A9D74]/35 bg-[rgba(74,157,116,0.08)] p-4 text-center space-y-1">
+                        <h3 className="text-sm font-semibold text-[#E7E9ED]">Retomar produção desta O.S.?</h3>
+                        <p className="text-xs text-[#9DA2AE]">A máquina será reativada e o cronômetro voltará a contar.</p>
                     </div>
                 ) : (
                     <>
-                        <div>
-                            <label className="block text-sm font-bold text-[#E7E9ED] mb-2">Atalhos Rápidos de Usinagem</label>
-                            <div className="flex flex-wrap gap-1.5 mb-3">
-                                {[
-                                    'Envio Tratamento Térmico (Ext.)',
-                                    'Troca de Inserto',
-                                    'Ajuste de Offset / Zero',
-                                    'Troca de Ferramenta',
-                                    'Quebra de Ferramenta',
-                                    'Entrada de outra O.S.',
-                                ].map((quickReason) => (
-                                    <button
-                                        key={quickReason}
-                                        type="button"
-                                        onClick={() => setMotivo(quickReason)}
-                                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                                            motivo === quickReason
-                                                ? 'bg-kanban-amber text-[#111318] shadow-md scale-105'
-                                                : quickReason.includes('Térmico')
-                                                ? 'bg-[rgba(201,154,74,0.12)] text-[#C99A4A] border border-[#C99A4A]/40 hover:border-[#C99A4A]'
-                                                : 'bg-[#181B22] text-[#E7E9ED] border border-[#262A33] hover:border-kanban-amber/60 hover:text-[#E7E9ED]'
-                                        }`}
-                                    >
-                                        {quickReason}
-                                    </button>
-                                ))}
+                        <div className="space-y-3">
+                            <div>
+                                <label className={labelCls}>Atalhos rápidos</label>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    {atalhosRapidos.map((quickReason) => {
+                                        const ativo = motivo === quickReason;
+                                        return (
+                                            <button
+                                                key={quickReason}
+                                                type="button"
+                                                onClick={() => setMotivo(quickReason)}
+                                                className={`px-2.5 py-2 rounded-[7px] text-xs font-medium text-left truncate border transition-colors cursor-pointer ${
+                                                    ativo
+                                                        ? 'border-[#D97D3D] bg-[rgba(217,125,61,0.14)] text-[#E7E9ED] font-semibold'
+                                                        : 'border-[#262A33] bg-[#111318] text-[#9DA2AE] hover:border-[#333844] hover:text-[#E7E9ED]'
+                                                }`}
+                                                title={quickReason}
+                                            >
+                                                {quickReason}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             </div>
 
-                            <label className="block text-sm font-bold text-[#E7E9ED] mb-2">Motivo da Pausa *</label>
-                            <AppSelect
-                                value={motivo}
-                                onChange={(e) => setMotivo(e.target.value)}
-                                required
-                                className="w-full p-3 border border-[#262A33] rounded-lg focus:outline-none focus:border-kanban-amber focus:ring-0 bg-[#111318] text-[#E7E9ED] font-bold text-lg [color-scheme:dark]"
-                            >
-                                <option value="" disabled>Selecione um motivo...</option>
-                                <option value="Envio Tratamento Térmico (Ext.)">Envio Tratamento Térmico (Externo)</option>
-                                {MOTIVOS_PAUSA.map(m => (
-                                    <option key={m} value={m}>{m}</option>
-                                ))}
-                            </AppSelect>
+                            <div>
+                                <label className={labelCls}>Motivo da pausa *</label>
+                                <AppSelect
+                                    value={motivo}
+                                    onChange={(e) => setMotivo(e.target.value)}
+                                    required
+                                    className={`${inputCls} [color-scheme:dark]`}
+                                >
+                                    <option value="" disabled>Selecione um motivo…</option>
+                                    {motivosDisponiveis.map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </AppSelect>
+                            </div>
                         </div>
 
                         {motivo === 'Envio Tratamento Térmico (Ext.)' && (
-                            <div className="bg-[rgba(201,154,74,0.12)] border border-[#C99A4A]/40 p-4 rounded-xl space-y-2 text-xs text-[#C99A4A] animate-in fade-in duration-200">
-                                <strong className="text-[#C99A4A] flex items-center gap-1.5 font-bold uppercase text-xs">
-                                    Devolução para Fila Inicial (A Fazer)
-                                </strong>
-                                <p className="leading-relaxed">
-                                    Ao confirmar o envio para Tratamento Térmico externo, esta peça sairá da máquina atual e voltará para a coluna **&quot;A fazer&quot;** com a etiqueta <span className="px-1.5 py-0.5 rounded bg-[rgba(200,85,88,0.12)] text-[#C85558] font-bold border border-[#C85558]/40">[Aguardando Retorno T.T.]</span>.
-                                </p>
-                                <p className="text-[#7B808F] text-[11px]">
-                                    Isso libera a máquina para receber outros componentes e não polui o fluxo ativo de corte da ferramentaria.
+                            <div className="bg-[rgba(201,154,74,0.09)] border border-[#C99A4A]/35 p-3 rounded-[9px] space-y-1.5 text-xs text-[#DFB262]">
+                                <strong className="block text-[11px] uppercase tracking-wider">Devolução para fila (A fazer)</strong>
+                                <p className="text-[#D8DCE3] leading-relaxed">
+                                    A peça sairá da máquina atual e voltará para <strong>A fazer</strong> com a etiqueta <span className="px-1.5 py-0.5 rounded bg-[rgba(200,85,88,0.14)] text-[#C85558] font-semibold border border-[#C85558]/35 text-[10.5px]">Aguardando T.T.</span>, liberando a máquina.
                                 </p>
                             </div>
                         )}
 
                         {motivo === 'Outros' && (
                             <div>
-                                <label className="block text-sm font-bold text-[#E7E9ED] mb-2">Observação Adicional *</label>
+                                <label className={labelCls}>Detalhe do motivo *</label>
                                 <textarea
                                     value={observacao}
                                     onChange={(e) => setObservacao(e.target.value)}
                                     required
-                                    rows={3}
-                                    placeholder="Detalhe o motivo da pausa..."
-                                    className="w-full p-3 border border-[#262A33] rounded-lg focus:outline-none focus:border-kanban-amber focus:ring-0 text-[#E7E9ED] text-lg bg-[#111318] placeholder-[#565B68]"
+                                    rows={2}
+                                    placeholder="Detalhe o motivo da pausa…"
+                                    className={`${inputCls} resize-none`}
                                 />
                             </div>
                         )}
 
                         {motivo === 'Quebra de Ferramenta' && (
-                            <div className="bg-[#181B22] border border-[#C85558]/30 p-4 rounded-xl space-y-3.5">
-                                <h4 className="font-semibold text-[#E7E9ED] flex items-center gap-2 text-sm">
-                                    <span className="bg-red-500 text-white px-2 py-0.5 rounded text-[10px] uppercase tracking-widest">Quebra</span>
-                                    Ferramenta + substituição
-                                </h4>
+                            <div className="bg-[#111318] border border-[#C85558]/35 p-3 rounded-[9px] space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#C85558]">
+                                        Quebra + substituição
+                                    </span>
+                                    {maqVinculada && (
+                                        <span className="text-[10.5px] font-mono px-2 py-0.5 rounded border border-[#262A33] bg-[#181B22] text-[#9DA2AE]">
+                                            {maqVinculada.nome}
+                                        </span>
+                                    )}
+                                </div>
 
                                 <div>
                                     <label className="block text-xs font-bold text-[#7B808F] uppercase mb-1">Ferramenta que quebrou *</label>
@@ -513,30 +629,32 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                     </p>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-2.5">
+                                <div className={`grid gap-2.5 ${maqVinculada ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                                    {!maqVinculada && (
+                                        <div>
+                                            <label className={labelCls}>Máquina *</label>
+                                            <AppSelect
+                                                value={ferramentaMaquina}
+                                                onChange={(e) => setFerramentaMaquina(e.target.value)}
+                                                className={`${inputCls} [color-scheme:dark]`}
+                                                required
+                                            >
+                                                <option value="" disabled>Selecione…</option>
+                                                {filteredMaquinas.map((m) => (
+                                                    <option key={m.id} value={m.id}>{m.nome}</option>
+                                                ))}
+                                            </AppSelect>
+                                        </div>
+                                    )}
                                     <div>
-                                        <label className="block text-xs font-bold text-[#7B808F] uppercase mb-1">Máquina *</label>
-                                        <AppSelect
-                                            value={ferramentaMaquina}
-                                            onChange={(e) => setFerramentaMaquina(e.target.value)}
-                                            className="w-full p-2 border border-[#262A33] rounded-lg text-xs font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
-                                            required
-                                        >
-                                            <option value="" disabled>Selecione...</option>
-                                            {filteredMaquinas.map((m) => (
-                                                <option key={m.id} value={m.id}>{m.nome}</option>
-                                            ))}
-                                        </AppSelect>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-[#7B808F] uppercase mb-1">Operador *</label>
+                                        <label className={labelCls}>Operador *</label>
                                         <AppSelect
                                             value={ferramentaOperador}
                                             onChange={(e) => setFerramentaOperador(e.target.value)}
-                                            className="w-full p-2 border border-[#262A33] rounded-lg text-xs font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
+                                            className={`${inputCls} [color-scheme:dark]`}
                                             required
                                         >
-                                            <option value="" disabled>Operador...</option>
+                                            <option value="" disabled>Operador…</option>
                                             {filteredOperadores.map((o) => (
                                                 <option key={o.id} value={o.nome}>{o.nome}</option>
                                             ))}
@@ -544,45 +662,28 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                     </div>
                                 </div>
 
-                                <div className="flex items-start gap-2 bg-[#111318]/80 border border-[#262A33] rounded-lg p-3">
+                                <label className="flex items-start gap-2 bg-[#181B22] border border-[#262A33] rounded-[7px] p-2.5 cursor-pointer">
                                     <input
                                         id="quebraRetroativo"
                                         type="checkbox"
                                         checked={quebraRetroativo}
                                         onChange={(e) => setQuebraRetroativo(e.target.checked)}
-                                        className="mt-1 w-4 h-4 rounded border-[#333844] bg-[#181B22] text-kanban-amber focus:ring-kanban-amber"
+                                        className="mt-0.5 w-3.5 h-3.5 rounded accent-[#D97D3D]"
                                     />
-                                    <div>
-                                        <label htmlFor="quebraRetroativo" className="text-xs font-bold text-[#E7E9ED]">
-                                            Registrar tempo retroativo (operador trocou antes e lançou depois)
-                                        </label>
-                                        <p className="text-[11px] text-[#565B68] mt-0.5">
-                                            Desconta o período da parada sem pausar a O.S. agora (aceita virada de meia-noite).
-                                        </p>
-                                    </div>
-                                </div>
+                                    <span className="text-[11.5px] text-[#D8DCE3] leading-snug">
+                                        <strong>Essa quebra já aconteceu antes</strong> — informe o horário para descontar do tempo sem pausar agora.
+                                    </span>
+                                </label>
 
                                 {quebraRetroativo && (
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-2 gap-2.5">
                                         <div>
-                                            <label className="block text-xs font-bold text-[#7B808F] mb-1">Início da parada</label>
-                                            <input
-                                                type="time"
-                                                value={horaInicioQuebra}
-                                                onChange={(e) => setHoraInicioQuebra(e.target.value)}
-                                                required
-                                                className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber"
-                                            />
+                                            <label className={labelCls}>Início</label>
+                                            <input type="time" value={horaInicioQuebra} onChange={(e) => setHoraInicioQuebra(e.target.value)} required className={`${inputCls} font-mono [color-scheme:dark]`} />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-bold text-[#7B808F] mb-1">Retorno à usinagem</label>
-                                            <input
-                                                type="time"
-                                                value={horaFimQuebra}
-                                                onChange={(e) => setHoraFimQuebra(e.target.value)}
-                                                required
-                                                className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber"
-                                            />
+                                            <label className={labelCls}>Retorno</label>
+                                            <input type="time" value={horaFimQuebra} onChange={(e) => setHoraFimQuebra(e.target.value)} required className={`${inputCls} font-mono [color-scheme:dark]`} />
                                         </div>
                                     </div>
                                 )}
@@ -590,22 +691,25 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                         )}
 
                         {motivo === 'Troca de Ferramenta' && (
-                            <div className="bg-[#181B22] border border-kanban-amber/30 p-4 rounded-xl space-y-4">
-                                <h4 className="font-semibold text-[#E7E9ED] flex items-center gap-2">
-                                    <span className="bg-kanban-amber text-[#111318] px-2 py-1 rounded text-xs uppercase tracking-widest">Setup</span>
-                                    Nova ferramenta na máquina
-                                </h4>
-                                <p className="text-[11px] text-[#565B68]">
-                                    Setup físico no torno (fim de ciclo ou nova OP). Troca automática do magazine não entra aqui — leva segundos e não vale pausar.
-                                </p>
+                            <div className="bg-[#111318] border border-[#D97D3D]/35 p-3 rounded-[9px] space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D97D3D]">
+                                        Nova ferramenta na máquina
+                                    </span>
+                                    {maqVinculada && (
+                                        <span className="text-[10.5px] font-mono px-2 py-0.5 rounded border border-[#262A33] bg-[#181B22] text-[#9DA2AE]">
+                                            {maqVinculada.nome}
+                                        </span>
+                                    )}
+                                </div>
 
                                 {ferramentasNaMaquina.length > 0 && (
                                     <div>
-                                        <label className="block text-sm font-bold text-[#7B808F] mb-1">Ferramenta que saiu (fim de ciclo)</label>
+                                        <label className={labelCls}>Ferramenta que saiu (opc.)</label>
                                         <AppSelect
                                             value={ferramentaSaiuId}
                                             onChange={(e) => setFerramentaSaiuId(e.target.value)}
-                                            className="w-full p-2 border border-[#262A33] rounded-lg text-[#E7E9ED] bg-[#111318] [color-scheme:dark]"
+                                            className={`${inputCls} [color-scheme:dark]`}
                                         >
                                             <option value="">Não informar</option>
                                             {ferramentasNaMaquina.map((f) => (
@@ -618,14 +722,14 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                 )}
 
                                 <div>
-                                    <label className="block text-sm font-bold text-[#7B808F] mb-1">Ferramenta que entrou *</label>
+                                    <label className={labelCls}>Ferramenta que entrou *</label>
                                     <AppSelect
                                         value={ferramentaEstoqueId}
                                         onChange={(e) => setFerramentaEstoqueId(e.target.value)}
-                                        className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]"
+                                        className={`${inputCls} [color-scheme:dark]`}
                                         required
                                     >
-                                        <option value="" disabled>Selecione a ferramenta...</option>
+                                        <option value="" disabled>Selecione a ferramenta…</option>
                                         {filteredEstoque.map((item) => {
                                             const saldo = qtdEstoque(item);
                                             const semSaldo = baixarEstoqueTroca && saldo < 1;
@@ -637,136 +741,129 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                         })}
                                     </AppSelect>
                                 </div>
-                                <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#111318] border border-[#262A33] text-xs text-[#E7E9ED] cursor-pointer">
+
+                                <label className="flex items-start gap-2 p-2.5 rounded-[7px] bg-[#181B22] border border-[#262A33] text-[11.5px] text-[#D8DCE3] cursor-pointer leading-snug">
                                     <input
                                         type="checkbox"
                                         checked={baixarEstoqueTroca}
                                         onChange={(e) => setBaixarEstoqueTroca(e.target.checked)}
-                                        className="mt-0.5 accent-[#D97D3D]"
+                                        className="mt-0.5 w-3.5 h-3.5 accent-[#D97D3D]"
                                     />
                                     <span>
-                                        <strong>Retirei 1 unidade nova do estoque</strong> (dar baixa). Deixe desmarcado se for ferramenta reutilizável já em uso.
+                                        <strong>Retirei 1 unidade nova do estoque</strong> (dar baixa). Desmarcado = ferramenta já em uso.
                                     </span>
                                 </label>
-                                <div className="grid grid-cols-2 gap-3">
+
+                                <div className={`grid gap-2.5 ${maqVinculada ? 'grid-cols-2' : 'grid-cols-3'}`}>
                                     <div>
-                                        <label className="block text-sm font-bold text-[#7B808F] mb-1">Posição / T</label>
-                                        <input type="text" placeholder="T02" value={trocaSlot} onChange={(e) => setTrocaSlot(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg text-[#E7E9ED] bg-[#111318]" />
+                                        <label className={labelCls}>Posição / T</label>
+                                        <input type="text" placeholder="T02" value={trocaSlot} onChange={(e) => setTrocaSlot(e.target.value)} className={inputCls} />
                                     </div>
+                                    {!maqVinculada && (
+                                        <div>
+                                            <label className={labelCls}>Máquina *</label>
+                                            <AppSelect value={ferramentaMaquina} onChange={(e) => setFerramentaMaquina(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
+                                                <option value="" disabled>Selecione…</option>
+                                                {filteredMaquinas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                                            </AppSelect>
+                                        </div>
+                                    )}
                                     <div>
-                                        <label className="block text-sm font-bold text-[#7B808F] mb-1">Máquina *</label>
-                                        <AppSelect value={ferramentaMaquina} onChange={(e) => setFerramentaMaquina(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
-                                            <option value="" disabled>Selecione...</option>
-                                            {filteredMaquinas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                                        <label className={labelCls}>Operador *</label>
+                                        <AppSelect value={ferramentaOperador} onChange={(e) => setFerramentaOperador(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
+                                            <option value="" disabled>Quem montou…</option>
+                                            {filteredOperadores.map((o) => <option key={o.id} value={o.nome}>{o.nome}</option>)}
                                         </AppSelect>
                                     </div>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-bold text-[#7B808F] mb-1">Operador *</label>
-                                    <AppSelect value={ferramentaOperador} onChange={(e) => setFerramentaOperador(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] [color-scheme:dark]" required>
-                                        <option value="" disabled>Quem montou...</option>
-                                        {filteredOperadores.map((o) => <option key={o.id} value={o.nome}>{o.nome}</option>)}
-                                    </AppSelect>
                                 </div>
                             </div>
                         )}
 
                         {motivo === 'Falta de Energia' && (
-                            <div className="bg-[#181B22] border border-[#262A33] p-4 rounded-xl space-y-4">
-                                <h4 className="font-semibold text-[#E7E9ED] flex items-center gap-2">
-                                    <span className="bg-[#C85558] text-white px-2 py-1 rounded text-xs uppercase tracking-widest">Atenção</span>
-                                    Registro de Horário Retrospectivo
-                                </h4>
-                                <div className="grid grid-cols-2 gap-4">
+                            <div className="bg-[#111318] border border-[#C85558]/35 p-3 rounded-[9px] space-y-3">
+                                <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#C85558]">
+                                    Período sem energia
+                                </span>
+                                <div className="grid grid-cols-2 gap-2.5">
                                     <div>
-                                        <label className="block text-sm font-bold text-[#7B808F] mb-1">Hora Inicial</label>
-                                        <input
-                                            type="time"
-                                            value={horaInicioEnergia}
-                                            onChange={(e) => setHoraInicioEnergia(e.target.value)}
-                                            required
-                                            className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber"
-                                        />
+                                        <label className={labelCls}>Início</label>
+                                        <input type="time" value={horaInicioEnergia} onChange={(e) => setHoraInicioEnergia(e.target.value)} required className={`${inputCls} font-mono [color-scheme:dark]`} />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-bold text-[#7B808F] mb-1">Hora de Retorno</label>
-                                        <input
-                                            type="time"
-                                            value={horaFimEnergia}
-                                            onChange={(e) => setHoraFimEnergia(e.target.value)}
-                                            required
-                                            className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber"
-                                        />
+                                        <label className={labelCls}>Retorno</label>
+                                        <input type="time" value={horaFimEnergia} onChange={(e) => setHoraFimEnergia(e.target.value)} required className={`${inputCls} font-mono [color-scheme:dark]`} />
                                     </div>
                                 </div>
-
-                                <div className="mt-3 flex items-start gap-2 bg-[#111318]/80 border border-[#262A33] rounded-lg p-3">
+                                <label className="flex items-start gap-2 bg-[#181B22] border border-[#262A33] rounded-[7px] p-2.5 cursor-pointer">
                                     <input
                                         id="aplicarGlobalEnergia"
                                         type="checkbox"
                                         checked={aplicarGlobal}
                                         onChange={(e) => setAplicarGlobal(e.target.checked)}
-                                        className="mt-1 w-4 h-4 rounded border-[#333844] bg-[#181B22] text-kanban-amber focus:ring-kanban-amber"
+                                        className="mt-0.5 w-3.5 h-3.5 accent-[#D97D3D]"
                                     />
-                                    <div>
-                                        <label htmlFor="aplicarGlobalEnergia" className="text-xs font-bold text-[#E7E9ED]">
-                                            Deseja registrar esta falta de energia para todo o sistema?
-                                        </label>
-                                        <p className="text-[11px] text-[#565B68] mt-0.5">
-                                            Aplica este mesmo período de parada a todas as O.S. ativas em Set-up, Corte e Aferição.
-                                        </p>
-                                    </div>
-                                </div>
+                                    <span className="text-[11.5px] text-[#D8DCE3] leading-snug">
+                                        <strong>Aplicar a todas as O.S. ativas</strong> (desconta o mesmo período em toda a fábrica).
+                                    </span>
+                                </label>
                             </div>
                         )}
 
                         {isMotivoTrocaInsumo && (() => {
-                            const maqSel = maquinas.find((m) => m.id === trocaMaquina);
+                            const maqSel = maqVinculada || maquinas.find((m) => m.id === trocaMaquina);
                             const setorSel = maqSel ? normalizarSetorId(maqSel.setor || maqSel.tipo || osSector) : osSector;
                             const insumosDisponiveis = filtrarInsumosParaMaquina(estoque, setorSel).filter((i) => qtdEstoque(i) > 0);
                             const itemSel = estoque.find((i) => i.id === trocaInsumo);
                             const unSel = unidadeEstoque(itemSel);
                             return (
-                            <div className="bg-[#181B22] border border-[#262A33] p-4 rounded-xl space-y-4">
-                                <h4 className="font-semibold text-kanban-amber flex items-center gap-2">
-                                    <span className="bg-kanban-amber text-[#111318] px-2 py-1 rounded text-xs uppercase tracking-widest">Insumos</span>
-                                    Registro de Troca
-                                </h4>
-
-                                <div>
-                                    <label className="block text-sm font-bold text-[#7B808F] mb-1">Máquina Onde Ocorreu a Troca</label>
-                                    <AppSelect
-                                        value={trocaMaquina}
-                                        onChange={(e) => {
-                                            const novaMaqId = e.target.value;
-                                            setTrocaMaquina(novaMaqId);
-                                            const m = maquinas.find((x) => x.id === novaMaqId);
-                                            const setorM = m ? normalizarSetorId(m.setor || m.tipo || osSector) : osSector;
-                                            if (trocaInsumo) {
-                                                const comp = filtrarInsumosParaMaquina(estoque, setorM);
-                                                if (!comp.some((i) => i.id === trocaInsumo)) setTrocaInsumo('');
-                                            }
-                                        }}
-                                        className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
-                                        required
-                                    >
-                                        <option value="" disabled>Selecione...</option>
-                                        {filteredMaquinas.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                                    </AppSelect>
+                            <div className="bg-[#111318] border border-[#D97D3D]/35 p-3 rounded-[9px] space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D97D3D]">
+                                        Registro de troca de insumo
+                                    </span>
+                                    {maqVinculada && (
+                                        <span className="text-[10.5px] font-mono px-2 py-0.5 rounded border border-[#262A33] bg-[#181B22] text-[#9DA2AE]">
+                                            {maqVinculada.nome}
+                                        </span>
+                                    )}
                                 </div>
 
-                                <div className="grid grid-cols-3 gap-2.5">
+                                {!maqVinculada && (
+                                    <div>
+                                        <label className={labelCls}>Máquina *</label>
+                                        <AppSelect
+                                            value={trocaMaquina}
+                                            onChange={(e) => {
+                                                const novaMaqId = e.target.value;
+                                                setTrocaMaquina(novaMaqId);
+                                                const m = maquinas.find((x) => x.id === novaMaqId);
+                                                const setorM = m ? normalizarSetorId(m.setor || m.tipo || osSector) : osSector;
+                                                if (trocaInsumo) {
+                                                    const comp = filtrarInsumosParaMaquina(estoque, setorM);
+                                                    if (!comp.some((i) => i.id === trocaInsumo)) setTrocaInsumo('');
+                                                }
+                                            }}
+                                            className={`${inputCls} [color-scheme:dark]`}
+                                            required
+                                        >
+                                            <option value="" disabled>Selecione…</option>
+                                            {filteredMaquinas.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                                        </AppSelect>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-3 gap-2">
                                     <div className="col-span-2">
-                                        <label className="block text-sm font-bold text-[#7B808F] mb-1">Insumo Utilizado</label>
-                                        <AppSelect value={trocaInsumo} onChange={e => setTrocaInsumo(e.target.value)} className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]" required>
-                                            <option value="" disabled>Selecione o insumo...</option>
+                                        <label className={labelCls}>Insumo *</label>
+                                        <AppSelect value={trocaInsumo} onChange={e => setTrocaInsumo(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
+                                            <option value="" disabled>Selecione…</option>
                                             {insumosDisponiveis.map(item => (
                                                 <option key={item.id} value={item.id}>{item.nome} ({formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})</option>
                                             ))}
                                         </AppSelect>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-bold text-[#7B808F] mb-1">Qtd. {itemSel ? `(${unSel})` : ''}</label>
+                                        <label className={labelCls}>Qtd. {itemSel ? `(${unSel})` : ''}</label>
                                         <input
                                             type="number"
                                             min={itemSel && unidadePermiteDecimal(unSel) ? '0.001' : '1'}
@@ -774,15 +871,15 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                             value={trocaQtd}
                                             onChange={(e) => setTrocaQtd(e.target.value)}
                                             required
-                                            className="w-full p-2 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber"
+                                            className={`${inputCls} font-mono`}
                                         />
                                     </div>
                                 </div>
 
                                 <div>
-                                    <label className="block text-sm font-bold text-[#7B808F] mb-1">Operador Responsável</label>
-                                    <AppSelect value={trocaOperador} onChange={e => setTrocaOperador(e.target.value)} className="w-full min-h-[48px] p-3 border border-[#262A33] rounded-lg font-bold text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark] touch-manipulation" required>
-                                        <option value="" disabled>Quem efetuou a troca...</option>
+                                    <label className={labelCls}>Operador *</label>
+                                    <AppSelect value={trocaOperador} onChange={e => setTrocaOperador(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
+                                        <option value="" disabled>Quem efetuou a troca…</option>
                                         {filteredOperadores.map(o => <option key={o.id} value={o.nome}>{o.nome}</option>)}
                                     </AppSelect>
                                 </div>
@@ -790,44 +887,63 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                             );
                         })()}
 
+                        {motivo === 'Intervalo' && !pausaRetroativa && outrasOsDoOperador.length > 0 && (
+                            <label className="flex items-start gap-2 bg-[#111318] border border-[#D97D3D]/35 rounded-[9px] p-3 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={pausarOutrasDoOperador}
+                                    onChange={(e) => setPausarOutrasDoOperador(e.target.checked)}
+                                    className="mt-0.5 w-3.5 h-3.5 rounded accent-[#D97D3D]"
+                                />
+                                <div>
+                                    <span className="text-xs font-semibold text-[#E7E9ED] block">
+                                        Pausar também outras {outrasOsDoOperador.length} O.S. de {operadorAtualOs}
+                                    </span>
+                                    <span className="text-[11px] text-[#7B808F] block mt-0.5 font-mono">
+                                        {outrasOsDoOperador.map((o) => o.codigo_peca || 'S/N').join(', ')}
+                                    </span>
+                                </div>
+                            </label>
+                        )}
+
                         {podeSerRetroativa && (
-                            <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-3 space-y-2.5">
+                            <div className="bg-[#111318] border border-[#262A33] rounded-[9px] p-3 space-y-2.5">
                                 <label className="flex items-start gap-2 cursor-pointer">
                                     <input
                                         type="checkbox"
                                         checked={pausaRetroativa}
                                         onChange={(e) => setPausaRetroativa(e.target.checked)}
-                                        className="mt-0.5 w-4 h-4 rounded border-[#333844] bg-[#111318] text-kanban-amber focus:ring-kanban-amber"
+                                        className="mt-0.5 w-3.5 h-3.5 rounded accent-[#D97D3D]"
                                     />
                                     <div>
-                                        <span className="text-xs font-bold text-[#E7E9ED] block">
-                                            Registrar parada retroativa (já aconteceu antes, ex.: madrugada)
+                                        <span className="text-xs font-semibold text-[#E7E9ED] block">
+                                            Essa parada já aconteceu antes
                                         </span>
-                                        <span className="text-[11px] text-[#7B808F] block mt-0.5">
-                                            Desconta o tempo parado do cronômetro sem pausar a O.S. agora. Aceita virada de meia-noite.
+                                        <span className="text-[11px] text-[#7B808F] block mt-0.5 leading-snug">
+                                            Esqueceu de pausar na hora? Informe o início e o retorno para descontar do tempo sem pausar agora.
                                         </span>
                                     </div>
                                 </label>
                                 {pausaRetroativa && (
                                     <div className="grid grid-cols-2 gap-2.5 pt-1">
                                         <div>
-                                            <label className="block text-[11px] font-bold text-[#7B808F] mb-1">Início da parada</label>
+                                            <label className={labelCls}>Início</label>
                                             <input
                                                 type="time"
                                                 value={horaInicioRetro}
                                                 onChange={(e) => setHoraInicioRetro(e.target.value)}
                                                 required
-                                                className="w-full p-2 border border-[#262A33] rounded-lg font-mono font-bold text-sm text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
+                                                className={`${inputCls} font-mono [color-scheme:dark]`}
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-[11px] font-bold text-[#7B808F] mb-1">Retorno à usinagem</label>
+                                            <label className={labelCls}>Retorno</label>
                                             <input
                                                 type="time"
                                                 value={horaFimRetro}
                                                 onChange={(e) => setHoraFimRetro(e.target.value)}
                                                 required
-                                                className="w-full p-2 border border-[#262A33] rounded-lg font-mono font-bold text-sm text-[#E7E9ED] bg-[#111318] focus:outline-none focus:border-kanban-amber [color-scheme:dark]"
+                                                className={`${inputCls} font-mono [color-scheme:dark]`}
                                             />
                                         </div>
                                     </div>
@@ -837,47 +953,53 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
 
                         {(motivo !== '' && motivo !== 'Outros' && motivo !== 'Quebra de Ferramenta' && motivo !== 'Troca de Ferramenta') && (
                             <div>
-                                <label className="block text-sm font-bold text-[#E7E9ED] mb-2">Observação Extra (Opcional)</label>
+                                <label className={labelCls}>Observação (opcional)</label>
                                 <input
                                     type="text"
                                     value={observacao}
                                     onChange={(e) => setObservacao(e.target.value)}
-                                    placeholder="Alguma nota sobre a parada de máquina?"
-                                    className="w-full p-3 border border-[#262A33] rounded-lg focus:outline-none focus:border-kanban-amber focus:ring-0 text-[#E7E9ED] text-lg bg-[#111318] placeholder-[#565B68]"
+                                    placeholder="Alguma nota sobre a parada?"
+                                    className={inputCls}
                                 />
                             </div>
                         )}
 
                         {(motivo === 'Quebra de Ferramenta' || motivo === 'Troca de Ferramenta') && (
                             <div>
-                                <label className="block text-sm font-bold text-[#E7E9ED] mb-2">Observação (opcional)</label>
+                                <label className={labelCls}>Observação (opcional)</label>
                                 <input
                                     type="text"
                                     value={observacao}
                                     onChange={(e) => setObservacao(e.target.value)}
-                                    placeholder={motivo === 'Quebra de Ferramenta' ? 'Ex: quebrou no acabamento OP20...' : 'Ex: montou T03 broca Ø6...'}
-                                    className="w-full p-3 border border-[#262A33] rounded-lg focus:outline-none focus:border-kanban-amber focus:ring-0 text-[#E7E9ED] text-lg bg-[#111318] placeholder-[#565B68]"
+                                    placeholder={motivo === 'Quebra de Ferramenta' ? 'Ex: quebrou no acabamento OP20…' : 'Ex: montou T03 broca Ø6…'}
+                                    className={inputCls}
                                 />
                             </div>
                         )}
                     </>
                 )}
 
-                <div className="pt-6 flex justify-end gap-3 border-t border-[#262A33] mt-8">
-                    <Button type="button" variant="outline" size="lg" onClick={onClose} className="w-1/3">Cancelar</Button>
+                <div className="pt-3.5 flex items-center justify-end gap-2 border-t border-[#262A33]">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="px-3.5 py-2 rounded-[7px] border border-[#262A33] bg-[#111318] hover:border-[#333844] text-xs font-semibold text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer transition-colors"
+                    >
+                        Cancelar
+                    </button>
                     <Button
                         type="submit"
-                        variant={isAlreadyPaused ? "success" : "primary"}
-                        size="lg"
-                        disabled={salvandoTroca}
-                        className="w-2/3 shadow-md"
+                        variant={isAlreadyPaused ? 'success' : 'primary'}
+                        size="sm"
+                        disabled={salvandoTroca || (!isAlreadyPaused && !motivo)}
+                        className="px-4"
                     >
-                        {salvandoTroca ? 'Registrando...' : (isAlreadyPaused ? 'Retomar Produção' : (
+                        {salvandoTroca ? 'Registrando…' : (isAlreadyPaused ? 'Retomar produção' : (
                             motivo === 'Quebra de Ferramenta'
-                                ? (quebraRetroativo ? 'Registrar quebra (retroativo)' : 'Registrar quebra e pausar')
+                                ? (quebraRetroativo ? 'Registrar quebra anterior' : 'Registrar quebra e pausar')
                                 : (motivo === 'Troca de Ferramenta'
                                     ? 'Registrar setup e pausar'
-                                    : (podeSerRetroativa && pausaRetroativa ? 'Registrar parada retroativa' : 'Confirmar Pausa'))
+                                    : (podeSerRetroativa && pausaRetroativa ? 'Lançar parada anterior' : 'Confirmar pausa'))
                         ))}
                     </Button>
                 </div>

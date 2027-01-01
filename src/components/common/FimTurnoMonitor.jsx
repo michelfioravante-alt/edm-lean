@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, Moon, PauseCircle, PlayCircle, AlertTriangle } from 'lucide-react';
 import Modal from './Modal';
 import { useAppStore } from '../../store/useAppStore';
+import { useAuthStore } from '../../store/useAuthStore';
+import { setorPermitido } from '../../constants/roles';
 import { statusToColKey } from '../../constants/cncProcess';
 import {
     statusTurnoAtual,
@@ -26,6 +28,8 @@ export default function FimTurnoMonitor() {
     const togglePausaOrdemServico = useAppStore((s) => s.togglePausaOrdemServico);
     const editOrdemServico = useAppStore((s) => s.editOrdemServico);
     const notificarApp = useAppStore((s) => s.notificarApp);
+    const role = useAuthStore((s) => s.role);
+    const setorPadrao = useAuthStore((s) => s.setorPadrao);
 
     const [agoraMs, setAgoraMs] = useState(Date.now());
     const [horaExtraAte, setHoraExtraAte] = useState(() => getHoraExtraAteMs());
@@ -53,8 +57,12 @@ export default function FimTurnoMonitor() {
             ...(kanban.emCorte || []),
             ...(kanban.afericao || []),
         ];
-        return ativas.filter((o) => !o.is_pausado && !o.corte_noturno && o.setor !== 'EXTERNO');
-    }, [kanban.setup, kanban.emCorte, kanban.afericao]);
+        return ativas.filter((o) => {
+            if (o.is_pausado || o.corte_noturno || o.setor === 'EXTERNO') return false;
+            if (role !== 'admin' && !setorPermitido(setorPadrao, o.setor || 'CNC')) return false;
+            return true;
+        });
+    }, [kanban.setup, kanban.emCorte, kanban.afericao, role, setorPadrao]);
 
     const horaExtraAtiva = Boolean(horaExtraAte && horaExtraAte > agoraMs);
     const alertaAtivo = pendentes.length > 0 && (stTurno.encerrandoEmBreve || stTurno.foraDoTurno);
@@ -205,10 +213,15 @@ export default function FimTurnoMonitor() {
                 <div className="space-y-4">
                     <div className="flex items-start gap-3 rounded-[9px] border border-[#C99A4A]/35 bg-[rgba(201,154,74,0.08)] p-3 text-xs">
                         <Clock className="w-4 h-4 text-[#C99A4A] shrink-0 mt-0.5" />
-                        <p className="text-[#D8DCE3] leading-relaxed">
-                            Há <strong className="text-white">{pendentes.length} O.S.</strong> rodando sem <strong>Corte noturno</strong>.
-                            Pause o que vai parar hoje, ative <strong>Corte noturno</strong> nas máquinas que vão rodar sozinhas ou clique em <strong>Hora Extra</strong> se a equipe vai continuar.
-                        </p>
+                        <div className="space-y-1 text-[#D8DCE3] leading-relaxed">
+                            <p>
+                                Há <strong className="text-white">{pendentes.length} O.S.</strong> rodando sem <strong>Corte noturno</strong>.
+                                Pause o que vai parar hoje, ative <strong>Noturno</strong> nas máquinas que vão rodar sozinhas ou clique em <strong>Hora Extra</strong> se a equipe vai continuar.
+                            </p>
+                            <p className="text-[11px] text-[#9DA2AE]">
+                                Se fechar sem pausar, o cronômetro congela automaticamente no fim do turno.
+                            </p>
+                        </div>
                     </div>
 
                     {/* Lista de O.S. abertas com resolução em 1 clique */}

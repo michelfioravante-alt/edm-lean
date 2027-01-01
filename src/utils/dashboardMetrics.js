@@ -65,7 +65,7 @@ export function ehRefugo(os) {
 }
 
 export function ehPausaFimExpediente(motivo) {
-    return /fim de (expediente|turno)/i.test(String(motivo || '').trim());
+    return /^(fim de (expediente|turno)|intervalo)$/i.test(String(motivo || '').trim());
 }
 
 export function horasPausaOs(os, agoraMs = Date.now()) {

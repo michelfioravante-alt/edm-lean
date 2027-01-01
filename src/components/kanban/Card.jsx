@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { calcularTempoFaseAtual } from '../../utils/manufacturingMath';
 import { formatarHoras } from '../../utils/formatters';
+import { statusTurnoAtual, getHoraExtraAteMs, getTurnosCache } from '../../utils/turnosRelogio';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { kanbanPrecisaProgramar, labelSetor, custoHoraKanban, listarKanbansDoGrupo, horasKanban, etapaAnteriorPendente } from '../../constants/osWorkflow';
@@ -417,9 +418,21 @@ const Card = ({
 
                     {!(columnId === 'aFazer' || columnId === 'concluido') && (
                         <div className="flex items-center justify-between gap-1.5 pt-0.5 text-[11px] text-[#9DA2AE] font-['IBM_Plex_Mono']">
-                            <span className="flex items-center gap-1 min-w-0 truncate" title="Tempo decorrido nesta etapa">
+                            <span className="flex items-center gap-1.5 min-w-0 truncate" title="Tempo decorrido nesta etapa">
                                 <Clock className="w-3 h-3 shrink-0 text-[#565B68]" />
                                 <span className="truncate">{formatarHoras(calcularTempoFaseAtual(data, status, nowMs))}</span>
+                                {!isPausadoFinal
+                                    && !data.corte_noturno
+                                    && osSetor !== 'EXTERNO'
+                                    && statusTurnoAtual(getTurnosCache(), nowMs).foraDoTurno
+                                    && !(getHoraExtraAteMs(nowMs) > nowMs) && (
+                                        <span
+                                            className="px-1.5 py-0.5 rounded text-[9.5px] font-sans font-semibold border border-[#333844] bg-[#1F232B] text-[#9DA2AE] shrink-0"
+                                            title="Cronômetro congelado automaticamente fora do horário do turno"
+                                        >
+                                            Fora do turno
+                                        </span>
+                                    )}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                                 {columnId === 'emCorte' && osSetor !== 'EXTERNO' && (

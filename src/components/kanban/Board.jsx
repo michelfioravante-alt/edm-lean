@@ -227,7 +227,13 @@ export default function Board({ onNavigate }) {
                     }
                 }
             }
-            togglePausaOrdemServico(osData.id, colKey, pauseData);
+            const { outrasOsIds, ...pausaBase } = pauseData || {};
+            togglePausaOrdemServico(osData.id, colKey, pausaBase);
+            if (Array.isArray(outrasOsIds) && outrasOsIds.length > 0) {
+                outrasOsIds.forEach((item) => {
+                    togglePausaOrdemServico(item.id, item.colKey, pausaBase);
+                });
+            }
             setPauseContext(null);
         }
     };
