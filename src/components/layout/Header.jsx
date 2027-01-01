@@ -51,14 +51,9 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                         <div className="w-[26px] h-[26px] rounded-[6px] bg-[#D97D3D] flex items-center justify-center font-['Space_Grotesk'] font-bold text-[#111318] text-[13px] leading-none select-none shrink-0">
                             E
                         </div>
-                        <div className="flex flex-col min-w-0">
-                            <span className="font-['Space_Grotesk'] font-semibold text-[14px] text-[#E7E9ED] tracking-[0.1px] leading-tight truncate">
-                                EDM Lean
-                            </span>
-                            <span className="hidden sm:block text-[9.5px] text-[#565B68] font-medium tracking-[1.2px] uppercase leading-none mt-0.5">
-                                SHOP FLOOR OS
-                            </span>
-                        </div>
+                        <span className="font-['Space_Grotesk'] font-semibold text-[14px] text-[#E7E9ED] tracking-[0.1px] leading-tight truncate">
+                            EDM Lean
+                        </span>
                     </div>
 
                     {nomeEmpresa && (
@@ -149,7 +144,7 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
 
             <ExportarDadosModal open={exportOpen} onClose={() => setExportOpen(false)} />
 
-            <Modal isOpen={calcOpen} onClose={() => setCalcOpen(false)} title="Calculadora EDM (Simulador Rápido)" maxWidth="max-w-lg" noScroll>
+            <Modal isOpen={calcOpen} onClose={() => setCalcOpen(false)} title="Calculadora EDM" maxWidth="max-w-sm" noScroll>
                 <CalculadoraTempoModal onClose={() => setCalcOpen(false)} />
             </Modal>
 

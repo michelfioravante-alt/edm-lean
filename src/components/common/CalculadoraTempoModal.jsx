@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import Button from './Button';
-import { Calculator, Plus } from 'lucide-react';
+import { Plus, X, Clock } from 'lucide-react';
 import { calcularTempoPorPasses } from '../../utils/calculadoraEdm';
 import { useAppStore } from '../../store/useAppStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import { formatarMoedaBRL } from '../../utils/formatters';
 
+const inputCls = 'w-full px-3 py-2 border border-[#262A33] bg-[#111318] rounded-[7px] text-[13px] font-mono text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D] transition-colors';
+const labelCls = 'block text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] mb-1.5';
+
 export default function CalculadoraTempoModal({ onCalculate, onClose, initialQuantidade = 1 }) {
-    const custoHoraEdm = useAppStore((s) => Number(s.configuracoesGlobais?.custoHoraEdm) || 120);
+    const isAdmin = useAuthStore((s) => s.role === 'admin');
+    const custoHoraEdm = useAppStore((s) => Number(s.configuracoesGlobais?.custoHoraEdm) || 0);
     const [perimetro, setPerimetro] = useState('');
     const [passes, setPasses] = useState([{ id: 1, rendimento: '' }]);
     const [percentual, setPercentual] = useState(100);
@@ -30,93 +35,109 @@ export default function CalculadoraTempoModal({ onCalculate, onClose, initialQua
 
     const handleRemovePass = (id) => {
         if (passes.length > 1) {
-            setPasses(passes.filter(p => p.id !== id));
+            setPasses(passes.filter((p) => p.id !== id));
         }
     };
 
     const handleRendimentoChange = (id, value) => {
-        setPasses(passes.map(p => p.id === id ? { ...p, rendimento: value } : p));
+        setPasses(passes.map((p) => (p.id === id ? { ...p, rendimento: value } : p)));
     };
 
     const handleApply = () => {
-        onCalculate(resultado.horas, resultado.minutos, parseInt(quantidade) || 1);
+        onCalculate(resultado.horas, resultado.minutos, parseInt(quantidade, 10) || 1);
     };
+
+    const custoEstimado = ((resultado.totalMinutos || 0) / 60) * custoHoraEdm;
 
     return (
         <div className="space-y-4">
-            <div className="flex bg-[#181B22] p-3 rounded-xl items-center gap-4 border border-[#333844]">
-                <div className="bg-kanban-amber text-[#111318] p-2 rounded-lg shadow-sm">
-                    <Calculator className="w-8 h-8" />
-                </div>
-                <div>
-                    <h4 className="font-semibold text-base sm:text-lg text-[#E7E9ED]">Assistente de cálculo</h4>
-                    <p className="font-semibold text-xs sm:text-sm text-[#7B808F] mt-1">Soma de tempos por passes (mm/min).</p>
-                </div>
-            </div>
+            <p className="text-xs text-[#7B808F]">
+                Soma o tempo estimado de corte a fio pelo perímetro da peça e velocidade de cada passe (mm/min).
+            </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-[1fr_84px] gap-2.5">
                 <div>
-                    <label className="block text-sm font-bold text-[#E7E9ED] mb-1.5">Perímetro Unitário (mm)</label>
+                    <label className={labelCls}>Perímetro (mm)</label>
                     <input
+                        autoFocus
                         type="number"
                         value={perimetro}
                         onChange={(e) => setPerimetro(e.target.value)}
                         min="0"
                         step="0.1"
-                        className="w-full px-3 py-2 border border-[#333844] bg-[#111318] rounded-lg focus:outline-none focus:border-kanban-amber focus:ring-0 text-[#E7E9ED] font-semibold text-lg placeholder-[#565B68]"
+                        className={inputCls}
                         placeholder="Ex: 150.5"
                     />
                 </div>
                 <div>
-                    <label className="block text-sm font-bold text-[#E7E9ED] mb-1.5">Qtd. Peças no Lote</label>
+                    <label className={labelCls}>Qtd.</label>
                     <input
                         type="number"
                         value={quantidade}
                         onChange={(e) => setQuantidade(e.target.value)}
                         min="1"
-                        className="w-full px-3 py-2 border border-[#333844] bg-[#111318] rounded-lg focus:outline-none focus:border-kanban-amber focus:ring-0 text-[#E7E9ED] font-semibold text-lg placeholder-[#565B68]"
+                        className={`${inputCls} text-center`}
                     />
                 </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-1.5">
                 <div className="flex justify-between items-center">
-                    <label className="block text-sm font-bold text-[#E7E9ED]">Cortes Esperados (mm/min)</label>
+                    <label className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F]">
+                        Velocidade por passe (mm/min)
+                    </label>
                     {passes.length < 3 && (
                         <button
                             type="button"
                             onClick={handleAddPass}
-                            className="text-sm text-kanban-amber hover:text-[#D97D3D] font-semibold flex items-center gap-1 transition-colors bg-kanban-amber/10 hover:bg-kanban-amber/20 px-3 py-1.5 rounded-md"
+                            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
                         >
-                            <Plus className="w-4 h-4" />
-                            Novo Passe ({passes.length}/3)
+                            <Plus className="w-3 h-3" />
+                            Passe ({passes.length}/3)
                         </button>
                     )}
                 </div>
 
-                {passes.map((passo, index) => (
-                    <div key={passo.id} className="flex items-center gap-3 bg-[#181B22] p-2 rounded-lg border border-[#333844] shadow-sm">
-                        <span className="font-bold text-[#7B808F] w-20">Passe {index + 1}</span>
-                        <input
-                            type="text"
-                            inputMode="decimal"
-                            value={passo.rendimento}
-                            onChange={(e) => handleRendimentoChange(passo.id, e.target.value)}
-                            className="flex-1 px-3 py-1.5 border border-[#333844] bg-[#111318] rounded-lg focus:outline-none focus:border-kanban-amber focus:ring-0 text-[#E7E9ED] text-base font-bold placeholder-[#565B68]"
-                            placeholder="Veloc. (Ex: 2.5)"
-                        />
-                    </div>
-                ))}
+                <div className="grid grid-cols-3 gap-2">
+                    {passes.map((passo, index) => (
+                        <div key={passo.id} className="relative">
+                            <span className="block text-[9.5px] font-medium text-[#565B68] mb-1">
+                                Passe {index + 1}
+                            </span>
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                value={passo.rendimento}
+                                onChange={(e) => handleRendimentoChange(passo.id, e.target.value)}
+                                className={`${inputCls} px-2.5 py-1.5 ${passes.length > 1 ? 'pr-6' : ''}`}
+                                placeholder="2.5"
+                            />
+                            {passes.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleRemovePass(passo.id)}
+                                    className="absolute right-1.5 bottom-2 text-[#565B68] hover:text-[#C85558] cursor-pointer"
+                                    title="Remover passe"
+                                >
+                                    <X className="w-3 h-3" />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                </div>
             </div>
 
             <div
-                className="pt-2"
+                className="rounded-[8px] border border-[#262A33] bg-[#111318] p-3 space-y-2"
                 onTouchStart={() => document.activeElement?.blur?.()}
-                onClick={() => document.activeElement?.blur?.()}
             >
-                <div className="flex justify-between items-end mb-2">
-                    <label className="block text-sm font-bold text-[#E7E9ED]">Corte Global (Redução de Eficiência)</label>
-                    <span className="text-base text-kanban-amber font-semibold bg-kanban-amber/10 px-2 py-1 rounded">{percentual}%</span>
+                <div className="flex justify-between items-center">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F]">
+                        Eficiência global de corte
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-[#D97D3D] bg-[#D97D3D]/12 border border-[#D97D3D]/30 px-2 py-0.5 rounded">
+                        {percentual}%
+                    </span>
                 </div>
                 <input
                     type="range"
@@ -125,31 +146,44 @@ export default function CalculadoraTempoModal({ onCalculate, onClose, initialQua
                     step="5"
                     value={percentual}
                     onChange={(e) => setPercentual(e.target.value)}
-                    className="w-full h-3 bg-[#1F232B] rounded-lg appearance-none cursor-pointer accent-kanban-amber transition-all"
+                    className="w-full h-1.5 bg-[#1F232B] rounded-lg appearance-none cursor-pointer accent-[#D97D3D]"
                 />
-                <div className="flex justify-between text-xs font-bold text-[#565B68] mt-2">
+                <div className="flex justify-between text-[10px] text-[#565B68]">
                     <span>Lento (10%)</span>
                     <span>Pleno (100%)</span>
                 </div>
             </div>
 
-            <div className="bg-[#181B22] border-2 border-[#333844] rounded-xl p-4 flex flex-wrap justify-between items-center gap-3 shadow-lg mt-4">
-                <div className="flex flex-col">
-                    <span className="text-sm font-bold text-[#E7E9ED] mb-0.5">Tempo Total Estimado (Lote):</span>
-                    <span className="text-xs text-[#7B808F]">
-                        {passes.length > 1 ? `${passes.length} passes p/ ${quantidade} peça(s) · ` : ''}
-                        Custo est. EDM: <strong className="text-[#4A9D74]">{formatarMoedaBRL(((resultado.totalMinutos || 0) / 60) * custoHoraEdm)}</strong>
-                    </span>
+            <div className="rounded-[9px] border border-[#262A33] bg-[#111318] px-3.5 py-3 flex items-center justify-between gap-3">
+                <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] flex items-center gap-1.5">
+                        <Clock className="w-3 h-3 text-[#D97D3D]" /> Tempo total estimado
+                    </div>
+                    <div className="text-[11px] text-[#7B808F] mt-0.5">
+                        {passes.length} {passes.length === 1 ? 'passe' : 'passes'} · {quantidade || 1} {(Number(quantidade) || 1) === 1 ? 'peça' : 'peças'}
+                        {isAdmin && custoHoraEdm > 0 && (
+                            <>
+                                {' · '}
+                                <span className="font-mono text-[#4A9D74] font-semibold">
+                                    {formatarMoedaBRL(custoEstimado)}
+                                </span>
+                            </>
+                        )}
+                    </div>
                 </div>
-                <span className="text-2xl font-semibold text-white bg-[#1F232B] border-2 border-[#333844] px-4 py-1.5 rounded-lg shadow-inner">
+                <span className="font-mono text-xl font-semibold text-[#E7E9ED] tabular-nums">
                     {resultado.horas}h {resultado.minutos.toString().padStart(2, '0')}m
                 </span>
             </div>
 
-            <div className="pt-4 flex justify-end gap-3 border-t border-[#262A33] mt-5">
-                <Button variant="outline" size="md" onClick={onClose} className={onCalculate ? 'w-1/3' : 'w-full'}>Fechar</Button>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+                    Fechar
+                </Button>
                 {onCalculate && (
-                    <Button variant="primary" size="md" onClick={handleApply} className="w-2/3 shadow-md">Aplicar na Ordem</Button>
+                    <Button type="button" variant="primary" size="sm" onClick={handleApply}>
+                        Aplicar na O.S.
+                    </Button>
                 )}
             </div>
         </div>

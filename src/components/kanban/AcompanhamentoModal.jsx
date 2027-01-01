@@ -380,8 +380,8 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                         </button>
                     </div>
 
-                    {/* Corpo das abas com altura mínima fixa para o topo do modal não saltar ao trocar de aba */}
-                    <div className="min-h-[320px]">
+                    {/* Corpo das abas com altura fixa para o topo do modal nunca se mexer ao trocar de aba */}
+                    <div className="h-[430px] overflow-y-auto custom-scrollbar pr-0.5">
                     {/* ==================== ABA 1: RESUMO (2 COLUNAS COMPACTAS) ==================== */}
                     {aba === 'resumo' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">

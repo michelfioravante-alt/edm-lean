@@ -47,33 +47,6 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                     : 'w-64 -translate-x-full md:w-0 md:translate-x-0 md:border-r-0 opacity-0 pointer-events-none overflow-hidden'
             }`}
         >
-            {/* Perfil Compacto do Usuário + Botão Esconder */}
-            <div className="p-3.5 bg-[#181B22]/60 border-b border-[#262A33] flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[7px] bg-[#1F232B] border border-[#333844] flex items-center justify-center font-semibold text-xs text-[#E7E9ED] shrink-0 font-['Space_Grotesk']">
-                    {user?.email ? user.email.charAt(0).toUpperCase() : (isAdmin ? 'G' : 'P')}
-                </div>
-                <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-[#E7E9ED] truncate leading-tight">
-                        {user?.email || (isAdmin ? 'Gestor' : 'Programador')}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-1">
-                        <span className={`inline-flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[5px] border ${roleBadge.classes}`}>
-                            <RoleIcon className="w-2.5 h-2.5" />
-                            {roleBadge.label}
-                        </span>
-                    </div>
-                </div>
-                <button
-                    type="button"
-                    onClick={onClose}
-                    className="p-1.5 hover:bg-[#1F232B] rounded-[6px] text-[#7B808F] hover:text-[#E7E9ED] transition-colors cursor-pointer shrink-0"
-                    aria-label="Esconder menu lateral"
-                    title="Esconder menu"
-                >
-                    <PanelLeftClose className="h-4 w-4" />
-                </button>
-            </div>
-
             {/* Lista de Navegação Categorizada */}
             <nav className="p-3 space-y-4 flex-1 overflow-y-auto custom-scrollbar">
 
@@ -237,17 +210,33 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                 )}
             </nav>
 
-            {/* Footer and Logout */}
-            <div className="p-3 border-t border-[#262A33] bg-[#181B22] safe-area-bottom">
+            {/* Footer: Perfil do Usuário + Logout */}
+            <div className="p-3 border-t border-[#262A33] bg-[#181B22] safe-area-bottom space-y-2.5">
+                <div className="flex items-center gap-2.5 px-1">
+                    <div className="w-8 h-8 rounded-[7px] bg-[#1F232B] border border-[#333844] flex items-center justify-center font-semibold text-xs text-[#E7E9ED] shrink-0 font-['Space_Grotesk']">
+                        {user?.email ? user.email.charAt(0).toUpperCase() : (isAdmin ? 'G' : 'P')}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-[#E7E9ED] truncate leading-tight" title={user?.email || undefined}>
+                            {user?.email || (isAdmin ? 'Gestor' : 'Programador')}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-1">
+                            <span className={`inline-flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-[5px] border ${roleBadge.classes}`}>
+                                <RoleIcon className="w-2.5 h-2.5" />
+                                {roleBadge.label}
+                            </span>
+                        </div>
+                    </div>
+                </div>
                 <button
                     type="button"
                     onClick={() => logout()}
-                    className="w-full flex items-center gap-2 justify-center p-2.5 rounded-[7px] transition-colors font-medium text-xs border border-[#333844] bg-[#111318] text-[#7B808F] hover:text-[#C85558] hover:border-[#C85558]/40 active:scale-[0.98] cursor-pointer"
+                    className="w-full flex items-center gap-2 justify-center p-2 rounded-[7px] transition-colors font-medium text-xs border border-[#333844] bg-[#111318] text-[#7B808F] hover:text-[#C85558] hover:border-[#C85558]/40 active:scale-[0.98] cursor-pointer"
                 >
                     <LogOut className="w-3.5 h-3.5" />
                     Sair do Sistema
                 </button>
-                <div className="text-[10px] text-center text-[#565B68] mt-2.5 font-mono">
+                <div className="text-[10px] text-center text-[#565B68] font-mono">
                     EDM LEAN &copy; 2026
                 </div>
             </div>

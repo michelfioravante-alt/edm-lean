@@ -25,13 +25,13 @@ export default function Modal({
     if (!isOpen) return null;
 
     return createPortal(
-        <div className={`fixed inset-0 ${overlayClassName} flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/70 backdrop-blur-sm`}>
+        <div className={`fixed inset-0 ${overlayClassName} flex items-end sm:items-start justify-center p-0 sm:px-6 sm:pt-[7vh] sm:pb-6 bg-black/70 backdrop-blur-sm`}>
             <div
                 className="absolute inset-0"
                 onClick={onClose}
             />
 
-            <div className={`relative z-10 bg-[#181B22] border border-[#262A33] rounded-t-[12px] sm:rounded-[10px] shadow-[0_20px_50px_rgba(0,0,0,0.7)] w-full ${maxWidth} flex flex-col ${noScroll ? 'max-h-[95dvh] sm:max-h-none' : 'max-h-[92dvh] sm:max-h-[85vh]'} shrink-0 overflow-hidden animate-modal-in`}>
+            <div className={`relative z-10 bg-[#181B22] border border-[#262A33] rounded-t-[12px] sm:rounded-[10px] shadow-[0_20px_50px_rgba(0,0,0,0.7)] w-full ${maxWidth} flex flex-col ${noScroll ? 'max-h-[95dvh] sm:max-h-[88vh]' : 'max-h-[92dvh] sm:max-h-[86vh]'} shrink-0 overflow-hidden animate-modal-in`}>
                 {title && (
                     <div className="flex justify-between items-center px-4 py-2.5 sm:px-5 sm:py-3 border-b border-[#262A33] bg-[#1F232B] shrink-0">
                         <h3 className="font-['Space_Grotesk'] text-base font-semibold text-[#E7E9ED] pr-2 leading-tight truncate">{title}</h3>

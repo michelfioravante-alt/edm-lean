@@ -257,15 +257,8 @@ export default function HomeGerente({ onNavigate }) {
                     <div className="flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            onClick={() => irCarteira('todas')}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-semibold cursor-pointer"
-                        >
-                            Ordens de Serviço
-                        </button>
-                        <button
-                            type="button"
                             onClick={() => setNovaOs(true)}
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] text-[#111318] text-xs font-semibold cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
                         >
                             <Plus className="w-4 h-4" /> Nova O.S.
                         </button>
