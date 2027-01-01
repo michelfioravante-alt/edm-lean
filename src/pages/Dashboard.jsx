@@ -110,8 +110,7 @@ export default function Dashboard() {
     const isGerente = role === 'admin';
     const isEdm = setorFilter === 'EDM_FIO';
     const isCnc = setorFilter === 'CNC';
-    const temTarifa = custoHoraCnc > 0 || custoHoraEdm > 0 || custoHoraPadrao > 0
-        || (maquinas || []).some((m) => Number(m.custo_hora) > 0);
+    const temTarifa = (maquinas || []).some((m) => Number(m.custo_hora) > 0);
     const fmtH = (v) => `${(Number(v) || 0).toFixed(1)}h`;
 
     return (

@@ -356,7 +356,6 @@ export default function HomeGerente({ onNavigate }) {
                                 <button
                                     key={m.id}
                                     type="button"
-                                    title={m.especificacao ? `${m.nome} · ${m.especificacao} (${m.horasDia}h/dia)` : `${m.nome} (${m.horasDia}h/dia)`}
                                     onClick={() => (m.os ? openBoard(m.os) : openSetorKanban(m.setor))}
                                     className="text-left p-2.5 rounded-lg border border-[#262A33] bg-[#111318] hover:border-[#333844] transition-colors cursor-pointer flex flex-col gap-1.5"
                                 >

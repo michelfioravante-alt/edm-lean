@@ -780,14 +780,16 @@ export default function Moldes({ onNavigate }) {
                                 <Pencil className="w-3.5 h-3.5" />
                                 Editar
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => setRelatorioMoldeOpen(true)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#E7E9ED] cursor-pointer whitespace-nowrap"
-                            >
-                                <BarChart3 className="w-3.5 h-3.5 text-[#D97D3D]" />
-                                Horas & Custos
-                            </button>
+                            {detalhe.kanbans.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setRelatorioMoldeOpen(true)}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#E7E9ED] cursor-pointer whitespace-nowrap"
+                                >
+                                    <BarChart3 className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                    Horas & Custos
+                                </button>
+                            )}
                             {detalhe.entregue ? (
                                 <button
                                     type="button"

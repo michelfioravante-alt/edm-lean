@@ -11,7 +11,14 @@ const labelCls = 'block text-[10px] font-semibold uppercase tracking-wider text-
 
 export default function CalculadoraTempoModal({ onCalculate, onClose, initialQuantidade = 1 }) {
     const isAdmin = useAuthStore((s) => s.role === 'admin');
-    const custoHoraEdm = useAppStore((s) => Number(s.configuracoesGlobais?.custoHoraEdm) || 0);
+    const maquinas = useAppStore((s) => s.maquinas);
+    const custoHoraEdm = (() => {
+        const tarifasFio = (maquinas || [])
+            .filter((m) => m.setor === 'EDM_FIO' && Number(m.custo_hora) > 0)
+            .map((m) => Number(m.custo_hora));
+        if (!tarifasFio.length) return 0;
+        return tarifasFio.reduce((a, b) => a + b, 0) / tarifasFio.length;
+    })();
     const [perimetro, setPerimetro] = useState('');
     const [passes, setPasses] = useState([{ id: 1, rendimento: '' }]);
     const [percentual, setPercentual] = useState(100);

@@ -77,11 +77,16 @@ export function listaEtapasRoteiro(personalizadas = [], maquinas = []) {
             convencionalMaquina: true,
         }));
 
-    const base = convMaquinas.length > 0
+    const ocultas = new Set(
+        (personalizadas || []).filter((e) => e?.oculta && e?.id).map((e) => e.id),
+    );
+
+    const baseRaw = convMaquinas.length > 0
         ? ETAPAS_ROTEIRO.flatMap((e) => (e.id === 'CONVENCIONAL' ? convMaquinas : [e]))
         : ETAPAS_ROTEIRO;
+    const base = baseRaw.filter((e) => !(e.kind === 'marco' && ocultas.has(e.id)));
 
-    const extra = (personalizadas || []).filter((e) => e?.id && e?.label).map((e) => ({
+    const extra = (personalizadas || []).filter((e) => !e?.oculta && e?.id && e?.label).map((e) => ({
         id: e.id,
         kind: e.kind || 'marco',
         label: e.label,
@@ -351,7 +356,7 @@ export function custoHoraKanban(os, config) {
             origem: custoExt > 0 ? 'externo' : 'zerado',
         };
     }
-    let rate = custoHoraDoSetor(setor, config);
+    let rate = 0;
     if (os?.maquina_nome && Array.isArray(config?.maquinas)) {
         const maq = config.maquinas.find((m) => m.nome === os.maquina_nome);
         const proprio = Number(maq?.custo_hora);

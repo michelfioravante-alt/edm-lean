@@ -565,45 +565,38 @@ export default function ConfigSettings({ onNavigate }) {
             {activeTab === 'geral' && (
                 <div className="space-y-4 animate-modal-in">
                     {/* Turnos */}
-                    <div className={cardClasses}>
+                    <form onSubmit={handleSalvarTurnos} className={cardClasses}>
                         <div className={headerClasses}>
                             <div className="flex items-center gap-2">
                                 <Clock className="text-[#D97D3D] w-4 h-4" />
                                 <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Turnos de trabalho</h3>
+                                <span className="text-[11px] text-[#7B808F] hidden sm:inline">· pausa o cronômetro e avisa no fim do expediente</span>
                             </div>
-                            <span className="text-[11px] font-mono text-[#7B808F]">
-                                {turnosLocal.length} turno{turnosLocal.length !== 1 ? 's' : ''}
-                            </span>
+                            <Button type="submit" variant="primary" size="sm" className="px-3.5">
+                                Salvar turnos
+                            </Button>
                         </div>
-                        <div className="p-4">
-                            <form onSubmit={handleSalvarTurnos} className="space-y-3">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                    {turnosLocal.map((turno, index) => (
-                                        <div key={turno.id} className="bg-[#111318] p-3 border border-[#262A33] rounded-[8px]">
-                                            <div className="flex items-center justify-between gap-2 mb-2">
-                                                <input
-                                                    type="text"
-                                                    value={turno.nome}
-                                                    onChange={(e) => handleTurnoChange(index, 'nome', e.target.value)}
-                                                    className="font-semibold text-[#E7E9ED] bg-transparent border-b border-transparent hover:border-[#333844] focus:border-kanban-amber focus:outline-none text-xs w-full"
-                                                />
-                                                {turnosLocal.length > 1 && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRemoveTurno(turno.id)}
-                                                        className="text-[#565B68] hover:text-[#C85558] transition-colors p-0.5 cursor-pointer shrink-0"
-                                                        title="Remover Turno"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="flex items-center gap-2">
+                        <div className="divide-y divide-[#262A33]">
+                            {turnosLocal.map((turno, index) => {
+                                const [sh, sm] = String(turno.inicio || '00:00').split(':').map(Number);
+                                const [eh, em] = String(turno.fim || '00:00').split(':').map(Number);
+                                let durH = (eh + (em || 0) / 60) - (sh + (sm || 0) / 60);
+                                if (durH <= 0) durH += 24;
+                                return (
+                                    <div key={turno.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                                        <input
+                                            type="text"
+                                            value={turno.nome}
+                                            onChange={(e) => handleTurnoChange(index, 'nome', e.target.value)}
+                                            className="font-semibold text-[#E7E9ED] bg-transparent border-b border-transparent hover:border-[#333844] focus:border-kanban-amber focus:outline-none text-[13px] min-w-[140px] flex-1 max-w-xs"
+                                        />
+                                        <div className="flex items-center gap-2.5">
+                                            <div className="flex items-center gap-1.5">
                                                 <input
                                                     type="time"
                                                     value={turno.inicio}
                                                     onChange={(e) => handleTurnoChange(index, 'inicio', e.target.value)}
-                                                    className="w-full px-2 py-1.5 border border-[#262A33] rounded-[6px] text-[#E7E9ED] text-xs font-mono bg-[#181B22] focus:border-kanban-amber outline-none"
+                                                    className="px-2.5 py-1.5 border border-[#262A33] rounded-[6px] text-[#E7E9ED] text-xs font-mono bg-[#111318] focus:border-kanban-amber outline-none"
                                                     required
                                                 />
                                                 <span className="text-[#565B68] text-xs">–</span>
@@ -611,25 +604,29 @@ export default function ConfigSettings({ onNavigate }) {
                                                     type="time"
                                                     value={turno.fim}
                                                     onChange={(e) => handleTurnoChange(index, 'fim', e.target.value)}
-                                                    className="w-full px-2 py-1.5 border border-[#262A33] rounded-[6px] text-[#E7E9ED] text-xs font-mono bg-[#181B22] focus:border-kanban-amber outline-none"
+                                                    className="px-2.5 py-1.5 border border-[#262A33] rounded-[6px] text-[#E7E9ED] text-xs font-mono bg-[#111318] focus:border-kanban-amber outline-none"
                                                     required
                                                 />
                                             </div>
+                                            <span className="text-[11px] font-mono text-[#7B808F] min-w-[52px] text-right">
+                                                {Number.isFinite(durH) ? `${durH.toFixed(1).replace('.0', '')}h/dia` : ''}
+                                            </span>
+                                            {turnosLocal.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveTurno(turno.id)}
+                                                    className="text-[#565B68] hover:text-[#C85558] transition-colors p-1 cursor-pointer"
+                                                    title="Remover turno"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
                                         </div>
-                                    ))}
-                                </div>
-
-                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#262A33]">
-                                    <span className="text-[11px] text-[#565B68]">
-                                        Define quando o cronômetro pausa automaticamente e quando aparece o aviso de fim de turno.
-                                    </span>
-                                    <Button type="submit" variant="primary" size="sm" className="px-3.5">
-                                        Salvar turnos
-                                    </Button>
-                                </div>
-                            </form>
+                                    </div>
+                                );
+                            })}
                         </div>
-                    </div>
+                    </form>
 
                     <div className={cardClasses}>
                         <div className={headerClasses}>
@@ -707,23 +704,35 @@ export default function ConfigSettings({ onNavigate }) {
                                                     {etapasChecklist.map((et) => (
                                                         <span
                                                             key={et.id}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-[#262A33] bg-[#181B22] text-xs font-medium text-[#B4B9C5]"
+                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border border-[#262A33] bg-[#181B22] text-xs font-medium text-[#B4B9C5]"
                                                         >
                                                             <span>{et.label}</span>
-                                                            {et.personalizada && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => salvarEtapasPersonalizadas(
-                                                                        (configuracoesGlobais.etapasPersonalizadas || []).filter((x) => x.id !== et.id)
-                                                                    )}
-                                                                    className="ml-0.5 text-[#565B68] hover:text-[#C85558] cursor-pointer"
-                                                                    title={`Remover ${et.label}`}
-                                                                >
-                                                                    <Trash2 className="w-3 h-3" />
-                                                                </button>
-                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setConfirmacao({
+                                                                    title: 'Remover etapa do roteiro',
+                                                                    description: 'Tem certeza que deseja remover a etapa',
+                                                                    itemName: et.label,
+                                                                    warning: 'O.S. antigas que já usam esta etapa continuam intactas.',
+                                                                    confirmLabel: 'Remover etapa',
+                                                                    onConfirm: () => {
+                                                                        const atual = configuracoesGlobais.etapasPersonalizadas || [];
+                                                                        const next = et.personalizada
+                                                                            ? atual.filter((x) => x.id !== et.id)
+                                                                            : [...atual.filter((x) => x.id !== et.id), { id: et.id, oculta: true }];
+                                                                        return salvarEtapasPersonalizadas(next);
+                                                                    },
+                                                                })}
+                                                                className="text-[#565B68] hover:text-[#C85558] cursor-pointer"
+                                                                title={`Remover ${et.label}`}
+                                                            >
+                                                                <Trash2 className="w-3 h-3" />
+                                                            </button>
                                                         </span>
                                                     ))}
+                                                    {etapasChecklist.length === 0 && (
+                                                        <span className="text-[11px] text-[#565B68] italic">Nenhuma etapa de checklist ativa.</span>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -734,7 +743,21 @@ export default function ConfigSettings({ onNavigate }) {
                                                     const nome = novaEtapaCfg.trim();
                                                     if (!nome) return;
                                                     const lista = configuracoesGlobais?.etapasPersonalizadas || [];
-                                                    if (lista.some((x) => x.label.toLowerCase() === nome.toLowerCase())) {
+                                                    const slugNorm = nome.toLowerCase();
+                                                    // Se for uma etapa padrão que estava oculta (ex: Laser), reativa ela
+                                                    const padroes = [
+                                                        { id: 'LASER', label: 'Laser' },
+                                                        { id: 'RETIFICA', label: 'Retífica' },
+                                                        { id: 'TORNO', label: 'Torno' },
+                                                        { id: 'MONTAGEM', label: 'Montagem' },
+                                                    ];
+                                                    const matchPadrao = padroes.find((p) => p.label.toLowerCase() === slugNorm);
+                                                    if (matchPadrao && lista.some((x) => x.id === matchPadrao.id && x.oculta)) {
+                                                        salvarEtapasPersonalizadas(lista.filter((x) => !(x.id === matchPadrao.id && x.oculta)));
+                                                        setNovaEtapaCfg('');
+                                                        return;
+                                                    }
+                                                    if (etapasChecklist.some((x) => x.label.toLowerCase() === slugNorm)) {
                                                         setNovaEtapaCfg('');
                                                         return;
                                                     }
@@ -843,14 +866,39 @@ export default function ConfigSettings({ onNavigate }) {
                             </div>
                         </div>
 
-                        <div className="p-4 space-y-2.5">
-                            <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1 custom-scrollbar">
-                                    {maquinas.map((m) => (
-                                        <div key={m.id} className="flex items-start justify-between gap-2 bg-[#111318]/80 px-4 py-3 border border-[#262A33]/80 rounded-xl group hover:border-[#333844] transition-colors">
-                                            <div className="min-w-0 flex-1 space-y-1">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <p className="font-bold text-sm text-white">{m.nome}</p>
-                                                    <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ${
+                        {maquinas.length === 0 ? (
+                            <p className="p-6 text-xs text-[#565B68] text-center">
+                                Nenhuma máquina cadastrada. Clique em &quot;+ Nova máquina&quot; acima.
+                            </p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-[13px] text-left">
+                                    <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                        <tr>
+                                            <th className="px-4 py-2.5 font-semibold">Máquina</th>
+                                            <th className="px-4 py-2.5 font-semibold">Setor</th>
+                                            <th className="px-4 py-2.5 font-semibold">Corte noturno</th>
+                                            <th className="px-4 py-2.5 font-semibold">Valor / hora</th>
+                                            <th className="px-4 py-2.5 font-semibold text-right">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#262A33]">
+                                        {maquinas.map((m) => (
+                                            <tr
+                                                key={m.id}
+                                                onClick={() => abrirEditarMaquina(m)}
+                                                className="hover:bg-[#1F232B]/70 transition-colors cursor-pointer group"
+                                            >
+                                                <td className="px-4 py-2.5">
+                                                    <div className="font-semibold text-[#E7E9ED] group-hover:text-kanban-amber transition-colors">
+                                                        {m.nome}
+                                                    </div>
+                                                    {m.especificacao && (
+                                                        <div className="text-[11px] text-[#7B808F] truncate max-w-xs">{m.especificacao}</div>
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-2.5 whitespace-nowrap">
+                                                    <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
                                                         m.setor === 'EDM_FIO'
                                                             ? 'bg-[rgba(74,157,116,0.1)] border-[#4A9D74]/40 text-[#4A9D74]'
                                                             : m.setor === 'CONVENCIONAL'
@@ -859,57 +907,58 @@ export default function ConfigSettings({ onNavigate }) {
                                                                     ? 'bg-amber-950/80 border-amber-500/50 text-[#D97D3D]'
                                                                     : 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
                                                     }`}>
-                                                        {m.setor === 'EDM_FIO' ? 'EDM Fio' : m.setor === 'CONVENCIONAL' ? 'Máq. Convencionais' : m.setor === 'TORNO' ? 'Torno' : m.setor === 'LASER' ? 'Laser' : 'CNC'}
+                                                        {m.setor === 'EDM_FIO' ? 'Eletrofio' : m.setor === 'CONVENCIONAL' ? 'Máq. Convencionais' : m.setor === 'TORNO' ? 'Torno' : m.setor === 'LASER' ? 'Laser' : 'CNC'}
                                                     </span>
-                                                    {m.roda_noturno && (
-                                                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-[#D97D3D]/35 bg-[#D97D3D]/10 text-[#D97D3D]" title="Opera sem operador no turno noturno">
-                                                            <Moon className="w-2.5 h-2.5" /> Noturno
+                                                </td>
+                                                <td className="px-4 py-2.5 whitespace-nowrap">
+                                                    {m.roda_noturno ? (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D97D3D]">
+                                                            <Moon className="w-3 h-3" /> Sim
                                                         </span>
+                                                    ) : (
+                                                        <span className="text-xs text-[#565B68]">—</span>
                                                     )}
-                                                </div>
-                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#7B808F]">
-                                                    <span>
-                                                        {m.custo_hora ? <strong className="text-[#4A9D74] font-mono">R$ {Number(m.custo_hora).toFixed(2)}/h</strong> : 'Só horas'}
-                                                    </span>
-                                                    {m.horas_disponiveis_dia && Number(m.horas_disponiveis_dia) !== 8 && (
-                                                        <span className="font-mono">{m.horas_disponiveis_dia}h/dia</span>
+                                                </td>
+                                                <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs">
+                                                    {m.custo_hora ? (
+                                                        <span className="font-semibold text-[#4A9D74]">R$ {Number(m.custo_hora).toFixed(2)}/h</span>
+                                                    ) : (
+                                                        <span className="text-[#7B808F] font-sans">Só horas</span>
                                                     )}
-                                                    {m.especificacao && <span className="text-[#9DA2AE] truncate">{m.especificacao}</span>}
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => abrirEditarMaquina(m)}
-                                                    className="text-[#7B808F] hover:text-kanban-amber p-1.5 rounded-lg transition-colors cursor-pointer"
-                                                    title="Editar máquina (setor, custo/h, capacidade, especificação)"
-                                                >
-                                                    <Pencil className="w-4 h-4" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setConfirmacao({
-                                                        title: 'Remover máquina',
-                                                        description: 'Tem certeza que deseja remover a máquina',
-                                                        itemName: m.nome,
-                                                        warning: 'O histórico de O.S. já concluídas nesta máquina é preservado.',
-                                                        confirmLabel: 'Remover máquina',
-                                                        onConfirm: () => removerComAviso(() => removeMaquina(m.id), 'máquina'),
-                                                    })}
-                                                    className="text-[#565B68] hover:text-[#C85558] p-1.5 rounded-lg transition-colors cursor-pointer"
-                                                    title="Remover máquina"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))}
-
-                                    {maquinas.length === 0 && (
-                                        <p className="text-xs text-[#565B68] border border-dashed border-[#262A33] rounded-xl py-6 text-center">Nenhuma máquina cadastrada. Clique em &quot;+ Nova máquina&quot; acima.</p>
-                                    )}
-                                </div>
-                        </div>
+                                                </td>
+                                                <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                    <div className="inline-flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => abrirEditarMaquina(m)}
+                                                            className="text-[#7B808F] hover:text-kanban-amber p-1.5 rounded-lg transition-colors cursor-pointer"
+                                                            title="Editar máquina"
+                                                        >
+                                                            <Pencil className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setConfirmacao({
+                                                                title: 'Remover máquina',
+                                                                description: 'Tem certeza que deseja remover a máquina',
+                                                                itemName: m.nome,
+                                                                warning: 'O histórico de O.S. já concluídas nesta máquina é preservado.',
+                                                                confirmLabel: 'Remover máquina',
+                                                                onConfirm: () => removerComAviso(() => removeMaquina(m.id), 'máquina'),
+                                                            })}
+                                                            className="text-[#565B68] hover:text-[#C85558] p-1.5 rounded-lg transition-colors cursor-pointer"
+                                                            title="Remover máquina"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
 
                     {/* Rotinas de manutenção por máquina (integrado em Máquinas) */}
