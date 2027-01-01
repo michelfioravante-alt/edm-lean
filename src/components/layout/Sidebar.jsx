@@ -195,7 +195,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <Briefcase className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Clientes</span>
+                        <span>Clientes &amp; Fornecedores</span>
                     </button>
                     )}
                 </div>

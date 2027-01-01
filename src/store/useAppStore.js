@@ -736,6 +736,14 @@ export const useAppStore = create((set, get) => ({
         return created;
     },
 
+    editFornecedor: async (id, payload) => {
+        const updated = await fornecedoresService.update(id, payload);
+        set((state) => ({
+            fornecedores: (state.fornecedores || []).map((f) => (f.id === id ? { ...f, ...updated } : f)),
+        }));
+        return updated;
+    },
+
     removeFornecedor: async (id) => {
         await fornecedoresService.remove(id);
         set((state) => ({ fornecedores: (state.fornecedores || []).filter((f) => f.id !== id) }));

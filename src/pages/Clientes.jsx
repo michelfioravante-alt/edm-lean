@@ -1,15 +1,41 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import {
     Plus, Trash2, Search, Briefcase, Mail, Phone, Users, AlertTriangle,
     Pencil, Eye, Calendar, FileText, TrendingUp, Clock, UserPlus, X,
-    CheckCircle2, Cpu, Zap, RotateCw, ExternalLink, ChevronRight
+    CheckCircle2, Cpu, Zap, RotateCw, ExternalLink, ChevronRight, Truck
 } from 'lucide-react';
 import Modal from '../components/common/Modal';
+import AppSelect from '../components/common/AppSelect';
+import { TIPOS_SERVICO_EXTERNO, diasEntre, labelStatusExterno, rotuloTipoServicoExterno } from '../constants/osWorkflow';
+import { osService } from '../services/osService';
 import { format } from 'date-fns';
 
 export default function Clientes() {
-    const { clientes, addCliente, editCliente, removeCliente, fetchClientStats, notificarApp } = useAppStore();
+    const {
+        clientes, addCliente, editCliente, removeCliente, fetchClientStats, notificarApp,
+        fornecedores, addFornecedor, editFornecedor, removeFornecedor, fetchFornecedores,
+    } = useAppStore();
+
+    const [abaAtiva, setAbaAtiva] = useState('clientes'); // 'clientes' | 'fornecedores'
+    const [modalNovoCliente, setModalNovoCliente] = useState(false);
+    const [modalNovoFornecedor, setModalNovoFornecedor] = useState(false);
+    const [editandoFornecedor, setEditandoFornecedor] = useState(null);
+    const [novoFornecedorNome, setNovoFornecedorNome] = useState('');
+    const [novoFornecedorTipo, setNovoFornecedorTipo] = useState('tratamento');
+    const [novoFornecedorEmail, setNovoFornecedorEmail] = useState('');
+    const [novoFornecedorTelefone, setNovoFornecedorTelefone] = useState('');
+    const [fornecedorContatos, setFornecedorContatos] = useState([]);
+    const [showAddFornContato, setShowAddFornContato] = useState(false);
+    const [fornCtNome, setFornCtNome] = useState('');
+    const [fornCtCargo, setFornCtCargo] = useState('');
+    const [fornCtEmail, setFornCtEmail] = useState('');
+    const [fornCtTelefone, setFornCtTelefone] = useState('');
+    const [salvandoFornecedor, setSalvandoFornecedor] = useState(false);
+
+    useEffect(() => {
+        fetchFornecedores?.().catch(() => {});
+    }, [fetchFornecedores]);
 
     // Form state for adding primary client info
     const [nome, setNome] = useState('');
@@ -45,7 +71,13 @@ export default function Clientes() {
     // Search/filter
     const [busca, setBusca] = useState('');
 
-    // Details / Kanban History Modal State
+    // Details / Kanban History Modal State (Fornecedor)
+    const [viewingFornecedor, setViewingFornecedor] = useState(null);
+    const [fornStatsData, setFornStatsData] = useState([]);
+    const [fornStatsLoading, setFornStatsLoading] = useState(false);
+    const [fornTabStats, setFornTabStats] = useState('todas'); // 'todas' | 'ativas' | 'concluidas'
+
+    // Details / Kanban History Modal State (Cliente)
     const [viewingStats, setViewingStats] = useState(null); // client object
     const [statsData, setStatsData] = useState([]);
     const [statsLoading, setStatsLoading] = useState(false);
@@ -102,8 +134,9 @@ export default function Clientes() {
             setEmail('');
             setTelefone('');
             setContatos([]);
-            setFeedback('Cliente adicionado com sucesso!');
-            setTimeout(() => setFeedback(''), 2500);
+            setShowAddContatoForm(false);
+            setModalNovoCliente(false);
+            notificarApp('Cliente cadastrado com sucesso!', 'sucesso');
         } catch (err) {
             setFeedback('Erro: ' + (err?.message || 'Falha ao salvar.'));
             setTimeout(() => setFeedback(''), 3500);
@@ -204,229 +237,317 @@ export default function Clientes() {
         };
     };
 
-    const inputCls = 'w-full px-3 py-2.5 border border-[#333844] bg-[#111318] rounded-lg focus:outline-none focus:border-kanban-amber text-[#E7E9ED] text-sm placeholder-[#565B68] transition-colors';
-    const labelCls = 'block text-xs font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5';
+    const fornecedoresFiltrados = (fornecedores || []).filter((f) => {
+        const term = busca.toLowerCase();
+        if (!term) return true;
+        return (
+            (f.nome || '').toLowerCase().includes(term)
+            || rotuloTipoServicoExterno(f.tipo).toLowerCase().includes(term)
+            || (f.email || '').toLowerCase().includes(term)
+            || (f.telefone || '').includes(term)
+            || (f.contatos || []).some((ct) =>
+                (ct.nome || '').toLowerCase().includes(term)
+                || (ct.email || '').toLowerCase().includes(term)
+                || (ct.telefone || '').includes(term)
+            )
+        );
+    });
+
+    const resetFornecedorForm = () => {
+        setEditandoFornecedor(null);
+        setNovoFornecedorNome('');
+        setNovoFornecedorTipo('tratamento');
+        setNovoFornecedorEmail('');
+        setNovoFornecedorTelefone('');
+        setFornecedorContatos([]);
+        setShowAddFornContato(false);
+        setFornCtNome('');
+        setFornCtCargo('');
+        setFornCtEmail('');
+        setFornCtTelefone('');
+    };
+
+    const abrirNovoFornecedor = () => {
+        resetFornecedorForm();
+        setModalNovoFornecedor(true);
+    };
+
+    const abrirEditarFornecedor = (f) => {
+        setEditandoFornecedor(f);
+        setNovoFornecedorNome(f.nome || '');
+        setNovoFornecedorTipo(f.tipo || 'tratamento');
+        setNovoFornecedorEmail(f.email || '');
+        setNovoFornecedorTelefone(f.telefone || '');
+        setFornecedorContatos(Array.isArray(f.contatos) ? [...f.contatos] : []);
+        setShowAddFornContato(false);
+        setFornCtNome('');
+        setFornCtCargo('');
+        setFornCtEmail('');
+        setFornCtTelefone('');
+        setModalNovoFornecedor(true);
+    };
+
+    const handleAddFornContatoToList = () => {
+        if (!fornCtNome.trim()) return;
+        setFornecedorContatos((prev) => [
+            ...prev,
+            {
+                id: String(Date.now()),
+                nome: fornCtNome.trim(),
+                cargo: fornCtCargo.trim(),
+                email: fornCtEmail.trim(),
+                telefone: fornCtTelefone.trim(),
+            },
+        ]);
+        setFornCtNome('');
+        setFornCtCargo('');
+        setFornCtEmail('');
+        setFornCtTelefone('');
+        setShowAddFornContato(false);
+    };
+
+    const handleRemoveFornContato = (id) => {
+        setFornecedorContatos((prev) => prev.filter((c) => c.id !== id));
+    };
+
+    const handleSalvarFornecedor = async (e) => {
+        e.preventDefault();
+        const n = novoFornecedorNome.trim();
+        if (!n) {
+            notificarApp('Informe o nome da empresa fornecedora.', 'aviso');
+            return;
+        }
+        if (salvandoFornecedor) return;
+        setSalvandoFornecedor(true);
+        try {
+            const payload = {
+                nome: n,
+                tipo: novoFornecedorTipo,
+                email: novoFornecedorEmail.trim() || null,
+                telefone: novoFornecedorTelefone.trim() || null,
+                contatos: fornecedorContatos,
+            };
+            if (editandoFornecedor) {
+                await editFornecedor(editandoFornecedor.id, payload);
+                notificarApp(`Fornecedor "${n}" atualizado.`, 'sucesso');
+            } else {
+                await addFornecedor(payload);
+                notificarApp(`Fornecedor "${n}" cadastrado.`, 'sucesso');
+            }
+            resetFornecedorForm();
+            setModalNovoFornecedor(false);
+        } catch (err) {
+            notificarApp(err?.message || 'Erro ao salvar fornecedor.');
+        } finally {
+            setSalvandoFornecedor(false);
+        }
+    };
+
+    const handleOpenFornecedorStats = async (f) => {
+        setViewingFornecedor(f);
+        setFornTabStats('todas');
+        setFornStatsLoading(true);
+        try {
+            const rows = await osService.fetchStatsByFornecedor(f.id, f.nome);
+            setFornStatsData(rows || []);
+        } catch (err) {
+            console.error(err);
+            setFornStatsData([]);
+        } finally {
+            setFornStatsLoading(false);
+        }
+    };
+
+    const handleRemoveFornecedor = async (f) => {
+        try {
+            await removeFornecedor(f.id);
+            notificarApp(`Fornecedor "${f.nome}" removido.`, 'sucesso');
+        } catch (err) {
+            notificarApp(err?.message || 'Erro ao remover fornecedor.');
+        }
+    };
+
+    const inputCls = 'w-full px-3 py-2 border border-[#333844] bg-[#111318] rounded-[7px] focus:outline-none focus:border-kanban-amber text-[#E7E9ED] text-[13px] placeholder-[#565B68] transition-colors';
+    const labelCls = 'block text-[10.5px] font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5';
 
     return (
-        <div className="min-h-full flex flex-col gap-6 w-full pb-8 font-sans">
+        <div className="min-h-full flex flex-col gap-5 w-full pb-8 font-sans">
 
-            {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-[#181B22] p-4 rounded-xl border border-[#262A33]">
-                <div className="flex items-center gap-3">
-                    <div className="p-2 bg-kanban-teal/10 rounded-lg border border-kanban-teal/30 shrink-0">
-                        <Users className="w-5 h-5 text-[#4A9D74]" />
-                    </div>
-                    <div>
-                        <h2 className="text-xl font-semibold text-white">Clientes e contatos</h2>
-                        <p className="text-[#7B808F] text-xs mt-0.5">{clientes.length} cliente{clientes.length !== 1 ? 's' : ''} cadastrado{clientes.length !== 1 ? 's' : ''}</p>
-                    </div>
+            {/* Header no mesmo padrão de Ordens de Serviço */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+                <div>
+                    <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Clientes &amp; Fornecedores</h2>
+                    <p className="text-[#7B808F] text-xs mt-0.5">
+                        {clientes.length} cliente{clientes.length !== 1 ? 's' : ''} · {(fornecedores || []).length} fornecedor{(fornecedores || []).length !== 1 ? 'es' : ''} externo{(fornecedores || []).length !== 1 ? 's' : ''}
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => (abaAtiva === 'clientes' ? setModalNovoCliente(true) : abrirNovoFornecedor())}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors self-start sm:self-auto"
+                >
+                    <Plus className="w-4 h-4" />
+                    {abaAtiva === 'clientes' ? 'Novo Cliente' : 'Novo Fornecedor'}
+                </button>
+            </div>
+
+            {/* Barra de abas + busca */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="inline-flex items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
+                    <button
+                        type="button"
+                        onClick={() => setAbaAtiva('clientes')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            abaAtiva === 'clientes'
+                                ? 'bg-kanban-amber text-[#111318]'
+                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                        }`}
+                    >
+                        <Users className="w-3.5 h-3.5" />
+                        Clientes
+                        <span className={`font-mono text-[10px] px-1 rounded ${abaAtiva === 'clientes' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                            {clientes.length}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setAbaAtiva('fornecedores')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            abaAtiva === 'fornecedores'
+                                ? 'bg-kanban-amber text-[#111318]'
+                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                        }`}
+                    >
+                        <Truck className="w-3.5 h-3.5" />
+                        Fornecedores
+                        <span className={`font-mono text-[10px] px-1 rounded ${abaAtiva === 'fornecedores' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                            {(fornecedores || []).length}
+                        </span>
+                    </button>
                 </div>
 
                 {/* Search */}
-                <div className="relative w-full md:w-80">
-                    <Search className="absolute left-3 top-3 w-4 h-4 text-[#565B68]" />
+                <div className="relative flex-1 max-w-md">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#565B68]" />
                     <input
                         type="text"
                         value={busca}
                         onChange={e => setBusca(e.target.value)}
-                        placeholder="Buscar cliente ou contato..."
-                        className="w-full pl-9 pr-4 py-2.5 bg-[#111318] border border-[#333844] rounded-lg text-sm text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-kanban-amber transition-colors"
+                        placeholder={abaAtiva === 'clientes' ? 'Buscar cliente ou contato...' : 'Buscar fornecedor ou serviço...'}
+                        className="w-full pl-8 pr-3 py-1.5 bg-[#111318] border border-[#262A33] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-kanban-amber transition-colors"
                     />
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-
-                {/* Add Client Form */}
-                <div className="xl:col-span-1">
-                    <div className="bg-[#181B22] border border-[#262A33] rounded-xl overflow-hidden sticky top-4 shadow-lg">
-                        <div className="px-5 py-4 border-b border-[#262A33] bg-[#111318]/80 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <Plus className="w-4 h-4 text-kanban-amber" />
-                                <h3 className="font-semibold text-white text-sm uppercase tracking-wider">Novo Cliente</h3>
-                            </div>
-                        </div>
-                        <form onSubmit={handleAdd} className="p-4 sm:p-5 space-y-4">
-                            <div>
-                                <label className={labelCls}>
-                                    Nome da Empresa / Razão Social <span className="text-kanban-amber">*</span>
-                                </label>
-                                <div className="relative">
-                                    <Briefcase className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
-                                    <input
-                                        type="text"
-                                        value={nome}
-                                        onChange={e => setNome(e.target.value)}
-                                        placeholder="Ex: Stihl do Brasil"
-                                        className={`${inputCls} pl-9`}
-                                        required
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className={labelCls}>E-mail Principal</label>
-                                    <div className="relative">
-                                        <Mail className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
-                                        <input
-                                            type="email"
-                                            value={email}
-                                            onChange={e => setEmail(e.target.value)}
-                                            placeholder="contato@empresa.com"
-                                            className={`${inputCls} pl-9`}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className={labelCls}>Telefone Principal</label>
-                                    <div className="relative">
-                                        <Phone className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
-                                        <input
-                                            type="tel"
-                                            value={telefone}
-                                            onChange={e => setTelefone(e.target.value)}
-                                            placeholder="(11) 99999-9999"
-                                            className={`${inputCls} pl-9`}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Seção de Múltiplos Contatos */}
-                            <div className="pt-3 border-t border-[#262A33] space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-semibold uppercase tracking-wider text-[#7B808F] flex items-center gap-1.5">
-                                        <UserPlus className="w-4 h-4 text-[#4A9D74]" /> Contatos Adicionais ({contatos.length})
-                                    </span>
-                                    {!showAddContatoForm && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowAddContatoForm(true)}
-                                            className="text-xs font-bold text-kanban-amber hover:underline flex items-center gap-1"
-                                        >
-                                            <Plus className="w-3.5 h-3.5" /> Adicionar Contato
-                                        </button>
-                                    )}
-                                </div>
-
-                                {/* Lista de contatos adicionados */}
-                                {contatos.length > 0 && (
-                                    <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
-                                        {contatos.map(ct => (
-                                            <div key={ct.id} className="flex items-center justify-between p-2.5 bg-[#111318] border border-[#262A33] rounded-lg text-xs">
-                                                <div>
-                                                    <p className="font-bold text-[#E7E9ED]">{ct.nome} {ct.cargo && <span className="text-[#565B68] font-normal">({ct.cargo})</span>}</p>
-                                                    <p className="text-[11px] text-[#7B808F] mt-0.5">{ct.email || ct.telefone || 'Sem contato direto'}</p>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleRemoveContatoFromList(ct.id)}
-                                                    className="p-1 text-[#565B68] hover:text-[#C85558] transition-colors"
-                                                >
-                                                    <X className="w-4 h-4" />
-                                                </button>
+            {abaAtiva === 'fornecedores' ? (
+                <div className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
+                    <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between">
+                        <h3 className="font-semibold text-[#E7E9ED] text-[13px]">Fornecedores cadastrados</h3>
+                        <span className="text-[11px] font-mono text-[#7B808F]">{fornecedoresFiltrados.length}</span>
+                    </div>
+                    {fornecedoresFiltrados.length === 0 ? (
+                        <p className="p-6 text-xs text-[#565B68] text-center">
+                            {busca ? 'Nenhum fornecedor encontrado para essa busca.' : 'Nenhum fornecedor externo cadastrado ainda. Clique em "+ Novo Fornecedor" acima.'}
+                        </p>
+                    ) : (
+                        <div className="divide-y divide-[#262A33]">
+                            {fornecedoresFiltrados.map((f) => {
+                                const totalContatos = (f.contatos || []).length;
+                                return (
+                                    <div
+                                        key={f.id}
+                                        onClick={() => handleOpenFornecedorStats(f)}
+                                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-[#1F232B]/50 transition-colors group cursor-pointer"
+                                    >
+                                        <div className="flex items-start gap-3 min-w-0">
+                                            <div className="w-8 h-8 rounded-[8px] bg-[rgba(201,154,74,0.1)] border border-[#C99A4A]/30 flex items-center justify-center shrink-0 mt-0.5">
+                                                <Truck className="w-3.5 h-3.5 text-[#C99A4A]" />
                                             </div>
-                                        ))}
-                                    </div>
-                                )}
-
-                                {/* Formulário de adição rápida de contato secundário */}
-                                {showAddContatoForm && (
-                                    <div className="p-3 bg-[#111318] border border-[#262A33] rounded-xl space-y-2.5 animate-in fade-in duration-150">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs font-bold text-[#D97D3D] uppercase">Novo Contato Secundário</span>
-                                            <button type="button" onClick={() => setShowAddContatoForm(false)} className="text-[#565B68] hover:text-[#E7E9ED]">
-                                                <X className="w-4 h-4" />
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <p className="font-semibold text-[13px] text-[#E7E9ED] group-hover:text-[#D97D3D] transition-colors truncate">{f.nome}</p>
+                                                    <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#C99A4A]/35 bg-[rgba(201,154,74,0.08)] text-[#C99A4A]">
+                                                        {rotuloTipoServicoExterno(f.tipo)}
+                                                    </span>
+                                                    {totalContatos > 0 && (
+                                                        <span className="text-[10px] font-semibold bg-[rgba(217,125,61,0.1)] text-[#D97D3D] border border-[#D97D3D]/30 px-1.5 py-0.5 rounded">
+                                                            +{totalContatos} contato{totalContatos > 1 ? 's' : ''}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 mt-1 text-[11.5px]">
+                                                    {f.email ? (
+                                                        <a href={`mailto:${f.email}`} onClick={(e) => e.stopPropagation()} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
+                                                            <Mail className="w-3.5 h-3.5 text-[#4A9D74] shrink-0" />
+                                                            <span>{f.email}</span>
+                                                        </a>
+                                                    ) : (
+                                                        <span className="text-[#565B68] italic">Sem e-mail</span>
+                                                    )}
+                                                    {f.telefone ? (
+                                                        <a href={`tel:${f.telefone}`} onClick={(e) => e.stopPropagation()} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
+                                                            <Phone className="w-3.5 h-3.5 text-[#4A9D74] shrink-0" />
+                                                            <span>{f.telefone}</span>
+                                                        </a>
+                                                    ) : (
+                                                        <span className="text-[#565B68] italic">Sem telefone</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center" onClick={(e) => e.stopPropagation()}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenFornecedorStats(f)}
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#262A33] bg-[#111318] hover:border-[#4A9D74]/50 text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium cursor-pointer transition-colors"
+                                                title="Ver histórico de envios"
+                                            >
+                                                <Eye className="w-3.5 h-3.5 text-[#4A9D74]" />
+                                                <span>Histórico</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => abrirEditarFornecedor(f)}
+                                                className="p-2 text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] border border-[#262A33] rounded-lg cursor-pointer transition-colors"
+                                                title={`Editar ${f.nome}`}
+                                            >
+                                                <Pencil className="w-4 h-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveFornecedor(f)}
+                                                className="p-2 text-[#7B808F] hover:text-[#C85558] hover:bg-[#1F232B] border border-[#262A33] rounded-lg cursor-pointer transition-colors"
+                                                title={`Remover ${f.nome}`}
+                                            >
+                                                <Trash2 className="w-4 h-4" />
                                             </button>
                                         </div>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <input
-                                                type="text"
-                                                placeholder="Nome (ex: João)"
-                                                value={newContatoNome}
-                                                onChange={e => setNewContatoNome(e.target.value)}
-                                                className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
-                                            />
-                                            <input
-                                                type="text"
-                                                placeholder="Cargo (ex: PCP/Compras)"
-                                                value={newContatoCargo}
-                                                onChange={e => setNewContatoCargo(e.target.value)}
-                                                className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
-                                            />
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <input
-                                                type="email"
-                                                placeholder="E-mail"
-                                                value={newContatoEmail}
-                                                onChange={e => setNewContatoEmail(e.target.value)}
-                                                className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
-                                            />
-                                            <input
-                                                type="tel"
-                                                placeholder="Telefone/WhatsApp"
-                                                value={newContatoTelefone}
-                                                onChange={e => setNewContatoTelefone(e.target.value)}
-                                                className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
-                                            />
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={handleAddContatoToList}
-                                            disabled={!newContatoNome.trim()}
-                                            className="w-full py-1.5 bg-[#4A9D74] hover:bg-[#3d8763] disabled:opacity-50 text-[#111318] font-semibold rounded text-xs uppercase"
-                                        >
-                                            Confirmar Contato
-                                        </button>
                                     </div>
-                                )}
-                            </div>
-
-                            {feedback && !editingCliente && (
-                                <p className={`text-xs font-bold text-center py-2 rounded-lg ${feedback.startsWith('Erro') ? 'text-[#C85558] bg-[rgba(200,85,88,0.1)]' : 'text-[#4A9D74] bg-[rgba(74,157,116,0.1)]'}`}>
-                                    {feedback}
-                                </p>
-                            )}
-
-                            <button
-                                type="submit"
-                                disabled={saving || !nome.trim()}
-                                className="w-full bg-kanban-amber hover:bg-[#c46d32] disabled:opacity-50 text-[#111318] font-semibold py-3 rounded-lg transition-all flex items-center justify-center gap-2 text-sm shadow-md cursor-pointer"
-                            >
-                                <Plus className="w-4 h-4" />
-                                {saving ? 'Salvando...' : 'Cadastrar Cliente'}
-                            </button>
-                        </form>
-                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
-
-                {/* Clients List (Cards no Mobile / Tabela no Desktop) */}
-                <div className="xl:col-span-2">
-                    <div className="bg-[#181B22] border border-[#262A33] rounded-xl overflow-hidden">
-                        <div className="px-5 py-4 border-b border-[#262A33] bg-[#111318]/80 flex items-center justify-between">
-                            <h3 className="font-semibold text-white text-sm uppercase tracking-wider">
-                                Clientes Cadastrados
+            ) : (
+                <div className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
+                        <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between gap-2">
+                            <h3 className="font-semibold text-[#E7E9ED] text-[13px]">
+                                Clientes cadastrados
                                 {busca && (
-                                    <span className="ml-2 text-kanban-amber font-normal normal-case text-xs">
+                                    <span className="ml-2 text-kanban-amber font-normal text-xs">
                                         — {clientesFiltrados.length} resultado{clientesFiltrados.length !== 1 ? 's' : ''}
                                     </span>
                                 )}
                             </h3>
-                            <span className="text-[10px] text-[#7B808F] font-bold bg-[#1F232B] px-2 py-0.5 rounded">
-                                Clique para abrir o histórico
+                            <span className="text-[11px] font-mono text-[#7B808F]">
+                                {clientesFiltrados.length}
                             </span>
                         </div>
 
                         {clientesFiltrados.length === 0 ? (
-                            <div className="py-16 flex flex-col items-center gap-3 text-[#565B68]">
-                                <Users className="w-10 h-10 opacity-40" />
-                                <p className="font-bold text-sm">
-                                    {busca ? 'Nenhum cliente encontrado.' : 'Nenhum cliente cadastrado ainda.'}
-                                </p>
-                            </div>
+                            <p className="p-6 text-xs text-[#565B68] text-center">
+                                {busca ? 'Nenhum cliente encontrado.' : 'Nenhum cliente cadastrado ainda.'}
+                            </p>
                         ) : (
                             <div className="divide-y divide-[#262A33]">
                                 {clientesFiltrados.map(c => {
@@ -434,30 +555,30 @@ export default function Clientes() {
                                     return (
                                         <div
                                             key={c.id}
-                                            className="p-4 sm:p-5 hover:bg-[#1F232B]/40 transition-colors group cursor-pointer"
+                                            className="px-4 py-3 hover:bg-[#1F232B]/50 transition-colors group cursor-pointer"
                                             onClick={() => handleOpenStats(c)}
                                         >
                                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                 
                                                 {/* Nome e Indicador */}
-                                                <div className="flex items-start gap-3">
-                                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[rgba(74,157,116,0.15)] to-[rgba(74,157,116,0.05)] border border-[#4A9D74]/30 flex items-center justify-center shrink-0 mt-0.5">
-                                                        <span className="text-[#4A9D74] font-semibold text-sm">
+                                                <div className="flex items-start gap-3 min-w-0">
+                                                    <div className="w-8 h-8 rounded-[8px] bg-[rgba(74,157,116,0.1)] border border-[#4A9D74]/30 flex items-center justify-center shrink-0 mt-0.5">
+                                                        <span className="text-[#4A9D74] font-semibold text-xs">
                                                             {c.nome.charAt(0).toUpperCase()}
                                                         </span>
                                                     </div>
-                                                    <div>
+                                                    <div className="min-w-0">
                                                         <div className="flex items-center gap-2">
-                                                            <h4 className="font-semibold text-white text-base group-hover:text-[#D97D3D] transition-colors">{c.nome}</h4>
+                                                            <h4 className="font-semibold text-[#E7E9ED] text-[13px] group-hover:text-[#D97D3D] transition-colors truncate">{c.nome}</h4>
                                                             {totalContatos > 0 && (
-                                                                <span className="text-[10px] font-bold bg-[rgba(217,125,61,0.1)] text-[#D97D3D] border border-[#D97D3D]/30 px-2 py-0.5 rounded-full">
+                                                                <span className="text-[10px] font-semibold bg-[rgba(217,125,61,0.1)] text-[#D97D3D] border border-[#D97D3D]/30 px-1.5 py-0.5 rounded">
                                                                     +{totalContatos} contato{totalContatos > 1 ? 's' : ''}
                                                                 </span>
                                                             )}
                                                         </div>
                                                         
                                                         {/* Dados de Contato Visíveis no Mobile e Desktop */}
-                                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-xs font-semibold">
+                                                        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 mt-1 text-[11.5px]">
                                                             {c.email ? (
                                                                 <a
                                                                     href={`mailto:${c.email}`}
@@ -538,9 +659,363 @@ export default function Clientes() {
                                 })}
                             </div>
                         )}
-                    </div>
                 </div>
-            </div>
+            )}
+
+            {/* Modal Novo Cliente */}
+            <Modal
+                isOpen={modalNovoCliente}
+                onClose={() => setModalNovoCliente(false)}
+                title="Novo Cliente"
+                maxWidth="max-w-lg"
+            >
+                <form onSubmit={handleAdd} className="space-y-4">
+                    <div>
+                        <label className={labelCls}>
+                            Nome da Empresa / Razão Social <span className="text-kanban-amber">*</span>
+                        </label>
+                        <div className="relative">
+                            <Briefcase className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
+                            <input
+                                type="text"
+                                value={nome}
+                                onChange={e => setNome(e.target.value)}
+                                placeholder="Ex: Stihl do Brasil"
+                                className={`${inputCls} pl-9`}
+                                required
+                                autoFocus
+                            />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>E-mail Principal</label>
+                            <div className="relative">
+                                <Mail className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={e => setEmail(e.target.value)}
+                                    placeholder="contato@empresa.com"
+                                    className={`${inputCls} pl-9`}
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className={labelCls}>Telefone Principal</label>
+                            <div className="relative">
+                                <Phone className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
+                                <input
+                                    type="tel"
+                                    value={telefone}
+                                    onChange={e => setTelefone(e.target.value)}
+                                    placeholder="(11) 99999-9999"
+                                    className={`${inputCls} pl-9`}
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Contatos Adicionais */}
+                    <div className="pt-3 border-t border-[#262A33] space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#7B808F] flex items-center gap-1.5">
+                                <UserPlus className="w-3.5 h-3.5 text-[#4A9D74]" /> Contatos Adicionais ({contatos.length})
+                            </span>
+                            {!showAddContatoForm && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAddContatoForm(true)}
+                                    className="text-xs font-semibold text-kanban-amber hover:underline flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Plus className="w-3.5 h-3.5" /> Adicionar Contato
+                                </button>
+                            )}
+                        </div>
+
+                        {contatos.length > 0 && (
+                            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                                {contatos.map(ct => (
+                                    <div key={ct.id} className="flex items-center justify-between p-2 bg-[#111318] border border-[#262A33] rounded-[7px]">
+                                        <div className="min-w-0 pr-2">
+                                            <p className="text-xs font-semibold text-[#E7E9ED] truncate">
+                                                {ct.nome} {ct.cargo && <span className="text-[#7B808F] font-normal">({ct.cargo})</span>}
+                                            </p>
+                                            <p className="text-[11px] text-[#7B808F] truncate">
+                                                {ct.email || ct.telefone || 'Sem contato direto'}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRemoveContatoFromList(ct.id)}
+                                            className="p-1 text-[#565B68] hover:text-[#C85558] transition-colors shrink-0 cursor-pointer"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {showAddContatoForm && (
+                            <div className="p-3 bg-[#111318] border border-kanban-amber/40 rounded-[8px] space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold text-kanban-amber uppercase">Novo Contato</span>
+                                    <button type="button" onClick={() => setShowAddContatoForm(false)} className="text-[#565B68] hover:text-white cursor-pointer">
+                                        <X className="w-3.5 h-3.5" />
+                                    </button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="Nome (ex: João)"
+                                        value={newContatoNome}
+                                        onChange={e => setNewContatoNome(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="Cargo (ex: PCP/Compras)"
+                                        value={newContatoCargo}
+                                        onChange={e => setNewContatoCargo(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="email"
+                                        placeholder="E-mail"
+                                        value={newContatoEmail}
+                                        onChange={e => setNewContatoEmail(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                    <input
+                                        type="tel"
+                                        placeholder="Telefone/WhatsApp"
+                                        value={newContatoTelefone}
+                                        onChange={e => setNewContatoTelefone(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleAddContatoToList}
+                                    disabled={!newContatoNome.trim()}
+                                    className="w-full py-1.5 bg-[#4A9D74] hover:bg-[#3d8763] disabled:opacity-50 text-[#111318] font-semibold rounded text-xs cursor-pointer"
+                                >
+                                    Confirmar Contato
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    {feedback && !editingCliente && (
+                        <p className={`text-xs font-semibold text-center py-2 rounded-[7px] ${feedback.startsWith('Erro') ? 'text-[#C85558] bg-[rgba(200,85,88,0.1)]' : 'text-[#4A9D74] bg-[rgba(74,157,116,0.1)]'}`}>
+                            {feedback}
+                        </p>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                        <button
+                            type="button"
+                            onClick={() => setModalNovoCliente(false)}
+                            className="px-3.5 py-2 rounded-[7px] border border-[#333844] text-xs font-semibold text-[#9DA2AE] hover:text-white cursor-pointer"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={saving}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[7px] bg-kanban-amber hover:bg-[#c46d32] disabled:opacity-60 text-[#111318] text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            <Plus className="w-3.5 h-3.5" />
+                            {saving ? 'Salvando...' : 'Cadastrar cliente'}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Modal Novo / Editar Fornecedor */}
+            <Modal
+                isOpen={modalNovoFornecedor}
+                onClose={() => { setModalNovoFornecedor(false); resetFornecedorForm(); }}
+                title={editandoFornecedor ? `Editar: ${editandoFornecedor.nome}` : 'Novo Fornecedor Externo'}
+                maxWidth="max-w-lg"
+            >
+                <form onSubmit={handleSalvarFornecedor} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="sm:col-span-7">
+                            <label className={labelCls}>Empresa / Prestador <span className="text-kanban-amber">*</span></label>
+                            <div className="relative">
+                                <Briefcase className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
+                                <input
+                                    type="text"
+                                    value={novoFornecedorNome}
+                                    onChange={(e) => setNovoFornecedorNome(e.target.value)}
+                                    placeholder="Ex: TT Vale do Sinos"
+                                    className={`${inputCls} pl-9`}
+                                    required
+                                    autoFocus
+                                />
+                            </div>
+                        </div>
+                        <div className="sm:col-span-5">
+                            <label className={labelCls}>Tipo de Serviço</label>
+                            <AppSelect
+                                value={novoFornecedorTipo}
+                                onChange={(e) => setNovoFornecedorTipo(e.target.value)}
+                                className={inputCls}
+                            >
+                                {TIPOS_SERVICO_EXTERNO.map((t) => (
+                                    <option key={t.id} value={t.id}>{t.label}</option>
+                                ))}
+                            </AppSelect>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>E-mail Principal</label>
+                            <div className="relative">
+                                <Mail className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
+                                <input
+                                    type="email"
+                                    value={novoFornecedorEmail}
+                                    onChange={(e) => setNovoFornecedorEmail(e.target.value)}
+                                    placeholder="contato@fornecedor.com"
+                                    className={`${inputCls} pl-9`}
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className={labelCls}>Telefone Principal</label>
+                            <div className="relative">
+                                <Phone className="absolute left-3 top-2.5 w-4 h-4 text-[#565B68]" />
+                                <input
+                                    type="tel"
+                                    value={novoFornecedorTelefone}
+                                    onChange={(e) => setNovoFornecedorTelefone(e.target.value)}
+                                    placeholder="(11) 99999-9999"
+                                    className={`${inputCls} pl-9`}
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Contatos Adicionais do Fornecedor */}
+                    <div className="pt-3 border-t border-[#262A33] space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#7B808F] flex items-center gap-1.5">
+                                <UserPlus className="w-3.5 h-3.5 text-[#4A9D74]" /> Contatos Adicionais ({fornecedorContatos.length})
+                            </span>
+                            {!showAddFornContato && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAddFornContato(true)}
+                                    className="text-xs font-semibold text-kanban-amber hover:underline flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Plus className="w-3.5 h-3.5" /> Adicionar Contato
+                                </button>
+                            )}
+                        </div>
+
+                        {fornecedorContatos.length > 0 && (
+                            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                                {fornecedorContatos.map((ct) => (
+                                    <div key={ct.id} className="flex items-center justify-between p-2 bg-[#111318] border border-[#262A33] rounded-[7px]">
+                                        <div className="min-w-0 pr-2">
+                                            <p className="text-xs font-semibold text-[#E7E9ED] truncate">
+                                                {ct.nome} {ct.cargo && <span className="text-[#7B808F] font-normal">({ct.cargo})</span>}
+                                            </p>
+                                            <p className="text-[11px] text-[#7B808F] truncate">
+                                                {[ct.email, ct.telefone].filter(Boolean).join(' • ') || 'Sem contato direto'}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRemoveFornContato(ct.id)}
+                                            className="p-1 text-[#565B68] hover:text-[#C85558] transition-colors shrink-0 cursor-pointer"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {showAddFornContato && (
+                            <div className="p-3 bg-[#111318] border border-kanban-amber/40 rounded-[8px] space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold text-kanban-amber uppercase">Novo Contato</span>
+                                    <button type="button" onClick={() => setShowAddFornContato(false)} className="text-[#565B68] hover:text-white cursor-pointer">
+                                        <X className="w-3.5 h-3.5" />
+                                    </button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="Nome (ex: Carlos)"
+                                        value={fornCtNome}
+                                        onChange={(e) => setFornCtNome(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="Cargo (ex: Comercial/Coleta)"
+                                        value={fornCtCargo}
+                                        onChange={(e) => setFornCtCargo(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="email"
+                                        placeholder="E-mail"
+                                        value={fornCtEmail}
+                                        onChange={(e) => setFornCtEmail(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                    <input
+                                        type="tel"
+                                        placeholder="Telefone/WhatsApp"
+                                        value={fornCtTelefone}
+                                        onChange={(e) => setFornCtTelefone(e.target.value)}
+                                        className="px-2.5 py-1.5 bg-[#181B22] border border-[#333844] rounded text-xs text-white"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleAddFornContatoToList}
+                                    disabled={!fornCtNome.trim()}
+                                    className="w-full py-1.5 bg-[#4A9D74] hover:bg-[#3d8763] disabled:opacity-50 text-[#111318] font-semibold rounded text-xs cursor-pointer"
+                                >
+                                    Confirmar Contato
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                        <button
+                            type="button"
+                            onClick={() => { setModalNovoFornecedor(false); resetFornecedorForm(); }}
+                            className="px-3.5 py-2 rounded-[7px] border border-[#333844] text-xs font-semibold text-[#9DA2AE] hover:text-white cursor-pointer"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={salvandoFornecedor}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[7px] bg-kanban-amber hover:bg-[#c46d32] disabled:opacity-60 text-[#111318] text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            <Plus className="w-3.5 h-3.5" />
+                            {salvandoFornecedor ? 'Salvando...' : (editandoFornecedor ? 'Salvar alterações' : 'Cadastrar fornecedor')}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
 
             {/* Edit Client Modal */}
             <Modal
@@ -738,6 +1213,176 @@ export default function Clientes() {
                     </div>
                 </div>
             )}
+
+            {/* Modal Histórico & Indicadores do Fornecedor */}
+            <Modal
+                isOpen={!!viewingFornecedor}
+                onClose={() => { setViewingFornecedor(null); setFornStatsData([]); }}
+                title={viewingFornecedor ? `${viewingFornecedor.nome} · ${rotuloTipoServicoExterno(viewingFornecedor.tipo)}` : ''}
+                maxWidth="max-w-3xl"
+            >
+                {viewingFornecedor && (() => {
+                    const ativasForn = fornStatsData.filter((o) => o.status !== 'Concluído');
+                    const concluidasForn = fornStatsData.filter((o) => o.status === 'Concluído');
+                    const diasRetornadas = concluidasForn
+                        .map((o) => (o.enviado_em && o.voltou_em ? diasEntre(o.enviado_em, o.voltou_em) : null))
+                        .filter((d) => d != null && d >= 0);
+                    const mediaDias = diasRetornadas.length
+                        ? diasRetornadas.reduce((a, b) => a + b, 0) / diasRetornadas.length
+                        : null;
+                    const diasAbertas = ativasForn
+                        .map((o) => (o.enviado_em ? diasEntre(o.enviado_em, null) : null))
+                        .filter((d) => d != null && d >= 0);
+                    const maiorTempoFora = diasAbertas.length ? Math.max(...diasAbertas) : null;
+
+                    const listaFiltrada = fornTabStats === 'ativas'
+                        ? ativasForn
+                        : fornTabStats === 'concluidas'
+                            ? concluidasForn
+                            : fornStatsData;
+
+                    const contatosForn = Array.isArray(viewingFornecedor.contatos) ? viewingFornecedor.contatos : [];
+                    const temContato = viewingFornecedor.email || viewingFornecedor.telefone || contatosForn.length > 0;
+
+                    return (
+                        <div className="space-y-4">
+                            {/* Contatos rápidos para cobrança */}
+                            {temContato && (
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3 space-y-2">
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                                        {viewingFornecedor.email && (
+                                            <a href={`mailto:${viewingFornecedor.email}`} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
+                                                <Mail className="w-3.5 h-3.5 text-[#4A9D74]" /> {viewingFornecedor.email}
+                                            </a>
+                                        )}
+                                        {viewingFornecedor.telefone && (
+                                            <a href={`tel:${viewingFornecedor.telefone}`} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
+                                                <Phone className="w-3.5 h-3.5 text-[#4A9D74]" /> {viewingFornecedor.telefone}
+                                            </a>
+                                        )}
+                                    </div>
+                                    {contatosForn.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 pt-1.5 border-t border-[#262A33]/70">
+                                            {contatosForn.map((ct) => (
+                                                <span key={ct.id || ct.nome} className="text-[11px] bg-[#181B22] border border-[#262A33] rounded px-2 py-0.5 text-[#9DA2AE]">
+                                                    <strong className="text-[#E7E9ED]">{ct.nome}</strong>
+                                                    {ct.cargo ? ` (${ct.cargo})` : ''}
+                                                    {ct.telefone ? ` · ${ct.telefone}` : ct.email ? ` · ${ct.email}` : ''}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* KPIs do fornecedor */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Peças lá agora</p>
+                                    <p className={`text-xl font-mono font-semibold mt-1 ${ativasForn.length > 0 ? 'text-[#C99A4A]' : 'text-[#E7E9ED]'}`}>
+                                        {ativasForn.length}
+                                    </p>
+                                </div>
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Tempo médio</p>
+                                    <p className="text-xl font-mono font-semibold mt-1 text-[#E7E9ED]">
+                                        {mediaDias != null ? `${mediaDias.toFixed(1)}d` : '—'}
+                                    </p>
+                                </div>
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Total de envios</p>
+                                    <p className="text-xl font-mono font-semibold mt-1 text-[#E7E9ED]">
+                                        {fornStatsData.length}
+                                    </p>
+                                </div>
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Mais tempo fora</p>
+                                    <p className={`text-xl font-mono font-semibold mt-1 ${
+                                        maiorTempoFora != null && mediaDias != null && maiorTempoFora > mediaDias + 1
+                                            ? 'text-[#C85558]'
+                                            : 'text-[#E7E9ED]'
+                                    }`}>
+                                        {maiorTempoFora != null ? `${Math.round(maiorTempoFora)}d` : '—'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Abas de filtro */}
+                            <div className="flex items-center gap-1.5 border-b border-[#262A33] pb-2">
+                                {[
+                                    { id: 'todas', label: `Todas (${fornStatsData.length})` },
+                                    { id: 'ativas', label: `Lá agora (${ativasForn.length})` },
+                                    { id: 'concluidas', label: `Retornaram (${concluidasForn.length})` },
+                                ].map((t) => (
+                                    <button
+                                        key={t.id}
+                                        type="button"
+                                        onClick={() => setFornTabStats(t.id)}
+                                        className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
+                                            fornTabStats === t.id
+                                                ? 'bg-kanban-amber text-[#111318]'
+                                                : 'text-[#7B808F] hover:text-[#E7E9ED] bg-[#111318] border border-[#262A33]'
+                                        }`}
+                                    >
+                                        {t.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Lista de O.S. */}
+                            {fornStatsLoading ? (
+                                <p className="text-xs text-[#7B808F] text-center py-8">Carregando histórico do fornecedor…</p>
+                            ) : listaFiltrada.length === 0 ? (
+                                <p className="text-xs text-[#565B68] text-center py-8 border border-dashed border-[#262A33] rounded-[8px]">
+                                    Nenhum envio encontrado neste filtro.
+                                </p>
+                            ) : (
+                                <div className="divide-y divide-[#262A33] border border-[#262A33] rounded-[8px] bg-[#111318] max-h-[320px] overflow-y-auto">
+                                    {listaFiltrada.map((o) => {
+                                        const dias = o.enviado_em ? diasEntre(o.enviado_em, o.voltou_em) : null;
+                                        const acimaMedia = o.status !== 'Concluído' && dias != null && mediaDias != null && dias > mediaDias + 1;
+                                        return (
+                                            <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="font-semibold text-[#E7E9ED]">{o.codigo_peca || 'O.S.'}</span>
+                                                        {o.codigo_molde && (
+                                                            <span className="font-mono text-[10px] text-[#9DA2AE] bg-[#181B22] border border-[#262A33] px-1.5 py-0.5 rounded">
+                                                                {o.codigo_molde}
+                                                            </span>
+                                                        )}
+                                                        <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border ${
+                                                            o.status === 'Concluído'
+                                                                ? 'border-[#4A9D74]/35 bg-[#4A9D74]/10 text-[#4A9D74]'
+                                                                : 'border-[#C99A4A]/35 bg-[#C99A4A]/10 text-[#C99A4A]'
+                                                        }`}>
+                                                            {labelStatusExterno(o)}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[11px] text-[#7B808F] mt-0.5">
+                                                        {o.cliente || 'Cliente não informado'}
+                                                        {o.enviado_em ? ` · saiu ${format(new Date(o.enviado_em), 'dd/MM/yyyy')}` : ''}
+                                                        {o.voltou_em ? ` · voltou ${format(new Date(o.voltou_em), 'dd/MM/yyyy')}` : ''}
+                                                    </p>
+                                                </div>
+                                                {dias != null && (
+                                                    <span className={`font-mono text-xs font-semibold px-2 py-0.5 rounded border ${
+                                                        acimaMedia
+                                                            ? 'border-[#C85558]/40 bg-[#C85558]/10 text-[#C85558]'
+                                                            : 'border-[#262A33] bg-[#181B22] text-[#9DA2AE]'
+                                                    }`}>
+                                                        {Math.round(dias)}d
+                                                    </span>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
+            </Modal>
 
             {/* Client Stats & Full Kanban History Modal */}
             <Modal

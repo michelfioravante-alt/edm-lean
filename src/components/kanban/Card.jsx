@@ -423,6 +423,10 @@ const Card = ({
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                                 {columnId === 'emCorte' && osSetor !== 'EXTERNO' && (
+                                    osSetor !== 'CONVENCIONAL'
+                                    || data.corte_noturno
+                                    || maquinas?.find((m) => m.nome === maquina)?.roda_noturno
+                                ) && (
                                     <button
                                         type="button"
                                         onClick={handleToggleCorteNoturno}

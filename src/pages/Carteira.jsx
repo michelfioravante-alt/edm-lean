@@ -352,7 +352,7 @@ export default function Carteira({ onNavigate }) {
 
     const pedirNoTerceiro = (k) => {
         if (!k.fornecedor_id && !(fornecedores || []).length) {
-            notificarApp('Cadastre um fornecedor em Configurações → Máquinas & CAM.', 'aviso');
+            notificarApp('Cadastre um fornecedor em Clientes & Fornecedores → Fornecedores.', 'aviso');
             return;
         }
         if (k.fornecedor_id) {

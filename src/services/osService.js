@@ -352,5 +352,28 @@ export const osService = {
             .order('created_at', { ascending: false });
         if (error) throw error;
         return data || [];
+    },
+
+    async fetchStatsByFornecedor(fornecedorId, fornecedorNome) {
+        const empresaId = getEmpresaId();
+        let q = supabase
+            .from('ordens_servico')
+            .select('id, created_at, status, codigo_peca, codigo_molde, cliente, setor, tipo_servico_externo, fornecedor_id, fornecedor_nome, enviado_em, voltou_em, prazo_entrega, quantidade, is_pausado')
+            .eq('empresa_id', empresaId);
+
+        if (fornecedorId && fornecedorNome) {
+            const safeNome = String(fornecedorNome).replace(/"/g, '\\"');
+            q = q.or(`fornecedor_id.eq.${fornecedorId},fornecedor_nome.eq."${safeNome}"`);
+        } else if (fornecedorId) {
+            q = q.eq('fornecedor_id', fornecedorId);
+        } else if (fornecedorNome) {
+            q = q.eq('fornecedor_nome', fornecedorNome);
+        } else {
+            return [];
+        }
+
+        const { data, error } = await q.order('created_at', { ascending: false });
+        if (error) throw error;
+        return data || [];
     }
 };
