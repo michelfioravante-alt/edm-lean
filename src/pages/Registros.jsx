@@ -7,6 +7,7 @@ import AcompanhamentoModal from '../components/kanban/AcompanhamentoModal';
 import NovaOSForm from '../components/kanban/NovaOSForm';
 import AppSelect from '../components/common/AppSelect';
 import { COLUMN_LABELS } from '../constants/cncProcess';
+import { labelSetor } from '../constants/osWorkflow';
 import { osService } from '../services/osService';
 import { useAuthStore } from '../store/useAuthStore';
 import { filtrarPorSetorDoPerfil } from '../constants/roles';
@@ -381,48 +382,64 @@ export default function Registros() {
                             <table className="w-full text-[13px] text-left">
                                 <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B]">
                                     <tr>
-                                        <th scope="col" className="px-3.5 py-2.5 font-semibold">Data início</th>
                                         <th scope="col" className="px-3.5 py-2.5 font-semibold">O.S. / Peça</th>
                                         <th scope="col" className="px-3.5 py-2.5 font-semibold">Cliente</th>
+                                        <th scope="col" className="px-3.5 py-2.5 font-semibold">Data</th>
                                         <th scope="col" className="px-3.5 py-2.5 font-semibold">Máquina</th>
                                         <th scope="col" className="px-3.5 py-2.5 font-semibold">Operador</th>
                                         <th scope="col" className="px-3.5 py-2.5 font-semibold text-right">Status</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-[#262A33]">
-                                    {pageOS.map((os) => (
-                                        <tr
-                                            key={os.id}
-                                            className="hover:bg-[#1F232B]/70 transition-colors cursor-pointer group"
-                                            onClick={() => setSelectedOs(os)}
-                                        >
-                                            <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[12px] text-[#7B808F]">
-                                                {(() => { const d = new Date(os.created_at); return isNaN(d) ? '—' : format(d, 'dd/MM/yyyy HH:mm'); })()}
-                                            </td>
-                                            <td className="px-3.5 py-2.5 font-mono font-medium text-[#E7E9ED] group-hover:text-kanban-amber transition-colors">
-                                                {os.codigo_peca || 'S/N'}
-                                            </td>
-                                            <td className="px-3.5 py-2.5 text-[#9DA2AE] whitespace-nowrap">
-                                                {os.cliente || '—'}
-                                            </td>
-                                            <td className="px-3.5 py-2.5 text-[#9DA2AE]">
-                                                {os.maquina_nome || '—'}
-                                            </td>
-                                            <td className="px-3.5 py-2.5 text-[#9DA2AE]">
-                                                {os.operador_atual || '—'}
-                                            </td>
-                                            <td className="px-3.5 py-2.5">
-                                                <div className="flex flex-col items-end gap-1">
-                                                    {getStatusBadge(os)}
-                                                    {os.resultado_afericao === 'Refugo' && os.motivo_refugo && (
-                                                        <span className="text-[10px] text-[#C85558]/80 italic text-right max-w-[160px] line-clamp-1">
-                                                            "{os.motivo_refugo}"
-                                                        </span>
+                                    {pageOS.map((os) => {
+                                        const d = new Date(os.created_at);
+                                        const dataFmt = isNaN(d) ? '—' : format(d, 'dd/MM/yyyy');
+                                        const subtitulo = [
+                                            labelSetor(os.setor),
+                                            os.codigo_molde ? `Molde ${os.codigo_molde}` : null,
+                                            Number(os.quantidade) > 1 ? `${os.quantidade} pçs` : null,
+                                        ].filter(Boolean).join(' · ');
+                                        return (
+                                            <tr
+                                                key={os.id}
+                                                className="hover:bg-[#1F232B]/70 transition-colors cursor-pointer group"
+                                                onClick={() => setSelectedOs(os)}
+                                            >
+                                                <td className="px-3.5 py-3 align-middle">
+                                                    <div className="text-[13px] font-semibold text-[#E7E9ED] group-hover:text-white leading-snug">
+                                                        {os.codigo_peca || 'S/N'}
+                                                    </div>
+                                                    {subtitulo && (
+                                                        <div className="text-[11px] text-[#6E7484] mt-0.5 leading-tight">
+                                                            {subtitulo}
+                                                        </div>
                                                     )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle text-[13px] text-[#B4B9C5] whitespace-nowrap">
+                                                    {os.cliente || '—'}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap font-mono tabular-nums text-[12.5px] text-[#8F95A3]">
+                                                    {dataFmt}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle text-[13px] text-[#9DA2AE]">
+                                                    {os.maquina_nome || '—'}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle text-[13px] text-[#9DA2AE]">
+                                                    {os.operador_atual || '—'}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle">
+                                                    <div className="flex flex-col items-end gap-1">
+                                                        {getStatusBadge(os)}
+                                                        {os.resultado_afericao === 'Refugo' && os.motivo_refugo && (
+                                                            <span className="text-[10.5px] text-[#C85558]/80 italic text-right max-w-[180px] line-clamp-1">
+                                                                "{os.motivo_refugo}"
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
