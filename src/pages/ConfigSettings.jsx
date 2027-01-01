@@ -3,6 +3,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
+import ConfirmActionModal from '../components/common/ConfirmActionModal';
 import { 
     Plus, Trash2, Settings2, Zap, ShieldCheck, Users, Monitor, 
     DollarSign, Copy, Wrench, Clock, RefreshCw, Cpu, Layers, Sparkles, Database, Pencil, Moon,
@@ -66,6 +67,7 @@ export default function ConfigSettings({ onNavigate }) {
     const [novaEtapaCfg, setNovaEtapaCfg] = useState('');
     const [demoBusy, setDemoBusy] = useState(false);
     const [temDemo, setTemDemo] = useState(false);
+    const [confirmacao, setConfirmacao] = useState(null);
 
     useEffect(() => {
         demoSeedService.temDadosDemo().then(setTemDemo).catch(() => {});
@@ -868,7 +870,13 @@ export default function ConfigSettings({ onNavigate }) {
                                             variant="danger"
                                             size="sm"
                                             disabled={demoBusy}
-                                            onClick={handleLimparDemo}
+                                            onClick={() => setConfirmacao({
+                                                title: 'Limpar dados de demonstração',
+                                                description: 'Tem certeza que deseja apagar todos os registros marcados com [DEMO]',
+                                                warning: 'Seus registros reais não serão afetados.',
+                                                confirmLabel: 'Limpar dados [DEMO]',
+                                                onConfirm: handleLimparDemo,
+                                            })}
                                         >
                                             <Trash2 className="w-4 h-4 mr-1.5" />
                                             Limpar dados [DEMO]
@@ -1037,7 +1045,14 @@ export default function ConfigSettings({ onNavigate }) {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => removerComAviso(() => removeMaquina(m.id), 'máquina')}
+                                                    onClick={() => setConfirmacao({
+                                                        title: 'Remover máquina',
+                                                        description: 'Tem certeza que deseja remover a máquina',
+                                                        itemName: m.nome,
+                                                        warning: 'O histórico de O.S. já concluídas nesta máquina é preservado.',
+                                                        confirmLabel: 'Remover máquina',
+                                                        onConfirm: () => removerComAviso(() => removeMaquina(m.id), 'máquina'),
+                                                    })}
                                                     className="text-[#565B68] hover:text-[#C85558] p-1.5 rounded-lg transition-colors cursor-pointer"
                                                     title="Remover máquina"
                                                 >
@@ -1180,7 +1195,13 @@ export default function ConfigSettings({ onNavigate }) {
                                                 </div>
                                                 <button
                                                     type="button"
-                                                    onClick={() => removerComAviso(() => removeKanbanAutomatico(kb.id), 'rotina')}
+                                                    onClick={() => setConfirmacao({
+                                                        title: 'Remover rotina de manutenção',
+                                                        description: 'Tem certeza que deseja remover a rotina',
+                                                        itemName: kb.descricao,
+                                                        confirmLabel: 'Remover rotina',
+                                                        onConfirm: () => removerComAviso(() => removeKanbanAutomatico(kb.id), 'rotina'),
+                                                    })}
                                                     className="text-[#565B68] hover:text-[#C85558] p-1 rounded cursor-pointer shrink-0"
                                                     title="Remover rotina"
                                                 >
@@ -1273,7 +1294,14 @@ export default function ConfigSettings({ onNavigate }) {
                                                     </span>
                                                 </div>
                                                 <button
-                                                    onClick={() => removerComAviso(() => removeOperador(op.id), 'operador')}
+                                                    type="button"
+                                                    onClick={() => setConfirmacao({
+                                                        title: 'Remover operador',
+                                                        description: 'Tem certeza que deseja remover o operador',
+                                                        itemName: op.nome,
+                                                        confirmLabel: 'Remover operador',
+                                                        onConfirm: () => removerComAviso(() => removeOperador(op.id), 'operador'),
+                                                    })}
                                                     className="text-[#565B68] hover:text-[#C85558] p-1 rounded cursor-pointer transition-colors"
                                                     title="Remover nome"
                                                 >
@@ -1353,7 +1381,14 @@ export default function ConfigSettings({ onNavigate }) {
                                                     </span>
                                                 </div>
                                                 <button
-                                                    onClick={() => removerComAviso(() => removeProgramador(prog.id), 'programador')}
+                                                    type="button"
+                                                    onClick={() => setConfirmacao({
+                                                        title: 'Remover programador',
+                                                        description: 'Tem certeza que deseja remover o programador',
+                                                        itemName: prog.nome,
+                                                        confirmLabel: 'Remover programador',
+                                                        onConfirm: () => removerComAviso(() => removeProgramador(prog.id), 'programador'),
+                                                    })}
                                                     className="text-[#565B68] hover:text-[#C85558] p-1 rounded cursor-pointer transition-colors"
                                                     title="Remover programador"
                                                 >
@@ -1564,17 +1599,22 @@ export default function ConfigSettings({ onNavigate }) {
                                             )}
                                             <button
                                                 type="button"
-                                                onClick={async () => {
-                                                    if (!window.confirm(`Revogar acesso de ${c.nome}?`)) return;
-                                                    try {
-                                                        await revogarConvite(c.id);
-                                                        setToastMsg('Convite revogado.');
-                                                    } catch (err) {
-                                                        setToastMsg('Erro: ' + err.message);
-                                                    }
-                                                    setTimeout(() => setToastMsg(''), 2500);
-                                                }}
-                                                className="p-1.5 text-[#565B68] hover:text-[#C85558] rounded-lg"
+                                                onClick={() => setConfirmacao({
+                                                    title: 'Revogar convite',
+                                                    description: 'Tem certeza que deseja revogar o acesso de',
+                                                    itemName: c.nome,
+                                                    confirmLabel: 'Revogar acesso',
+                                                    onConfirm: async () => {
+                                                        try {
+                                                            await revogarConvite(c.id);
+                                                            setToastMsg('Convite revogado.');
+                                                        } catch (err) {
+                                                            setToastMsg('Erro: ' + err.message);
+                                                        }
+                                                        setTimeout(() => setToastMsg(''), 2500);
+                                                    },
+                                                })}
+                                                className="p-1.5 text-[#565B68] hover:text-[#C85558] rounded-lg cursor-pointer"
                                                 title="Revogar"
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -1615,18 +1655,25 @@ export default function ConfigSettings({ onNavigate }) {
 
                                         {u.id !== user?.id && (
                                             <button
-                                                onClick={async () => {
-                                                    if (!window.confirm(`Remover ${u.email || u.nome}?`)) return;
-                                                    const { removeUserFromEquipe } = useAppStore.getState();
-                                                    try {
-                                                        await removeUserFromEquipe(u.id);
-                                                        setToastMsg('Conta removida!');
-                                                    } catch (err) {
-                                                        setToastMsg('Erro ao remover conta: ' + err.message);
-                                                    }
-                                                    setTimeout(() => setToastMsg(''), 3000);
-                                                }}
-                                                className="p-1.5 text-[#565B68] hover:text-[#C85558] rounded-lg transition-colors"
+                                                type="button"
+                                                onClick={() => setConfirmacao({
+                                                    title: 'Remover conta da equipe',
+                                                    description: 'Tem certeza que deseja remover',
+                                                    itemName: u.email || u.nome,
+                                                    warning: 'O usuário perderá acesso à empresa imediatamente.',
+                                                    confirmLabel: 'Remover conta',
+                                                    onConfirm: async () => {
+                                                        const { removeUserFromEquipe } = useAppStore.getState();
+                                                        try {
+                                                            await removeUserFromEquipe(u.id);
+                                                            setToastMsg('Conta removida!');
+                                                        } catch (err) {
+                                                            setToastMsg('Erro ao remover conta: ' + err.message);
+                                                        }
+                                                        setTimeout(() => setToastMsg(''), 3000);
+                                                    },
+                                                })}
+                                                className="p-1.5 text-[#565B68] hover:text-[#C85558] rounded-lg transition-colors cursor-pointer"
                                                 title="Remover conta"
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -1738,6 +1785,17 @@ export default function ConfigSettings({ onNavigate }) {
                     </form>
                 )}
             </Modal>
+
+            <ConfirmActionModal
+                isOpen={!!confirmacao}
+                onClose={() => setConfirmacao(null)}
+                onConfirm={confirmacao?.onConfirm}
+                title={confirmacao?.title}
+                description={confirmacao?.description}
+                itemName={confirmacao?.itemName}
+                warning={confirmacao?.warning}
+                confirmLabel={confirmacao?.confirmLabel}
+            />
 
             {/* Toast Feedback */}
             {toastMsg && (

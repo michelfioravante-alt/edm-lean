@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import {
     FolderKanban, Plus, CheckCircle2, Package, ChevronLeft, ChevronRight, Send, BarChart3,
     PauseCircle, ExternalLink, Clock, Cpu, Zap, Wrench, Truck,
-    Search, Trash2, Archive, RotateCcw, AlertTriangle, X,
+    Search, Trash2, Archive, RotateCcw, AlertTriangle, X, Pencil,
 } from 'lucide-react';
 import RelatorioMoldeModal from '../components/moldes/RelatorioMoldeModal';
 import { useAppStore } from '../store/useAppStore';
@@ -15,10 +15,11 @@ import {
 import { nomesClienteAutocomplete } from '../constants/roles';
 import { useFolhaImagemSrc } from '../services/osPrints';
 import { osService } from '../services/osService';
-import { formatarHoras } from '../utils/formatters';
+import { formatarHoras, formatarMoedaBRL, formatarMoedaDigitacao, parseMoedaBr } from '../utils/formatters';
 import NovaOSForm from '../components/kanban/NovaOSForm';
 import AcompanhamentoModal from '../components/kanban/AcompanhamentoModal';
 import Modal from '../components/common/Modal';
+import ConfirmActionModal from '../components/common/ConfirmActionModal';
 import Button from '../components/common/Button';
 import AppSelect from '../components/common/AppSelect';
 
@@ -153,22 +154,48 @@ function ConfirmEnviarSetorModal({
     );
 }
 
-function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes }) {
+function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, moldeParaEditar = null }) {
     const addMolde = useAppStore((s) => s.addMolde);
+    const updateMolde = useAppStore((s) => s.updateMolde);
+    const garantirMolde = useAppStore((s) => s.garantirMolde);
     const garantirCliente = useAppStore((s) => s.garantirCliente);
     const notificarApp = useAppStore((s) => s.notificarApp);
+    const isAdmin = useAuthStore((s) => s.role === 'admin');
 
     const [codigo, setCodigo] = useState('');
     const [cliente, setCliente] = useState('');
     const [prazoEntrega, setPrazoEntrega] = useState('');
     const [descricao, setDescricao] = useState('');
+    const [valorOrcado, setValorOrcado] = useState('');
     const [salvando, setSalvando] = useState(false);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        if (moldeParaEditar) {
+            setCodigo(moldeParaEditar.codigo || '');
+            setCliente(moldeParaEditar.cliente || '');
+            setPrazoEntrega(moldeParaEditar.prazo ? String(moldeParaEditar.prazo).slice(0, 10) : '');
+            setDescricao(moldeParaEditar.descricao || '');
+            setValorOrcado(
+                moldeParaEditar.valorOrcado != null && Number(moldeParaEditar.valorOrcado) > 0
+                    ? formatarMoedaDigitacao(String(Math.round(Number(moldeParaEditar.valorOrcado) * 100)))
+                    : '',
+            );
+        } else {
+            setCodigo('');
+            setCliente('');
+            setPrazoEntrega('');
+            setDescricao('');
+            setValorOrcado('');
+        }
+    }, [isOpen, moldeParaEditar]);
 
     const handleClose = () => {
         setCodigo('');
         setCliente('');
         setPrazoEntrega('');
         setDescricao('');
+        setValorOrcado('');
         onClose();
     };
 
@@ -185,18 +212,36 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
         }
         if (salvando) return;
         setSalvando(true);
+        const valorNum = isAdmin && valorOrcado.trim() ? parseMoedaBr(valorOrcado) : null;
         try {
             await garantirCliente(cliLimpo);
-            const novo = await addMolde({
-                codigo: codLimpo,
-                cliente: cliLimpo,
-                prazoEntrega,
-                descricao: descricao.trim(),
-            });
-            handleClose();
-            onCreated?.(novo, { abrirOsDepois });
+            if (moldeParaEditar) {
+                let dbId = moldeParaEditar.moldeDbId;
+                if (!dbId) {
+                    const criado = await garantirMolde({ codigo: moldeParaEditar.codigo, cliente: cliLimpo, prazoEntrega });
+                    dbId = criado?.id;
+                }
+                const atualizado = await updateMolde(dbId, {
+                    cliente: cliLimpo,
+                    prazoEntrega,
+                    descricao: descricao.trim(),
+                    ...(isAdmin ? { valorOrcado: valorNum } : {}),
+                });
+                handleClose();
+                onCreated?.(atualizado || { ...moldeParaEditar, codigo: codLimpo, cliente: cliLimpo }, { editado: true });
+            } else {
+                const novo = await addMolde({
+                    codigo: codLimpo,
+                    cliente: cliLimpo,
+                    prazoEntrega,
+                    descricao: descricao.trim(),
+                    ...(isAdmin ? { valorOrcado: valorNum } : {}),
+                });
+                handleClose();
+                onCreated?.(novo, { abrirOsDepois });
+            }
         } catch (err) {
-            notificarApp(err?.message || 'Não foi possível cadastrar o molde.');
+            notificarApp(err?.message || 'Não foi possível salvar o molde.');
         } finally {
             setSalvando(false);
         }
@@ -206,7 +251,7 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
     const labelCls = 'block text-[10.5px] font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5';
 
     return (
-        <Modal isOpen={isOpen} onClose={handleClose} title="Novo Molde" maxWidth="max-w-lg" noScroll>
+        <Modal isOpen={isOpen} onClose={handleClose} title={moldeParaEditar ? `Editar Molde · ${moldeParaEditar.codigo}` : 'Novo Molde'} maxWidth="max-w-lg" noScroll>
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
@@ -214,20 +259,23 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
                 }}
                 className="space-y-3.5"
             >
-                <p className="text-xs text-[#7B808F]">
-                    Cadastre o molde e, se quiser, já abra o formulário completo de O.S. vinculado a ele na sequência.
-                </p>
+                {!moldeParaEditar && (
+                    <p className="text-xs text-[#7B808F]">
+                        Cadastre o molde e, se quiser, já abra o formulário completo de O.S. vinculado a ele na sequência.
+                    </p>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label className={labelCls}>Código do Molde *</label>
                         <input
-                            autoFocus
+                            autoFocus={!moldeParaEditar}
                             value={codigo}
                             onChange={(e) => setCodigo(e.target.value)}
                             required
+                            disabled={!!moldeParaEditar}
                             placeholder="Ex: M-1042 ou KINNER"
-                            className={`${inputCls} uppercase`}
+                            className={`${inputCls} uppercase ${moldeParaEditar ? 'opacity-60 cursor-not-allowed' : ''}`}
                         />
                     </div>
                     <div>
@@ -246,34 +294,56 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-3`}>
                     <div>
                         <label className={labelCls}>Prazo previsto</label>
                         <input type="date" value={prazoEntrega} onChange={(e) => setPrazoEntrega(e.target.value)} className={inputCls} />
                     </div>
-                    <div>
-                        <label className={labelCls}>Descrição (opcional)</label>
-                        <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex: Molde tampa 4 cavidades" className={inputCls} />
-                    </div>
+                    {isAdmin && (
+                        <div>
+                            <label className={labelCls}>Valor orçado do molde R$ (opc.)</label>
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                value={valorOrcado}
+                                onChange={(e) => setValorOrcado(formatarMoedaDigitacao(e.target.value))}
+                                placeholder="0,00"
+                                className={`${inputCls} font-mono`}
+                            />
+                        </div>
+                    )}
+                </div>
+
+                <div>
+                    <label className={labelCls}>Descrição (opcional)</label>
+                    <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex: Molde tampa 4 cavidades" className={inputCls} />
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#262A33]">
                     <Button type="button" variant="secondary" size="sm" onClick={handleClose}>
                         Cancelar
                     </Button>
-                    <Button type="submit" variant="outline" size="sm" disabled={salvando}>
-                        {salvando ? 'Salvando…' : 'Só cadastrar Molde'}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        disabled={salvando}
-                        onClick={() => salvarMolde(true)}
-                    >
-                        <Plus className="w-3.5 h-3.5 mr-1 inline" />
-                        {salvando ? 'Salvando…' : 'Cadastrar e criar O.S.'}
-                    </Button>
+                    {moldeParaEditar ? (
+                        <Button type="submit" variant="primary" size="sm" disabled={salvando}>
+                            {salvando ? 'Salvando…' : 'Salvar alterações'}
+                        </Button>
+                    ) : (
+                        <>
+                            <Button type="submit" variant="outline" size="sm" disabled={salvando}>
+                                {salvando ? 'Salvando…' : 'Só cadastrar Molde'}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={salvando}
+                                onClick={() => salvarMolde(true)}
+                            >
+                                <Plus className="w-3.5 h-3.5 mr-1 inline" />
+                                {salvando ? 'Salvando…' : 'Cadastrar e criar O.S.'}
+                            </Button>
+                        </>
+                    )}
                 </div>
             </form>
         </Modal>
@@ -296,9 +366,11 @@ export default function Moldes({ onNavigate }) {
     const irParaKanban = useAppStore((s) => s.irParaKanban);
     const notificarApp = useAppStore((s) => s.notificarApp);
     const nomeEmpresa = useAuthStore((s) => s.nomeEmpresa);
+    const isAdmin = useAuthStore((s) => s.role === 'admin');
 
     const [novaOsNoMolde, setNovaOsNoMolde] = useState(null); // { molde, cliente } | null
     const [novoMoldeOpen, setNovoMoldeOpen] = useState(false);
+    const [moldeEditando, setMoldeEditando] = useState(null);
     const [busca, setBusca] = useState('');
     const [filtro, setFiltro] = useState('ativos'); // 'ativos' | 'atrasando' | 'prontos' | 'entregues'
     const [moldeAbertoId, setMoldeAbertoId] = useState(null); // null = lista principal | 'molde::COD' = detalhe em largura total
@@ -368,6 +440,7 @@ export default function Moldes({ onNavigate }) {
                     cliente: m.cliente || existente.cliente,
                     descricao: m.descricao || '',
                     prazo: m.prazo_entrega || existente.prazo,
+                    valorOrcado: m.valor_orcado ?? existente.orcado ?? null,
                     criadoEm: m.created_at || existente.criadoEm,
                 });
             } else {
@@ -380,6 +453,7 @@ export default function Moldes({ onNavigate }) {
                     cliente: m.cliente || '',
                     descricao: m.descricao || '',
                     prazo: m.prazo_entrega || '',
+                    valorOrcado: m.valor_orcado ?? null,
                     isMolde: true,
                     head: { codigo_molde: cod, cliente: m.cliente, created_at: m.created_at },
                     kanbans: [],
@@ -519,6 +593,8 @@ export default function Moldes({ onNavigate }) {
         }
     };
 
+    const [confirmExcluirMolde, setConfirmExcluirMolde] = useState(false);
+
     const handleExcluirMoldeVazio = async () => {
         if (!detalhe?.moldeDbId || detalhe.kanbans.length > 0) return;
         try {
@@ -654,10 +730,19 @@ export default function Moldes({ onNavigate }) {
                                 {' · '}
                                 {detalhe.progresso.done}/{detalhe.progresso.total} {detalhe.progresso.total === 1 ? 'peça concluída' : 'peças concluídas'}
                                 {detalhe.horasReais > 0 ? ` · ${formatarHoras(detalhe.horasReais)} apontadas` : ''}
+                                {isAdmin && Number(detalhe.valorOrcado) > 0 ? ` · Orçado: ${formatarMoedaBRL(detalhe.valorOrcado)}` : ''}
                             </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                            <button
+                                type="button"
+                                onClick={() => setMoldeEditando(detalhe)}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer"
+                            >
+                                <Pencil className="w-3.5 h-3.5" />
+                                Editar
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => setRelatorioMoldeOpen(true)}
@@ -690,7 +775,7 @@ export default function Moldes({ onNavigate }) {
                             {detalhe.moldeDbId && detalhe.kanbans.length === 0 && (
                                 <button
                                     type="button"
-                                    onClick={handleExcluirMoldeVazio}
+                                    onClick={() => setConfirmExcluirMolde(true)}
                                     className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[7px] border border-[#C85558]/40 text-xs font-semibold text-[#C85558] hover:bg-[#C85558]/10 cursor-pointer"
                                     title="Excluir molde sem peças"
                                 >
@@ -1151,10 +1236,15 @@ export default function Moldes({ onNavigate }) {
             />
 
             <CadastroRapidoMoldeModal
-                isOpen={novoMoldeOpen}
-                onClose={() => setNovoMoldeOpen(false)}
+                isOpen={novoMoldeOpen || !!moldeEditando}
+                onClose={() => { setNovoMoldeOpen(false); setMoldeEditando(null); }}
+                moldeParaEditar={moldeEditando}
                 nomesClientes={nomesClientes}
                 onCreated={(novo, opts) => {
+                    if (opts?.editado) {
+                        showToast(`Molde ${novo?.codigo || ''} atualizado!`);
+                        return;
+                    }
                     if (novo?.codigo) {
                         const cod = String(novo.codigo).trim().toUpperCase();
                         setMoldeAbertoId(`molde::${cod}`);
@@ -1191,6 +1281,17 @@ export default function Moldes({ onNavigate }) {
                 open={relatorioMoldeOpen && !!detalhe}
                 grupo={detalhe}
                 onClose={() => setRelatorioMoldeOpen(false)}
+            />
+
+            <ConfirmActionModal
+                isOpen={confirmExcluirMolde && !!detalhe}
+                onClose={() => setConfirmExcluirMolde(false)}
+                onConfirm={handleExcluirMoldeVazio}
+                title="Excluir molde"
+                description="Tem certeza que deseja excluir o molde"
+                itemName={detalhe?.codigo || ''}
+                warning="Essa ação não pode ser desfeita."
+                confirmLabel="Excluir molde"
             />
         </div>
     );

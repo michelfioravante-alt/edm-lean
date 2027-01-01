@@ -1507,7 +1507,8 @@ export const useAppStore = create((set, get) => ({
                 roteiro_ordem: i + 1,
                 roteiro: k.roteiro || cabecalho.roteiro || [],
                 status: 'A fazer',
-                em_fila: k.em_fila ?? k.emFila ?? cabecalho.em_fila ?? cabecalho.emFila ?? false,
+                // Liberação sequencial: apenas a etapa 1 entra ativa no Kanban; etapas seguintes aguardam a conclusão da anterior
+                em_fila: k.em_fila ?? k.emFila ?? (i > 0 ? true : (cabecalho.em_fila ?? cabecalho.emFila ?? false)),
                 nxImport: k.nxImport || k.nx_import || cabecalho.nxImport || cabecalho.nx_import || null,
                 folhaBlob: k.folhaBlob || cabecalho.folhaBlob || null,
                 observacoes: k.observacoes != null ? k.observacoes : cabecalho.observacoes,
@@ -1739,6 +1740,32 @@ export const useAppStore = create((set, get) => ({
             }
             await ferramentasMaquinaService.limparPorOs(osId);
             await useAppStore.getState().fetchFerramentasMaquina();
+
+            // Liberação automática da próxima etapa sequencial (em_fila -> ativa no Kanban)
+            try {
+                const stAtual = useAppStore.getState();
+                const osConcluida = stAtual.kanban.concluido?.find((o) => o.id === osId);
+                if (osConcluida?.os_grupo_id) {
+                    const ordemConcluida = Number(osConcluida.roteiro_ordem) || 1;
+                    const proxima = (stAtual.kanban.aFazer || [])
+                        .filter((o) =>
+                            o.os_grupo_id === osConcluida.os_grupo_id
+                            && o.id !== osId
+                            && (Number(o.roteiro_ordem) || 0) > ordemConcluida
+                            && (o.em_fila === true || o.emFila === true)
+                        )
+                        .sort((a, b) => (Number(a.roteiro_ordem) || 0) - (Number(b.roteiro_ordem) || 0))[0];
+                    if (proxima) {
+                        await stAtual.editOrdemServico(proxima.id, { em_fila: false });
+                        stAtual.notificarApp(
+                            `Etapa seguinte (${proxima.codigo_peca || 'próximo setor'}) liberada automaticamente no Kanban.`,
+                            'sucesso',
+                        );
+                    }
+                }
+            } catch (seqErr) {
+                console.warn('liberarProximaEtapa:', seqErr?.message);
+            }
         }
     },
 

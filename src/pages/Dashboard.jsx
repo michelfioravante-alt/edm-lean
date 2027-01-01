@@ -110,6 +110,9 @@ export default function Dashboard() {
     const isGerente = role === 'admin';
     const isEdm = setorFilter === 'EDM_FIO';
     const isCnc = setorFilter === 'CNC';
+    const temTarifa = custoHoraCnc > 0 || custoHoraEdm > 0 || custoHoraPadrao > 0
+        || (maquinas || []).some((m) => Number(m.custo_hora) > 0);
+    const fmtH = (v) => `${(Number(v) || 0).toFixed(1)}h`;
 
     return (
         <ErrorBoundary>
@@ -229,20 +232,38 @@ export default function Dashboard() {
                     />
                 </div>
 
-                {/* KPIs Financeiros e Perdas (Gestor) */}
+                {/* KPIs Financeiros ou por Horas (Gestor) */}
                 {isGerente && (
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                        <KpiCard title="Custo de máquina" value={brl(kpis.custoMaquina)} icon={DollarSign} colorClass="bg-[#4A9D74]" tooltipContent="(Setup + corte + inspeção) reais × tarifa do setor." hint={`Valor corte aprov.: ${brl(kpis.valorCorte)}`} />
-                        <KpiCard title="Custo de pausas" value={brl(kpis.valorPausa)} icon={PauseCircle} colorClass="bg-[#C99A4A]" tooltipContent="Todas as pausas das O.S. concluídas e ativas × tarifa do setor." />
-                        <KpiCard title="Perda por refugo" value={brl(kpis.valorRefugo)} icon={TrendingUp} colorClass="bg-[#C85558]" tooltipContent="Horas de setup + corte das peças reprovadas × tarifa." />
-                        <KpiCard
-                            title="Retrabalho"
-                            value={kpis.retrabalhoN > 0 ? `${kpis.retrabalhoN} (${fmtPct(kpis.taxaRetrabalho, 0)})` : '0'}
-                            icon={RotateCcw}
-                            colorClass={kpis.retrabalhoN > 0 ? 'bg-[#C85558]' : 'bg-[#333844]'}
-                            tooltipContent="O.S. marcadas como retrabalho concluídas no período e seu custo de máquina."
-                            hint={kpis.custoRetrabalho > 0 ? `Custo: ${brl(kpis.custoRetrabalho)}` : 'Sem retrabalho no período'}
-                        />
+                        {temTarifa ? (
+                            <>
+                                <KpiCard title="Custo de máquina" value={brl(kpis.custoMaquina)} icon={DollarSign} colorClass="bg-[#4A9D74]" tooltipContent="(Setup + corte + inspeção) reais × tarifa do setor + serviços externos." hint={`Valor corte aprov.: ${brl(kpis.valorCorte)}`} />
+                                <KpiCard title="Custo de pausas" value={brl(kpis.valorPausa)} icon={PauseCircle} colorClass="bg-[#C99A4A]" tooltipContent="Todas as pausas das O.S. concluídas e ativas × tarifa do setor." />
+                                <KpiCard title="Perda por refugo" value={brl(kpis.valorRefugo)} icon={TrendingUp} colorClass="bg-[#C85558]" tooltipContent="Horas de setup + corte das peças reprovadas × tarifa." />
+                                <KpiCard
+                                    title="Retrabalho"
+                                    value={kpis.retrabalhoN > 0 ? `${kpis.retrabalhoN} (${fmtPct(kpis.taxaRetrabalho, 0)})` : '0'}
+                                    icon={RotateCcw}
+                                    colorClass={kpis.retrabalhoN > 0 ? 'bg-[#C85558]' : 'bg-[#333844]'}
+                                    tooltipContent="O.S. marcadas como retrabalho concluídas no período e seu custo de máquina."
+                                    hint={kpis.custoRetrabalho > 0 ? `Custo: ${brl(kpis.custoRetrabalho)}` : 'Sem retrabalho no período'}
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <KpiCard title="Horas de máquina" value={fmtH(kpis.horasMaquina)} icon={Clock} colorClass="bg-[#4A9D74]" tooltipContent="Soma de setup + usinagem + inspeção reais no período (sem tarifa R$/h configurada)." hint={`Usinagem aprov.: ${fmtH(kpis.horasCorteAprovado)}`} />
+                                <KpiCard title="Horas de pausa" value={fmtH(kpis.horasPausa)} icon={PauseCircle} colorClass="bg-[#C99A4A]" tooltipContent="Total de horas em pausa nas O.S. concluídas e ativas no período." />
+                                <KpiCard title="Horas de refugo" value={fmtH(kpis.horasRefugo)} icon={TrendingUp} colorClass="bg-[#C85558]" tooltipContent="Horas de setup + usinagem perdidas em peças reprovadas no período." />
+                                <KpiCard
+                                    title="Retrabalho"
+                                    value={kpis.retrabalhoN > 0 ? `${kpis.retrabalhoN} (${fmtPct(kpis.taxaRetrabalho, 0)})` : '0'}
+                                    icon={RotateCcw}
+                                    colorClass={kpis.retrabalhoN > 0 ? 'bg-[#C85558]' : 'bg-[#333844]'}
+                                    tooltipContent="O.S. marcadas como retrabalho concluídas no período."
+                                    hint={kpis.horasRetrabalho > 0 ? `${fmtH(kpis.horasRetrabalho)} em retrabalho` : 'Sem retrabalho no período'}
+                                />
+                            </>
+                        )}
                     </div>
                 )}
 
@@ -275,8 +296,8 @@ export default function Dashboard() {
                                                 <p className="text-xl font-semibold text-[#E7E9ED]">{fmtPct(metricaPrincipal, 0)}</p>
                                             </div>
                                             <div className="text-right">
-                                                <p className="text-[10px] uppercase text-[#565B68]">Custo máq.</p>
-                                                <p className="text-sm font-semibold text-[#4A9D74]">{brl(s.custoMaquina)}</p>
+                                                <p className="text-[10px] uppercase text-[#565B68]">{temTarifa ? 'Custo máq.' : 'Horas máq.'}</p>
+                                                <p className="text-sm font-semibold text-[#4A9D74]">{temTarifa ? brl(s.custoMaquina) : fmtH(s.horasMaquina)}</p>
                                             </div>
                                         </div>
                                         <div className="h-1.5 rounded-full bg-[#111318] overflow-hidden">
@@ -285,7 +306,7 @@ export default function Dashboard() {
                                         <div className="text-[11px] space-y-1 text-[#9DA2AE]">
                                             <div className="flex justify-between"><span>FPY</span><span className="text-[#4A9D74]">{fmtPct(s.fpy, 0)}</span></div>
                                             <div className="flex justify-between"><span>Setup+corte</span><span>{s.realCamH.toFixed(1)}h</span></div>
-                                            <div className="flex justify-between"><span>Pausas</span><span className="text-[#C99A4A]">{brl(s.valorPausa)}</span></div>
+                                            <div className="flex justify-between"><span>Pausas</span><span className="text-[#C99A4A]">{temTarifa ? brl(s.valorPausa) : fmtH(s.horasPausa)}</span></div>
                                         </div>
                                     </div>
                                 );
@@ -302,7 +323,7 @@ export default function Dashboard() {
                         <LeadTimeChart composicao={kpis.composicaoLead} />
                         <CamVsRealChart series={kpis.camSeries} />
                         <WipPipelineChart pipeline={wip} />
-                        {isGerente && (
+                        {isGerente && (temTarifa || kpis.orcado > 0 || kpis.custoDasOrcadas > 0) && (
                             <OrcadoVsCustoChart
                                 orcado={kpis.orcado}
                                 custo={kpis.custoDasOrcadas}

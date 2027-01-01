@@ -125,6 +125,11 @@ export function agregarKpis(concluidas, ativas, config) {
     let valorTrabalho = 0;
     let valorRefugo = 0;
     let valorPausa = 0;
+    let horasMaquina = 0;
+    let horasCorteAprovado = 0;
+    let horasPausa = 0;
+    let horasRefugo = 0;
+    let horasRetrabalho = 0;
     let orcado = 0;
     let custoMaquina = 0;
     let custoDasOrcadas = 0;
@@ -177,6 +182,7 @@ export function agregarKpis(concluidas, ativas, config) {
         }
 
         custoMaquina += $.custo;
+        horasMaquina += h.totalReal;
         const vo = Number(os.valor_orcado);
         if (Number.isFinite(vo) && vo > 0) {
             orcado += vo;
@@ -187,17 +193,21 @@ export function agregarKpis(concluidas, ativas, config) {
         }
 
         valorPausa += pausaH * $.rate;
+        horasPausa += pausaH;
 
         if (os.is_retrabalho) {
             retrabalhoN += 1;
             custoRetrabalho += $.custo;
+            horasRetrabalho += h.totalReal;
         }
 
         if (ehAprovada(os)) {
             valorCorte += h.corteReal * $.rate;
             valorTrabalho += realCam * $.rate;
+            horasCorteAprovado += h.corteReal;
         } else if (ehRefugo(os)) {
             valorRefugo += realCam * $.rate;
+            horasRefugo += realCam;
         } else {
             valorTrabalho += realCam * $.rate;
         }
@@ -239,7 +249,9 @@ export function agregarKpis(concluidas, ativas, config) {
 
     ativas.forEach((os) => {
         const $ = custoHoraKanban(os, config);
-        valorPausa += horasPausaOs(os) * $.rate;
+        const ph = horasPausaOs(os);
+        valorPausa += ph * $.rate;
+        horasPausa += ph;
     });
 
     const aprovadas = concluidas.filter(ehAprovada).length;
@@ -284,6 +296,11 @@ export function agregarKpis(concluidas, ativas, config) {
         retrabalhoN,
         taxaRetrabalho,
         custoRetrabalho,
+        horasRetrabalho,
+        horasMaquina,
+        horasCorteAprovado,
+        horasPausa,
+        horasRefugo,
         valorCorte,
         valorTrabalho,
         valorRefugo,

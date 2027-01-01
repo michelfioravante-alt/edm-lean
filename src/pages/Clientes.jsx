@@ -205,9 +205,19 @@ export default function Clientes() {
     const confirmHandleRemove = async () => {
         if (!confirmDelete) return;
         setDeleting(true);
-        await removeCliente(confirmDelete.id);
-        setDeleting(false);
-        setConfirmDelete(null);
+        try {
+            if (confirmDelete.tipo === 'fornecedor') {
+                await removeFornecedor(confirmDelete.id);
+                notificarApp(`Fornecedor "${confirmDelete.nome}" removido.`, 'sucesso');
+            } else {
+                await removeCliente(confirmDelete.id);
+            }
+        } catch (err) {
+            notificarApp(err?.message || 'Erro ao excluir registro.');
+        } finally {
+            setDeleting(false);
+            setConfirmDelete(null);
+        }
     };
 
     const handleOpenStats = async (client) => {
@@ -378,13 +388,8 @@ export default function Clientes() {
         }
     };
 
-    const handleRemoveFornecedor = async (f) => {
-        try {
-            await removeFornecedor(f.id);
-            notificarApp(`Fornecedor "${f.nome}" removido.`, 'sucesso');
-        } catch (err) {
-            notificarApp(err?.message || 'Erro ao remover fornecedor.');
-        }
+    const handleRemoveFornecedor = (f) => {
+        setConfirmDelete({ id: f.id, nome: f.nome, tipo: 'fornecedor' });
     };
 
     const inputCls = 'w-full px-3 py-2 border border-[#333844] bg-[#111318] rounded-[7px] focus:outline-none focus:border-kanban-amber text-[#E7E9ED] text-[13px] placeholder-[#565B68] transition-colors';
@@ -1217,34 +1222,38 @@ export default function Clientes() {
 
             {/* Custom Delete Confirmation Modal */}
             {confirmDelete && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm font-sans">
-                    <div className="bg-[#181B22] border border-[#333844] rounded-2xl shadow-2xl p-6 w-full max-w-sm">
-                        <div className="flex items-start gap-4 mb-5">
-                            <div className="p-2.5 bg-[rgba(200,85,88,0.1)] rounded-xl border border-[#C85558]/20 shrink-0">
-                                <AlertTriangle className="w-6 h-6 text-[#C85558]" />
+                <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] p-4 bg-black/60 backdrop-blur-sm font-sans">
+                    <div className="bg-[#181B22] border border-[#333844] rounded-2xl shadow-2xl p-5 w-full max-w-sm">
+                        <div className="flex items-start gap-3.5 mb-5">
+                            <div className="p-2 bg-[rgba(200,85,88,0.1)] rounded-xl border border-[#C85558]/20 shrink-0">
+                                <AlertTriangle className="w-5 h-5 text-[#C85558]" />
                             </div>
                             <div>
-                                <h3 className="font-semibold text-white text-base">Excluir cliente</h3>
-                                <p className="text-[#7B808F] text-sm mt-1">
-                                    Tem certeza que deseja excluir <span className="font-bold text-white">"{confirmDelete.nome}"</span>?
+                                <h3 className="font-semibold text-white text-sm">
+                                    {confirmDelete.tipo === 'fornecedor' ? 'Excluir fornecedor' : 'Excluir cliente'}
+                                </h3>
+                                <p className="text-[#7B808F] text-xs mt-1 leading-relaxed">
+                                    Tem certeza que deseja excluir <span className="font-semibold text-white">&quot;{confirmDelete.nome}&quot;</span>?
                                 </p>
                             </div>
                         </div>
-                        <div className="flex gap-3 justify-end">
+                        <div className="flex gap-2 justify-end">
                             <button
+                                type="button"
                                 onClick={() => setConfirmDelete(null)}
                                 disabled={deleting}
-                                className="px-4 py-2 text-sm font-bold text-[#7B808F] hover:text-[#E7E9ED] border border-[#333844] hover:border-[#424856] rounded-lg transition-colors"
+                                className="px-3.5 py-2 text-xs font-semibold text-[#7B808F] hover:text-[#E7E9ED] border border-[#333844] hover:border-[#424856] rounded-lg transition-colors cursor-pointer"
                             >
                                 Cancelar
                             </button>
                             <button
+                                type="button"
                                 onClick={confirmHandleRemove}
                                 disabled={deleting}
-                                className="px-5 py-2 text-sm font-semibold bg-[#C85558] hover:bg-red-500 text-white rounded-lg transition-colors disabled:opacity-60 flex items-center gap-2"
+                                className="px-4 py-2 text-xs font-semibold bg-[#C85558] hover:bg-red-500 text-white rounded-lg transition-colors disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
                             >
-                                <Trash2 className="w-4 h-4" />
-                                {deleting ? 'Excluindo...' : 'Confirmar Exclusão'}
+                                <Trash2 className="w-3.5 h-3.5" />
+                                {deleting ? 'Excluindo...' : 'Confirmar exclusão'}
                             </button>
                         </div>
                     </div>

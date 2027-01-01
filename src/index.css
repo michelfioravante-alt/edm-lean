@@ -516,6 +516,7 @@ html[data-theme="light"] input[type="date"].edm-date-input::-webkit-calendar-pic
 
 /* Superfícies (cobre 100% das classes e variantes de opacidade usadas no app) */
 html[data-theme="light"] .bg-\[\#0c0d10\],
+html[data-theme="light"] .bg-\[\#0d0f13\],
 html[data-theme="light"] .bg-\[\#0e1014\],
 html[data-theme="light"] .bg-\[\#0E1015\],
 html[data-theme="light"] .bg-\[\#111318\],
@@ -523,7 +524,8 @@ html[data-theme="light"] .bg-\[\#111318\]\/70,
 html[data-theme="light"] .bg-\[\#111318\]\/80,
 html[data-theme="light"] .bg-\[\#111318\]\/85,
 html[data-theme="light"] .bg-\[\#111318\]\/90,
-html[data-theme="light"] .bg-\[\#111318\]\/95 {
+html[data-theme="light"] .bg-\[\#111318\]\/95,
+html[data-theme="light"] .hover\:bg-\[\#14171E\]:hover {
   background-color: #F3F5F8 !important;
 }
 
@@ -620,6 +622,8 @@ html[data-theme="light"] .border-\[\#111318\]\/20 {
 html[data-theme="light"] .text-\[\#E7E9ED\],
 html[data-theme="light"] .hover\:text-\[\#E7E9ED\]:hover,
 html[data-theme="light"] .group:hover .group-hover\:text-\[\#E7E9ED\],
+html[data-theme="light"] .group:hover .group-hover\:text-white,
+html[data-theme="light"] .text-\[\#D8DCE3\],
 html[data-theme="light"] .text-\[\#C5C8D0\] {
   color: #141821 !important;
 }
@@ -629,13 +633,16 @@ html[data-theme="light"] .hover\:text-white:hover {
   color: #141821 !important;
 }
 
+html[data-theme="light"] .text-\[\#B4B9C5\],
 html[data-theme="light"] .text-\[\#9DA2AE\],
 html[data-theme="light"] .hover\:text-\[\#9DA2AE\]:hover,
+html[data-theme="light"] .text-\[\#8F95A3\],
 html[data-theme="light"] .text-\[\#8B90A0\] {
-  color: #3D4657 !important;
+  color: #364052 !important;
 }
 
 html[data-theme="light"] .text-\[\#7B808F\],
+html[data-theme="light"] .text-\[\#6E7484\],
 html[data-theme="light"] .text-\[\#6B7080\] {
   color: #545E72 !important;
 }
@@ -644,8 +651,18 @@ html[data-theme="light"] .text-\[\#565B68\] {
   color: #6B7488 !important;
 }
 
-html[data-theme="light"] .text-\[\#8AB4F8\] {
+html[data-theme="light"] .text-\[\#8AB4F8\],
+html[data-theme="light"] .text-\[\#7BB5F5\] {
   color: #2B62C6 !important;
+}
+
+html[data-theme="light"] .text-\[\#E8955A\],
+html[data-theme="light"] .text-\[\#DFB262\] {
+  color: #B45B1E !important;
+}
+
+html[data-theme="light"] .text-\[\#64BA8F\] {
+  color: #257A50 !important;
 }
 
 html[data-theme="light"] .text-\[\#E7A0A2\] {

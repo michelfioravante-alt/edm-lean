@@ -3,8 +3,9 @@ import Modal from '../common/Modal';
 import EditOSModal from './EditOSModal';
 import {
     Clock, Settings, CheckCircle2, PauseCircle, PlayCircle, History, AlertTriangle,
-    Trash, Link as LinkIcon, Copy, Check, Pencil, Printer, Wrench,
+    Trash, Link as LinkIcon, Copy, Check, Pencil, Printer, Wrench, RotateCcw,
 } from 'lucide-react';
+import AppSelect from '../common/AppSelect';
 import FolhaProcessoModal from './FolhaProcessoModal';
 import { useFolhaImagemSrc } from '../../services/osPrints';
 import { ferramentasMaquinaService } from '../../services/ferramentasMaquinaService';
@@ -36,6 +37,10 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
     const [obsDraft, setObsDraft] = useState('');
     const [salvandoObs, setSalvandoObs] = useState(false);
     const [isEditingTotal, setIsEditingTotal] = useState(false);
+    const [trocandoOperador, setTrocandoOperador] = useState(false);
+    const [novoOperador, setNovoOperador] = useState('');
+    const [salvandoOperador, setSalvandoOperador] = useState(false);
+    const [criandoRetrabalho, setCriandoRetrabalho] = useState(false);
     const [setupH, setSetupH] = useState(0);
     const [setupM, setSetupM] = useState(0);
     const [corteH, setCorteH] = useState(0);
@@ -53,9 +58,11 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
 
     const activeData = currentOs || osData;
     const kanban = useAppStore((s) => s.kanban);
+    const operadores = useAppStore((s) => s.operadores);
     const configuracoesGlobais = useAppStore((s) => s.configuracoesGlobais);
     const syncRoteiroGrupo = useAppStore((s) => s.syncRoteiroGrupo);
     const editOrdemServico = useAppStore((s) => s.editOrdemServico);
+    const addOrdemServico = useAppStore((s) => s.addOrdemServico);
     const notificarApp = useAppStore((s) => s.notificarApp);
     const isGestor = useAuthStore((s) => s.role) === 'admin';
 
@@ -126,6 +133,86 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
             notificarApp('Observações salvas.', 'sucesso');
         } finally {
             setSalvandoObs(false);
+        }
+    };
+
+    const podeTrocarOperador =
+        activeData.status !== 'Concluído'
+        && activeData.status !== 'A fazer'
+        && activeData.setor !== 'EXTERNO';
+
+    const operadoresDisponiveis = (operadores || [])
+        .filter((op) => {
+            if (!op?.nome) return false;
+            if (!op.setor || op.setor === 'TODOS' || op.setor === 'GERAL') return true;
+            return op.setor === activeData.setor;
+        })
+        .map((op) => op.nome);
+
+    const salvarTrocaOperador = async () => {
+        const escolhido = novoOperador.trim();
+        if (!escolhido) return;
+        const anterior = activeData.operador_atual || activeData.operador || null;
+        if (escolhido === anterior) {
+            setTrocandoOperador(false);
+            return;
+        }
+        setSalvandoOperador(true);
+        try {
+            await editOrdemServico(activeData.id, { operador_atual: escolhido });
+            await eventosProducaoService.registrar({
+                osId: activeData.id,
+                codigoPeca: activeData.codigo_peca,
+                codigoMolde: activeData.codigo_molde,
+                cliente: activeData.cliente,
+                setor: activeData.setor,
+                maquinaNome: activeData.maquina_nome || null,
+                operadorNome: escolhido,
+                tipo: 'troca_operador',
+                faseOrigem: activeData.status,
+                faseDestino: activeData.status,
+                detalhe: anterior ? `Assumiu de ${anterior}` : 'Assumiu operação',
+            });
+            const evs = await eventosProducaoService.fetchPorOs(activeData.id).catch(() => []);
+            setEventosOs(evs || []);
+            setTrocandoOperador(false);
+            notificarApp(`Operador atualizado para ${escolhido}.`, 'sucesso');
+        } finally {
+            setSalvandoOperador(false);
+        }
+    };
+
+    const gerarRetrabalho = async () => {
+        if (criandoRetrabalho) return;
+        setCriandoRetrabalho(true);
+        try {
+            const baseCod = (activeData.codigo_peca || 'OS').trim();
+            const novoCod = /-R\d*$/i.test(baseCod) ? `${baseCod}2` : `${baseCod}-R`;
+            await addOrdemServico({
+                cliente: activeData.cliente || '',
+                codigoPeca: novoCod,
+                codigoMolde: activeData.codigo_molde || null,
+                setor: activeData.setor || 'CNC',
+                quantidade: activeData.quantidade || 1,
+                isPrioridade: true,
+                isRetrabalho: true,
+                parent_id: activeData.id,
+                linkDesenho: activeData.link_desenho || null,
+                linkPrograma: activeData.link_programa || null,
+                folhaImagem: activeData.folha_imagem || null,
+                prazoEntrega: activeData.prazo_entrega || null,
+                tempoEstimadoSetupHoras: activeData.tempo_estimado_setup_horas || 0,
+                tempoEstimadoSetupMinutos: activeData.tempo_estimado_setup_minutos || 0,
+                tempoEstimadoCorteHoras: activeData.tempo_estimado_corte_horas || 0,
+                tempoEstimadoCorteMinutos: activeData.tempo_estimado_corte_minutos || 0,
+                observacoes: activeData.motivo_refugo
+                    ? `Retrabalho da O.S. ${baseCod} (Refugo: ${activeData.motivo_refugo})`
+                    : `Retrabalho da O.S. ${baseCod}`,
+            });
+            notificarApp(`O.S. de retrabalho ${novoCod} criada na fila.`, 'sucesso');
+            onClose?.();
+        } finally {
+            setCriandoRetrabalho(false);
         }
     };
 
@@ -439,8 +526,52 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                                             <span className="text-[#E7E9ED] font-medium truncate block">{activeData.maquina_nome || '—'}</span>
                                         </div>
                                         <div>
-                                            <span className="text-[10px] text-[#565B68] block">Operador</span>
-                                            <span className="text-[#E7E9ED] font-medium truncate block">{activeData.operador_atual || activeData.operador || '—'}</span>
+                                            <div className="flex items-center justify-between gap-1">
+                                                <span className="text-[10px] text-[#565B68]">Operador</span>
+                                                {podeTrocarOperador && !trocandoOperador && operadoresDisponiveis.length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setNovoOperador(activeData.operador_atual || activeData.operador || operadoresDisponiveis[0] || '');
+                                                            setTrocandoOperador(true);
+                                                        }}
+                                                        className="text-[10px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
+                                                    >
+                                                        Trocar
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {trocandoOperador ? (
+                                                <div className="mt-1 flex items-center gap-1">
+                                                    <AppSelect
+                                                        value={novoOperador}
+                                                        onChange={(e) => setNovoOperador(e.target.value)}
+                                                        className="flex-1 min-w-0 bg-[#181B22] border border-[#D97D3D]/60 rounded-[6px] px-1.5 py-0.5 text-[11px] text-[#E7E9ED] outline-none"
+                                                    >
+                                                        {operadoresDisponiveis.map((nome) => (
+                                                            <option key={nome} value={nome}>{nome}</option>
+                                                        ))}
+                                                    </AppSelect>
+                                                    <button
+                                                        type="button"
+                                                        disabled={salvandoOperador}
+                                                        onClick={salvarTrocaOperador}
+                                                        className="px-1.5 py-0.5 rounded bg-[#4A9D74] text-[#111318] text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                                        title="Confirmar troca"
+                                                    >
+                                                        <Check className="w-3 h-3" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setTrocandoOperador(false)}
+                                                        className="px-1.5 py-0.5 rounded border border-[#262A33] text-[#7B808F] hover:text-[#E7E9ED] text-[10px] cursor-pointer"
+                                                    >
+                                                        ×
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <span className="text-[#E7E9ED] font-medium truncate block">{activeData.operador_atual || activeData.operador || '—'}</span>
+                                            )}
                                         </div>
                                         {(activeData.programador || activeData.programador_nome) && (
                                             <div>
@@ -516,7 +647,11 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                                             {custoInfo.custo > 0 && (
                                                 <span className="text-[#9DA2AE]">
                                                     Custo: <strong className="font-mono text-[#D97D3D]">{formatarMoedaBRL(custoInfo.custo)}</strong>
-                                                    <span className="text-[10.5px] text-[#565B68] ml-1">({custoInfo.horas.toFixed(1)}h × R$ {custoInfo.rate}/h)</span>
+                                                    <span className="text-[10.5px] text-[#565B68] ml-1">
+                                                        {custoInfo.origem === 'externo'
+                                                            ? '(serviço externo)'
+                                                            : `(${custoInfo.horas.toFixed(1)}h × R$ ${custoInfo.rate}/h)`}
+                                                    </span>
                                                 </span>
                                             )}
                                             {activeData.valor_orcado != null && (
@@ -624,15 +759,26 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                                     />
                                 </div>
 
-                                {/* Justificativa de Refugo */}
-                                {activeData.resultado_afericao === 'Refugo' && activeData.motivo_refugo && (
-                                    <div className="rounded-[9px] border border-[#C85558]/35 bg-[rgba(200,85,88,0.08)] p-3">
-                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#C85558] block mb-1">
-                                            Motivo do refugo
+                                {/* Justificativa de Refugo + Retrabalho em 1 clique */}
+                                {activeData.resultado_afericao === 'Refugo' && (
+                                    <div className="rounded-[9px] border border-[#C85558]/35 bg-[rgba(200,85,88,0.08)] p-3 space-y-2">
+                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#C85558] block">
+                                            Peça refugada
                                         </span>
-                                        <p className="text-xs text-[#E7E9ED] italic leading-relaxed">
-                                            "{activeData.motivo_refugo}"
-                                        </p>
+                                        {activeData.motivo_refugo && (
+                                            <p className="text-xs text-[#E7E9ED] italic leading-relaxed">
+                                                "{activeData.motivo_refugo}"
+                                            </p>
+                                        )}
+                                        <button
+                                            type="button"
+                                            disabled={criandoRetrabalho}
+                                            onClick={gerarRetrabalho}
+                                            className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#D97D3D] hover:bg-[#e58a4b] px-3 py-1.5 text-xs font-semibold text-[#111318] cursor-pointer disabled:opacity-50"
+                                        >
+                                            <RotateCcw className="w-3.5 h-3.5" />
+                                            {criandoRetrabalho ? 'Criando retrabalho…' : 'Gerar O.S. de Retrabalho'}
+                                        </button>
                                     </div>
                                 )}
                             </div>

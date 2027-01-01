@@ -21,13 +21,16 @@ export const moldesService = {
         return data || [];
     },
 
-    async create({ codigo, cliente, descricao, prazoEntrega }) {
+    async create({ codigo, cliente, descricao, prazoEntrega, valorOrcado }) {
         const empresaId = getEmpresaId();
         const cod = normalizarCodigo(codigo);
         if (!cod) throw new Error('Informe o código do molde ou Nº da O.S.');
 
         const prazo = prazoEntrega
             ? (String(prazoEntrega).includes('T') ? prazoEntrega : `${prazoEntrega}T12:00:00Z`)
+            : null;
+        const valorNum = valorOrcado !== undefined && valorOrcado !== '' && valorOrcado != null
+            ? Number(valorOrcado)
             : null;
 
         const { data, error } = await supabase
@@ -38,6 +41,7 @@ export const moldesService = {
                 cliente: cliente?.trim() || null,
                 descricao: descricao?.trim() || null,
                 prazo_entrega: prazo,
+                valor_orcado: Number.isFinite(valorNum) && valorNum > 0 ? valorNum : null,
                 status: 'ativo',
             })
             .select()
@@ -96,7 +100,7 @@ export const moldesService = {
         return data;
     },
 
-    async update(id, { codigo, cliente, descricao, prazoEntrega, status }) {
+    async update(id, { codigo, cliente, descricao, prazoEntrega, status, valorOrcado }) {
         const empresaId = getEmpresaId();
         const payload = { updated_at: new Date().toISOString() };
         if (codigo !== undefined) payload.codigo = normalizarCodigo(codigo);
@@ -106,6 +110,10 @@ export const moldesService = {
             payload.prazo_entrega = prazoEntrega
                 ? (String(prazoEntrega).includes('T') ? prazoEntrega : `${prazoEntrega}T12:00:00Z`)
                 : null;
+        }
+        if (valorOrcado !== undefined) {
+            const vNum = valorOrcado === '' || valorOrcado == null ? null : Number(valorOrcado);
+            payload.valor_orcado = Number.isFinite(vNum) && vNum > 0 ? vNum : null;
         }
         if (status !== undefined) payload.status = status;
 
