@@ -1,6 +1,7 @@
 import React from 'react';
 import { Bar } from 'react-chartjs-2';
 import { barOpts, hGradient } from '../../utils/chartTheme';
+import { ehPausaFimExpediente } from '../../utils/dashboardMetrics';
 import ChartCard, { ChartEmpty } from './ChartCard';
 
 export default function PauseReasonsChart({ concluidas = [], ativas = [] }) {
@@ -8,6 +9,7 @@ export default function PauseReasonsChart({ concluidas = [], ativas = [] }) {
     const add = (pausas) => {
         (pausas || []).forEach((p) => {
             const motivo = p.motivo?.trim() || 'Não informado';
+            if (ehPausaFimExpediente(motivo)) return;
             const h = Number(p.duracaoHoras ?? p.duracao_horas) || 0;
             motivoHoras[motivo] = (motivoHoras[motivo] || 0) + h;
         });
@@ -23,6 +25,7 @@ export default function PauseReasonsChart({ concluidas = [], ativas = [] }) {
         const t = new Date(os.data_pausa).getTime();
         if (Number.isNaN(t)) return;
         const motivo = os.motivo_pausa || 'Não informado';
+        if (ehPausaFimExpediente(motivo)) return;
         motivoHoras[motivo] = (motivoHoras[motivo] || 0) + Math.max(0, (now - t) / 3600000);
     });
 

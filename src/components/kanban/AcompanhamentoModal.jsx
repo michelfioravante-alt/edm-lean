@@ -41,6 +41,15 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
     const [novoOperador, setNovoOperador] = useState('');
     const [salvandoOperador, setSalvandoOperador] = useState(false);
     const [criandoRetrabalho, setCriandoRetrabalho] = useState(false);
+    const [ajustandoTempos, setAjustandoTempos] = useState(false);
+    const [adjSetupH, setAdjSetupH] = useState(0);
+    const [adjSetupM, setAdjSetupM] = useState(0);
+    const [adjCorteH, setAdjCorteH] = useState(0);
+    const [adjCorteM, setAdjCorteM] = useState(0);
+    const [adjAferH, setAdjAferH] = useState(0);
+    const [adjAferM, setAdjAferM] = useState(0);
+    const [adjMotivo, setAdjMotivo] = useState('');
+    const [salvandoAjuste, setSalvandoAjuste] = useState(false);
     const [setupH, setSetupH] = useState(0);
     const [setupM, setSetupM] = useState(0);
     const [corteH, setCorteH] = useState(0);
@@ -63,6 +72,7 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
     const syncRoteiroGrupo = useAppStore((s) => s.syncRoteiroGrupo);
     const editOrdemServico = useAppStore((s) => s.editOrdemServico);
     const addOrdemServico = useAppStore((s) => s.addOrdemServico);
+    const ajustarTemposOs = useAppStore((s) => s.ajustarTemposOs);
     const notificarApp = useAppStore((s) => s.notificarApp);
     const isGestor = useAuthStore((s) => s.role) === 'admin';
 
@@ -72,6 +82,9 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
     const custoInfo = custoHoraKanban(activeData, configuracoesGlobais || {});
     const tempos = horasKanban(activeData, { incluirAoVivo: true });
     const emFila = kanbanEmFila(activeData);
+    const retrabalhoExistente = ['aFazer', 'setup', 'emCorte', 'afericao', 'concluido']
+        .flatMap((k) => kanban[k] || [])
+        .find((o) => o.parent_id === activeData.id && o.id !== activeData.id) || null;
 
     const [newTotal, setNewTotal] = useState(activeData.quantidade || 1);
     const [ferramentasOs, setFerramentasOs] = useState([]);
@@ -179,6 +192,45 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
             notificarApp(`Operador atualizado para ${escolhido}.`, 'sucesso');
         } finally {
             setSalvandoOperador(false);
+        }
+    };
+
+    const abrirAjusteTempos = () => {
+        const splitHM = (dec) => {
+            const totalMin = Math.max(0, Math.round((Number(dec) || 0) * 60));
+            return { h: Math.floor(totalMin / 60), m: totalMin % 60 };
+        };
+        const s = splitHM(tempos.setupReal);
+        const c = splitHM(tempos.corteReal);
+        const a = splitHM(tempos.afericaoReal);
+        setAdjSetupH(s.h);
+        setAdjSetupM(s.m);
+        setAdjCorteH(c.h);
+        setAdjCorteM(c.m);
+        setAdjAferH(a.h);
+        setAdjAferM(a.m);
+        setAdjMotivo('');
+        setAjustandoTempos(true);
+    };
+
+    const salvarAjusteTempos = async () => {
+        if (salvandoAjuste) return;
+        setSalvandoAjuste(true);
+        try {
+            const setup = Number(((adjSetupH || 0) + (adjSetupM || 0) / 60).toFixed(4));
+            const emCorte = Number(((adjCorteH || 0) + (adjCorteM || 0) / 60).toFixed(4));
+            const afericao = Number(((adjAferH || 0) + (adjAferM || 0) / 60).toFixed(4));
+            const detalhe = adjMotivo.trim()
+                || `Setup ${adjSetupH}h${String(adjSetupM).padStart(2, '0')} · Usin. ${adjCorteH}h${String(adjCorteM).padStart(2, '0')} · Insp. ${adjAferH}h${String(adjAferM).padStart(2, '0')}`;
+            await ajustarTemposOs(activeData.id, { setup, emCorte, afericao }, detalhe);
+            const evs = await eventosProducaoService.fetchPorOs(activeData.id).catch(() => []);
+            setEventosOs(evs || []);
+            setAjustandoTempos(false);
+            notificarApp('Tempos reais ajustados.', 'sucesso');
+        } catch (err) {
+            notificarApp(err?.message || 'Erro ao ajustar tempos.');
+        } finally {
+            setSalvandoAjuste(false);
         }
     };
 
@@ -613,17 +665,86 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
 
                                 {/* Tempos previsto × real + Custos (admin) */}
                                 <div className="rounded-[9px] border border-[#262A33] bg-[#111318] p-3 space-y-2">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex items-center justify-between gap-2">
                                         <span className="text-[10px] font-semibold uppercase tracking-wider text-[#565B68] flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5" /> Tempos · Previsto × Real
                                         </span>
-                                        {tempos.eficienciaCam != null && (
-                                            <span className="font-mono text-[11px] font-semibold text-[#D97D3D]">
-                                                Eficiência {tempos.eficienciaCam.toFixed(0)}%
-                                            </span>
-                                        )}
+                                        <div className="flex items-center gap-2">
+                                            {tempos.eficienciaCam != null && !ajustandoTempos && (
+                                                <span className="font-mono text-[11px] font-semibold text-[#D97D3D]">
+                                                    Eficiência {tempos.eficienciaCam.toFixed(0)}%
+                                                </span>
+                                            )}
+                                            {isGestor && !ajustandoTempos && (
+                                                <button
+                                                    type="button"
+                                                    onClick={abrirAjusteTempos}
+                                                    className="text-[10.5px] font-semibold text-[#7B808F] hover:text-[#D97D3D] cursor-pointer"
+                                                    title="Corrigir horas reais manualmente"
+                                                >
+                                                    Ajustar
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
 
+                                    {ajustandoTempos ? (
+                                        <div className="space-y-2 pt-1">
+                                            {[
+                                                { label: 'Setup', h: adjSetupH, setH: setAdjSetupH, m: adjSetupM, setM: setAdjSetupM },
+                                                { label: 'Usinagem', h: adjCorteH, setH: setAdjCorteH, m: adjCorteM, setM: setAdjCorteM },
+                                                { label: 'Inspeção', h: adjAferH, setH: setAdjAferH, m: adjAferM, setM: setAdjAferM },
+                                            ].map((row) => (
+                                                <div key={row.label} className="flex items-center justify-between gap-2 text-xs">
+                                                    <span className="text-[#9DA2AE]">{row.label}</span>
+                                                    <div className="flex items-center gap-1">
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            value={row.h}
+                                                            onChange={(e) => row.setH(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                                                            className="w-14 rounded border border-[#333844] bg-[#181B22] px-1.5 py-0.5 text-xs text-[#E7E9ED] font-mono text-right"
+                                                        />
+                                                        <span className="text-[#565B68]">h</span>
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            max={59}
+                                                            value={row.m}
+                                                            onChange={(e) => row.setM(Math.max(0, Math.min(59, parseInt(e.target.value, 10) || 0)))}
+                                                            className="w-12 rounded border border-[#333844] bg-[#181B22] px-1.5 py-0.5 text-xs text-[#E7E9ED] font-mono text-right"
+                                                        />
+                                                        <span className="text-[#565B68]">m</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            <input
+                                                type="text"
+                                                value={adjMotivo}
+                                                onChange={(e) => setAdjMotivo(e.target.value)}
+                                                placeholder="Motivo do ajuste (opcional, ex.: esqueceu de pausar)"
+                                                className="w-full rounded border border-[#262A33] bg-[#181B22] px-2 py-1 text-[11px] text-[#E7E9ED] placeholder-[#565B68] outline-none focus:border-[#D97D3D]"
+                                            />
+                                            <div className="flex items-center justify-end gap-1.5 pt-1">
+                                                <button
+                                                    type="button"
+                                                    disabled={salvandoAjuste}
+                                                    onClick={() => setAjustandoTempos(false)}
+                                                    className="px-2.5 py-1 rounded-[6px] border border-[#262A33] text-[11px] font-medium text-[#7B808F] hover:text-[#E7E9ED] cursor-pointer"
+                                                >
+                                                    Cancelar
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={salvandoAjuste}
+                                                    onClick={salvarAjusteTempos}
+                                                    className="px-2.5 py-1 rounded-[6px] bg-[#D97D3D] hover:bg-[#e58a4b] text-[11px] font-semibold text-[#111318] cursor-pointer disabled:opacity-50"
+                                                >
+                                                    {salvandoAjuste ? 'Salvando…' : 'Salvar ajuste'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
                                     <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 text-xs items-center">
                                         <span className="text-[10px] text-[#565B68]" />
                                         <span className="text-[10px] uppercase text-[#565B68] text-right">Prev.</span>
@@ -641,6 +762,7 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                                         <span className="font-mono text-[#565B68] text-right">—</span>
                                         <span className="font-mono text-[#E7E9ED] text-right">{formatarHMS(tempos.afericaoReal)}</span>
                                     </div>
+                                    )}
 
                                     {isGestor && (custoInfo.custo > 0 || activeData.valor_orcado != null) && (
                                         <div className="pt-2 border-t border-[#262A33] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -767,18 +889,27 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                                         </span>
                                         {activeData.motivo_refugo && (
                                             <p className="text-xs text-[#E7E9ED] italic leading-relaxed">
-                                                "{activeData.motivo_refugo}"
+                                                &quot;{activeData.motivo_refugo}&quot;
                                             </p>
                                         )}
-                                        <button
-                                            type="button"
-                                            disabled={criandoRetrabalho}
-                                            onClick={gerarRetrabalho}
-                                            className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#D97D3D] hover:bg-[#e58a4b] px-3 py-1.5 text-xs font-semibold text-[#111318] cursor-pointer disabled:opacity-50"
-                                        >
-                                            <RotateCcw className="w-3.5 h-3.5" />
-                                            {criandoRetrabalho ? 'Criando retrabalho…' : 'Gerar O.S. de Retrabalho'}
-                                        </button>
+                                        {retrabalhoExistente ? (
+                                            <div className="inline-flex items-center gap-1.5 rounded-[7px] border border-[#4A9D74]/35 bg-[rgba(74,157,116,0.1)] px-2.5 py-1.5 text-[11.5px] font-medium text-[#4A9D74]">
+                                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                                <span>
+                                                    Retrabalho já criado: <strong className="font-mono">{retrabalhoExistente.codigo_peca || 'S/N'}</strong> ({retrabalhoExistente.status || 'A fazer'})
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                disabled={criandoRetrabalho}
+                                                onClick={gerarRetrabalho}
+                                                className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#D97D3D] hover:bg-[#e58a4b] px-3 py-1.5 text-xs font-semibold text-[#111318] cursor-pointer disabled:opacity-50"
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5" />
+                                                {criandoRetrabalho ? 'Criando retrabalho…' : 'Gerar O.S. de Retrabalho'}
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                             </div>

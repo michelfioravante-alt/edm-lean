@@ -64,10 +64,17 @@ export function ehRefugo(os) {
     return resultadoAfericao(os) === 'Refugo';
 }
 
+export function ehPausaFimExpediente(motivo) {
+    return /fim de (expediente|turno)/i.test(String(motivo || '').trim());
+}
+
 export function horasPausaOs(os, agoraMs = Date.now()) {
     const hist = os?.historico_pausas || [];
-    let h = hist.reduce((s, p) => s + Math.max(0, Number(p.duracaoHoras ?? p.duracao_horas) || 0), 0);
-    if (os?.is_pausado) {
+    let h = hist.reduce((s, p) => {
+        if (ehPausaFimExpediente(p?.motivo)) return s;
+        return s + Math.max(0, Number(p.duracaoHoras ?? p.duracao_horas) || 0);
+    }, 0);
+    if (os?.is_pausado && !ehPausaFimExpediente(os?.motivo_pausa)) {
         const t = new Date(os.data_pausa).getTime();
         if (!Number.isNaN(t)) h += Math.max(0, (agoraMs - t) / (1000 * 60 * 60));
     }

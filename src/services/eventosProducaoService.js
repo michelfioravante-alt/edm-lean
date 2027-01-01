@@ -19,6 +19,7 @@ export const TIPOS_EVENTO_PRODUCAO = {
     retomada: { label: 'Retomou', cls: 'text-[#4A9D74] border-[#4A9D74]/35 bg-[rgba(74,157,116,0.12)]' },
     programacao: { label: 'Programou CAM', cls: 'text-[#D97D3D] border-[#D97D3D]/35 bg-[rgba(217,125,61,0.12)]' },
     troca_operador: { label: 'Troca de operador', cls: 'text-[#5C9CE6] border-[#5C9CE6]/35 bg-[rgba(92,156,230,0.12)]' },
+    ajuste_tempo: { label: 'Ajuste de tempo', cls: 'text-[#C99A4A] border-[#C99A4A]/35 bg-[rgba(201,154,74,0.12)]' },
     quebra_ferramenta: { label: 'Quebra de ferramenta', cls: 'text-[#C85558] border-[#C85558]/40 bg-[rgba(200,85,88,0.15)]' },
 };
 

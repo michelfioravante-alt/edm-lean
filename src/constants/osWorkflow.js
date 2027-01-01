@@ -1,4 +1,5 @@
 import { SECTORS } from './sectorConstants';
+import { calcularHorasNoExpediente, getTurnosCache, getHoraExtraAteMs } from '../utils/turnosRelogio';
 
 /** Etapas do roteiro: CNC, eletrofio, convencional e externo geram cartão. Laser/retífica/torno/montagem são marcos. */
 export const ETAPAS_ROTEIRO = [
@@ -291,7 +292,7 @@ function faseAtivaDaOs(os) {
     return null;
 }
 
-/** Horas correndo ao vivo na fase ativa da O.S. (descontando pausas na fase). */
+/** Horas correndo ao vivo na fase ativa da O.S. (respeitando turnos, exceto corte noturno / hora extra, e descontando pausas). */
 export function horasFaseAoVivo(os, agoraMs = Date.now()) {
     const ativa = faseAtivaDaOs(os);
     if (!ativa?.ts) return { fase: null, horas: 0 };
@@ -300,7 +301,10 @@ export function horasFaseAoVivo(os, agoraMs = Date.now()) {
     const fimMs = os?.is_pausado && os?.data_pausa
         ? Math.min(agoraMs, new Date(os.data_pausa).getTime() || agoraMs)
         : agoraMs;
-    const brutoH = Math.max(0, (fimMs - inicioMs) / (1000 * 60 * 60));
+    const brutoH = calcularHorasNoExpediente(inicioMs, fimMs, getTurnosCache(), {
+        corteNoturno: !!os?.corte_noturno,
+        horaExtraAteMs: getHoraExtraAteMs(fimMs),
+    });
     const pausasFaseH = (os?.historico_pausas || []).reduce((acc, p) => {
         if (p?.fase && p.fase !== ativa.fase) return acc;
         const pi = p?.inicio ? new Date(p.inicio).getTime() : NaN;

@@ -5,6 +5,7 @@
  */
 import { colKeyToStatus, statusToColKey } from '../constants/cncProcess';
 import { osPatch } from './osPayload';
+import { calcularHorasNoExpediente, getTurnosCache, getHoraExtraAteMs } from './turnosRelogio';
 
 const HORA_MS = 60 * 60 * 1000;
 
@@ -49,13 +50,17 @@ function horasPausadas(historico, col, entradaMs, agoraMs) {
         .reduce((soma, p) => soma + Math.max(0, Math.min(ms(p.fim), agoraMs) - Math.max(ms(p.inicio), entradaMs)), 0) / HORA_MS;
 }
 
-/** Horas líquidas da passagem atual pela fase (o que mover_os soma em tempos_fases). */
-export function horasPassagemAtual(os, col, agoraMs = Date.now()) {
+/** Horas líquidas da passagem atual pela fase (respeitando turnos, exceto corte noturno / hora extra). */
+export function horasPassagemAtual(os, col, agoraMs = Date.now(), turnos = getTurnosCache(), horaExtraAteMs = getHoraExtraAteMs(agoraMs)) {
     if (!FASES_CRONOMETRADAS.includes(col)) return 0;
     const entradaMs = ms(entradaFase(os, col));
     if (!entradaMs) return 0;
     const historico = historicoComPausaFechada(os, new Date(agoraMs).toISOString());
-    return Math.max(0, (agoraMs - entradaMs) / HORA_MS - horasPausadas(historico, col, entradaMs, agoraMs));
+    const brutoExpediente = calcularHorasNoExpediente(entradaMs, agoraMs, turnos, {
+        corteNoturno: !!os?.corte_noturno,
+        horaExtraAteMs,
+    });
+    return Math.max(0, brutoExpediente - horasPausadas(historico, col, entradaMs, agoraMs));
 }
 
 export function camposLivres(params) {

@@ -342,6 +342,15 @@ export const osService = {
         return rpcOs('excluir_os', { p_os_id: id });
     },
 
+    async ajustarTempos(id, { setup = null, emCorte = null, afericao = null } = {}) {
+        return rpcOs('ajustar_tempos_os', {
+            p_os_id: id,
+            p_setup: setup,
+            p_em_corte: emCorte,
+            p_afericao: afericao,
+        });
+    },
+
     async fetchStatsByCliente(clienteNome) {
         const empresaId = getEmpresaId();
         const { data, error } = await supabase

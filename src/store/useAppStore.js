@@ -22,7 +22,8 @@ import { useAuthStore } from './useAuthStore';
 import { statusToColKey, colKeyToStatus } from '../constants/cncProcess';
 import { novoGrupoId } from '../constants/osWorkflow';
 import { novaOsRow, osPatch } from '../utils/osPayload';
-import { osMovida } from '../utils/relogioOs';
+import { osMovida, horasPassagemAtual, FASES_CRONOMETRADAS } from '../utils/relogioOs';
+import { setTurnosCache, getTurnosCache, getHoraExtraAteMs } from '../utils/turnosRelogio';
 import { chaveSku, limparNomeEstoque, normalizarItemEstoque, parseCustoUnitario, parseQtdEstoque, qtdEstoque, setorPermiteFerramental, unidadeEstoque } from '../utils/estoque';
 import { applyChartTheme } from '../utils/chartTheme';
 import {
@@ -1598,6 +1599,30 @@ export const useAppStore = create((set, get) => ({
         const empresaId = useAuthStore.getState().empresaId;
         const codPeca = labelOs(oldState, osId);
 
+        // Calcula horas líquidas da fase respeitando turnos (exceto corte noturno ou override manual)
+        const osAntesMov = (oldState[sourceCol] || []).find((o) => o.id === osId)
+            || Object.values(oldState).flat().find((o) => o?.id === osId);
+        let paramsEnvio = updatedOsParams;
+        if (
+            osAntesMov
+            && FASES_CRONOMETRADAS.includes(sourceCol)
+            && updatedOsParams?.horas_corte_manual == null
+            && !updatedOsParams?.fim_fase_real
+        ) {
+            const turnosAtivos = get().configuracoesGlobais?.turnos || getTurnosCache();
+            const horasTurno = horasPassagemAtual(
+                osAntesMov,
+                sourceCol,
+                Date.now(),
+                turnosAtivos,
+                getHoraExtraAteMs(Date.now()),
+            );
+            paramsEnvio = {
+                ...(updatedOsParams || {}),
+                horas_fase_calculadas: Number(horasTurno.toFixed(4)),
+            };
+        }
+
         // Otimista: o servidor devolve os tempos definitivos (mover_os usa a hora do banco).
         set((draftState) => {
             const kanban = { ...draftState.kanban };
@@ -1611,7 +1636,7 @@ export const useAppStore = create((set, get) => ({
             const origem = [...kanban[colAtual]];
             const [osToMove] = origem.splice(idx, 1);
             kanban[colAtual] = origem;
-            kanban[destCol] = [...(colAtual === destCol ? origem : kanban[destCol] || []), osMovida(osToMove, destCol, updatedOsParams)];
+            kanban[destCol] = [...(colAtual === destCol ? origem : kanban[destCol] || []), osMovida(osToMove, destCol, paramsEnvio)];
             return { kanban };
         });
 
@@ -1621,7 +1646,7 @@ export const useAppStore = create((set, get) => ({
                 type: 'move',
                 osId,
                 destCol,
-                params: updatedOsParams,
+                params: paramsEnvio,
                 label: `Mover ${codPeca} → ${DEST_LABELS[destCol] || destCol}`,
             });
             get().sincronizarEstadoFila();
@@ -1640,7 +1665,7 @@ export const useAppStore = create((set, get) => ({
         const MOVE_TIMEOUT_MS = 18000;
         try {
             const updatedOsBanco = await Promise.race([
-                osService.moveOs(osId, destCol, updatedOsParams),
+                osService.moveOs(osId, destCol, paramsEnvio),
                 new Promise((_, reject) =>
                     setTimeout(() => reject(new Error('Tempo esgotado ao salvar a movimentação.')), MOVE_TIMEOUT_MS)
                 ),
@@ -1741,11 +1766,11 @@ export const useAppStore = create((set, get) => ({
             await ferramentasMaquinaService.limparPorOs(osId);
             await useAppStore.getState().fetchFerramentasMaquina();
 
-            // Liberação automática da próxima etapa sequencial (em_fila -> ativa no Kanban)
+            // Liberação automática da próxima etapa sequencial (somente se não foi Refugo)
             try {
                 const stAtual = useAppStore.getState();
                 const osConcluida = stAtual.kanban.concluido?.find((o) => o.id === osId);
-                if (osConcluida?.os_grupo_id) {
+                if (osConcluida?.os_grupo_id && osConcluida.resultado_afericao !== 'Refugo') {
                     const ordemConcluida = Number(osConcluida.roteiro_ordem) || 1;
                     const proxima = (stAtual.kanban.aFazer || [])
                         .filter((o) =>
@@ -1769,6 +1794,33 @@ export const useAppStore = create((set, get) => ({
         }
     },
 
+    ajustarTemposOs: async (osId, { setup, emCorte, afericao }, detalhe = '') => {
+        const atualizada = await osService.ajustarTempos(osId, { setup, emCorte, afericao });
+        if (atualizada) {
+            set((state) => {
+                const nextKanban = { ...state.kanban };
+                Object.keys(nextKanban).forEach((col) => {
+                    if (Array.isArray(nextKanban[col])) {
+                        nextKanban[col] = nextKanban[col].map((o) => (o.id === osId ? { ...o, ...atualizada } : o));
+                    }
+                });
+                return { kanban: nextKanban };
+            });
+            eventosProducaoService.registrar({
+                osId,
+                codigoPeca: atualizada.codigo_peca || null,
+                codigoMolde: atualizada.codigo_molde || null,
+                cliente: atualizada.cliente || null,
+                setor: atualizada.setor || null,
+                maquinaNome: atualizada.maquina_nome || null,
+                operadorNome: atualizada.operador_atual || null,
+                tipo: 'ajuste_tempo',
+                detalhe: detalhe?.trim() || 'Ajuste manual pela gestão',
+            });
+        }
+        return atualizada;
+    },
+
     marcarEntregueGrupo: async (kanbans = [], entregue = true) => {
         const alvo = (kanbans || []).filter((k) => k?.id && k.status === 'Concluído');
         if (!alvo.length) return;
@@ -1780,10 +1832,11 @@ export const useAppStore = create((set, get) => ({
 
     deleteOrdemServico: async (osId, colKey) => {
         try {
+            const osRemovida = (get().kanban[colKey] || []).find((o) => o.id === osId) || null;
             await osService.delete(osId);
 
             set((state) => {
-                const sourceList = Array.from(state.kanban[colKey]);
+                const sourceList = Array.from(state.kanban[colKey] || []);
                 const index = sourceList.findIndex(os => os.id === osId);
                 if (index === -1) return state;
 
@@ -1798,6 +1851,41 @@ export const useAppStore = create((set, get) => ({
                     }
                 };
             });
+
+            // Libera ferramentas vinculadas a esta O.S. na máquina
+            ferramentasMaquinaService.limparPorOs(osId)
+                .then(() => useAppStore.getState().fetchFerramentasMaquina())
+                .catch(() => {});
+
+            // Se pertencia a um grupo multi-etapa e não sobrou nenhuma etapa ativa, libera a próxima pendente
+            if (osRemovida?.os_grupo_id) {
+                try {
+                    const stAtual = useAppStore.getState();
+                    const kb = stAtual.kanban;
+                    const todasAtivasGrupo = [
+                        ...(kb.aFazer || []),
+                        ...(kb.setup || []),
+                        ...(kb.emCorte || []),
+                        ...(kb.afericao || []),
+                    ].filter((o) => o.os_grupo_id === osRemovida.os_grupo_id && o.id !== osId);
+
+                    const temEtapaLiberada = todasAtivasGrupo.some((o) => !(o.em_fila === true || o.emFila === true));
+                    if (!temEtapaLiberada) {
+                        const proxima = todasAtivasGrupo
+                            .filter((o) => o.em_fila === true || o.emFila === true)
+                            .sort((a, b) => (Number(a.roteiro_ordem) || 0) - (Number(b.roteiro_ordem) || 0))[0];
+                        if (proxima) {
+                            await stAtual.editOrdemServico(proxima.id, { em_fila: false });
+                            stAtual.notificarApp(
+                                `Etapa seguinte (${proxima.codigo_peca || 'próximo setor'}) liberada no Kanban.`,
+                                'sucesso',
+                            );
+                        }
+                    }
+                } catch (seqErr) {
+                    console.warn('liberarEtapaAposExclusao:', seqErr?.message);
+                }
+            }
         } catch (err) {
             console.error("Erro ao deletar OS no Supabase", err);
         }
@@ -2779,4 +2867,11 @@ export const useAppStore = create((set, get) => ({
         useAppStore.getState().fetchFerramentasMaquina().catch(() => {});
     },
 }));
+
+setTurnosCache(useAppStore.getState().configuracoesGlobais?.turnos || []);
+useAppStore.subscribe((state, prev) => {
+    if (state.configuracoesGlobais?.turnos !== prev.configuracoesGlobais?.turnos) {
+        setTurnosCache(state.configuracoesGlobais?.turnos || []);
+    }
+});
 

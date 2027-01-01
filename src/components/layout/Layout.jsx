@@ -3,6 +3,7 @@ import Header from './Header';
 import Sidebar from './Sidebar';
 import MobileNav from './MobileNav';
 import AssistenteFabrica from '../common/AssistenteFabrica';
+import FimTurnoMonitor from '../common/FimTurnoMonitor';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 
@@ -142,6 +143,7 @@ export default function Layout({ children, activeView, onViewChange }) {
             />
 
             <AssistenteFabrica onViewChange={onViewChange} />
+            <FimTurnoMonitor />
         </div>
     );
 }
