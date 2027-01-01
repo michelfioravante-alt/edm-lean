@@ -3,7 +3,7 @@ import Button from '../common/Button';
 import Modal from '../common/Modal';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { listaEtapasRoteiro, labelSetor, geraCartaoEtapa, montarRoteiro, slugEtapaPersonalizada, agruparCarteira, progressoMolde } from '../../constants/osWorkflow';
+import { listaEtapasRoteiro, defEtapa, ehEtapaMaquinaConvencional, labelSetor, geraCartaoEtapa, montarRoteiro, slugEtapaPersonalizada, agruparCarteira, progressoMolde } from '../../constants/osWorkflow';
 import MoldeCombobox from '../common/MoldeCombobox';
 import { nomesClienteAutocomplete } from '../../constants/roles';
 import {
@@ -90,6 +90,7 @@ export default function NovaOSForm({
     const garantirCliente = useAppStore((s) => s.garantirCliente);
     const notificarApp = useAppStore((s) => s.notificarApp);
     const etapasPersonalizadas = useAppStore((s) => s.configuracoesGlobais?.etapasPersonalizadas) || [];
+    const maquinas = useAppStore((s) => s.maquinas) || [];
     const salvarEtapasPersonalizadas = useAppStore((s) => s.salvarEtapasPersonalizadas);
     const role = useAuthStore((s) => s.role);
     const nomeEmpresa = useAuthStore((s) => s.nomeEmpresa);
@@ -354,7 +355,7 @@ export default function NovaOSForm({
         )));
     };
 
-    const catalogoEtapas = listaEtapasRoteiro(etapasPersonalizadas);
+    const catalogoEtapas = listaEtapasRoteiro(etapasPersonalizadas, maquinas);
 
     const removeEtapa = (idx, ei) => {
         setPecas((p) => p.map((row, i) => {
@@ -441,19 +442,22 @@ export default function NovaOSForm({
         lista.forEach((peca, pi) => {
             const qtd = parseInt(modo === 'molde' ? peca.quantidade : quantidade, 10) || 1;
             const nome = (peca.nome || codigoPeca || codigoMolde || `P${pi + 1}`).trim();
-            const roteiro = montarRoteiro(peca.etapas || [], etapasPersonalizadas);
-            const etapasCard = (peca.etapas || []).filter((s) => geraCartaoEtapa(s, etapasPersonalizadas));
-            etapasCard.forEach((setor) => {
-                const sufixo = (etapasCard.length > 1) ? ` · ${labelSetor(setor, etapasPersonalizadas)}` : '';
+            const roteiro = montarRoteiro(peca.etapas || [], etapasPersonalizadas, maquinas);
+            const etapasCard = (peca.etapas || []).filter((s) => geraCartaoEtapa(s, etapasPersonalizadas, maquinas));
+            etapasCard.forEach((etapaId) => {
+                const def = defEtapa(etapaId, etapasPersonalizadas, maquinas);
+                const setorReal = def.setorKanban || def.id;
+                const sufixo = (etapasCard.length > 1) ? ` · ${def.label}` : '';
                 linhas.push({
                     componente: peca.nome?.trim() || '',
-                    setor,
+                    setor: setorReal,
+                    maquina_nome: def.maquinaNome || null,
                     quantidade: qtd,
                     codigoPeca: modo === 'molde'
                         ? `${codigoMolde || 'MOLDE'}-${nome}${sufixo}`
                         : `${(codigoPeca || nome).toUpperCase()}${etapasCard.length > 1 ? sufixo : ''}`,
                     roteiro,
-                    ...temposDoSetor(setor),
+                    ...temposDoSetor(setorReal),
                 });
             });
         });
@@ -510,6 +514,7 @@ export default function NovaOSForm({
                 const one = await addOrdemServico({
                     ...cab,
                     setor: setorUnico,
+                    maquina_nome: linhas[0].maquina_nome || null,
                     componenteMolde: linhas[0].componente,
                     quantidade: linhas[0].quantidade || cab.quantidade,
                     tempoEstimadoCorteHoras: linhas[0].tempoEstimadoCorteHoras,
@@ -519,7 +524,7 @@ export default function NovaOSForm({
                     programado: setorUnico === 'EXTERNO' || setorUnico === 'CONVENCIONAL',
                     em_fila: cab.em_fila,
                     roteiro_ordem: 1,
-                    roteiro: linhas[0].roteiro || montarRoteiro([setorUnico], etapasPersonalizadas),
+                    roteiro: linhas[0].roteiro || montarRoteiro([setorUnico], etapasPersonalizadas, maquinas),
                 }, { optimistic: false });
                 criados = one ? [one] : [];
             }
@@ -537,7 +542,7 @@ export default function NovaOSForm({
 
     const temCnc = etapasAtivas.includes('CNC');
     const temEdm = etapasAtivas.includes('EDM_FIO');
-    const temConv = etapasAtivas.includes('CONVENCIONAL');
+    const temConv = etapasAtivas.some((e) => e === 'CONVENCIONAL' || ehEtapaMaquinaConvencional(e));
 
     const inputCls = 'w-full px-2.5 py-2 border border-[#262A33] bg-[#111318] rounded-[7px] text-[#E7E9ED] text-[13px] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]';
     const labelCls = 'block text-[10px] font-semibold text-[#565B68] uppercase tracking-wider mb-1';
@@ -578,7 +583,7 @@ export default function NovaOSForm({
                     <React.Fragment key={`${setor}-${ei}`}>
                         {ei > 0 && <ArrowRight className="w-3.5 h-3.5 text-[#565B68] shrink-0" />}
                         <span className={`inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-[6px] border text-[11px] font-semibold ${
-                            geraCartaoEtapa(setor, etapasPersonalizadas)
+                            geraCartaoEtapa(setor, etapasPersonalizadas, maquinas)
                                 ? 'border-[#D97D3D]/40 bg-[rgba(217,125,61,0.1)] text-[#D97D3D]'
                                 : 'border-[#C99A4A]/40 bg-[rgba(201,154,74,0.08)] text-[#C99A4A]'
                         }`}>
@@ -602,10 +607,10 @@ export default function NovaOSForm({
                                     onClick={() => {
                                         if (!String(setor).startsWith('PX_')) return;
                                         setEditandoEtapaIdx(`${idx}-${ei}`);
-                                        setEditandoEtapaTexto(labelSetor(setor, etapasPersonalizadas));
+                                        setEditandoEtapaTexto(labelSetor(setor, etapasPersonalizadas, maquinas));
                                     }}
                                 >
-                                    {ei + 1}. {labelSetor(setor, etapasPersonalizadas)}{!geraCartaoEtapa(setor, etapasPersonalizadas) ? ' · marco' : ''}
+                                    {ei + 1}. {labelSetor(setor, etapasPersonalizadas, maquinas)}{!geraCartaoEtapa(setor, etapasPersonalizadas, maquinas) ? ' · marco' : ''}
                                 </button>
                             )}
                             <button type="button" onClick={() => removeEtapa(idx, ei)} className="p-0.5 text-[#7B808F] hover:text-[#C85558] cursor-pointer">
@@ -1100,7 +1105,7 @@ export default function NovaOSForm({
                                 <span className="inline-flex items-center gap-1.5">
                                     <GitBranch className="w-3.5 h-3.5 text-[#D97D3D]" />
                                     {etapasExtraCount > 0
-                                        ? `Roteiro: ${(pecas[0]?.etapas || []).map((e) => labelSetor(e, etapasPersonalizadas)).join(' → ')}`
+                                        ? `Roteiro: ${(pecas[0]?.etapas || []).map((e) => labelSetor(e, etapasPersonalizadas, maquinas)).join(' → ')}`
                                         : 'Adicionar mais etapas no roteiro (opcional)'}
                                 </span>
                                 <span className="text-[10px] text-[#D97D3D] font-semibold shrink-0 ml-2">Configurar</span>

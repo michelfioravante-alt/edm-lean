@@ -124,7 +124,7 @@ function resolverIntervaloRetroativo(horaInicio, horaFim) {
 // Store global para substituir as variáveis soltas do arquivo antigo logic.js
 export const useAppStore = create((set, get) => ({
     configuracoesGlobais: {
-        custoHoraMaquina: 50, // default R$ 50/h
+        custoHoraMaquina: 0, // opcional (R$/h)
         turnos: [
             { id: 't1', nome: 'Turno 1', inicio: '07:30', fim: '15:30' }
         ],
@@ -262,9 +262,9 @@ export const useAppStore = create((set, get) => ({
                 set({
                     configCarregada: true,
                     configuracoesGlobais: {
-                        custoHoraMaquina: data.custo_hora_maquina || 50,
-                        custoHoraCnc: data.custo_hora_cnc || 80,
-                        custoHoraEdm: data.custo_hora_edm || 120,
+                        custoHoraMaquina: Number(data.custo_hora_maquina ?? 0) || 0,
+                        custoHoraCnc: Number(data.custo_hora_cnc ?? 0) || 0,
+                        custoHoraEdm: Number(data.custo_hora_edm ?? 0) || 0,
                         turnos: data.turnos || [{ id: 't1', nome: 'Turno 1', inicio: '07:30', fim: '15:30' }],
                         pinOnboarding: data.pin_onboarding || '1234',
                         limiteMaquinas: data.limite_maquinas ?? 999,
@@ -1462,6 +1462,7 @@ export const useAppStore = create((set, get) => ({
                 codigoPeca: k.codigoPeca || cabecalho.codigoPeca,
                 componenteMolde: k.componente || k.componenteMolde || '',
                 setor: k.setor,
+                maquina_nome: k.maquina_nome || cabecalho.maquina_nome || null,
                 quantidade: k.quantidade || cabecalho.quantidade || 1,
                 tempoEstimadoCorteHoras: k.tempoEstimadoCorteHoras,
                 tempoEstimadoCorteMinutos: k.tempoEstimadoCorteMinutos,

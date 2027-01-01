@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { demoSeedService } from '../services/demoSeedService';
 import { ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../constants/cncProcess';
-import { TIPOS_SERVICO_EXTERNO, rotuloTipoServicoExterno, slugEtapaPersonalizada } from '../constants/osWorkflow';
+import { TIPOS_SERVICO_EXTERNO, listaEtapasRoteiro, rotuloTipoServicoExterno, slugEtapaPersonalizada } from '../constants/osWorkflow';
 import { PAPEIS_CONVITE, papelFromId, rotuloPapelConvite, gerarPinConvite, pinConviteLivre } from '../utils/papeisAcesso';
 import { rotinasParaSetor, rotinaPorId, rotuloSetorMaquina, agruparMaquinasPorSetor } from '../constants/rotinasManutencao';
 import AppSelect from '../components/common/AppSelect';
@@ -43,9 +43,15 @@ export default function ConfigSettings({ onNavigate }) {
     }, []);
 
     // Estado Local das Configs Globais
-    const [custoHoraLocal, setCustoHoraLocal] = useState(configuracoesGlobais?.custoHoraMaquina || 50);
-    const [custoHoraCncLocal, setCustoHoraCncLocal] = useState(configuracoesGlobais?.custoHoraCnc || 80);
-    const [custoHoraEdmLocal, setCustoHoraEdmLocal] = useState(configuracoesGlobais?.custoHoraEdm || 120);
+    const [custoHoraLocal, setCustoHoraLocal] = useState(
+        configuracoesGlobais?.custoHoraMaquina > 0 ? String(configuracoesGlobais.custoHoraMaquina) : ''
+    );
+    const [custoHoraCncLocal, setCustoHoraCncLocal] = useState(
+        configuracoesGlobais?.custoHoraCnc > 0 ? String(configuracoesGlobais.custoHoraCnc) : ''
+    );
+    const [custoHoraEdmLocal, setCustoHoraEdmLocal] = useState(
+        configuracoesGlobais?.custoHoraEdm > 0 ? String(configuracoesGlobais.custoHoraEdm) : ''
+    );
     const [toastMsg, setToastMsg] = useState('');
     const [turnosLocal, setTurnosLocal] = useState(configuracoesGlobais?.turnos?.length
         ? configuracoesGlobais.turnos
@@ -123,13 +129,13 @@ export default function ConfigSettings({ onNavigate }) {
     useEffect(() => {
         if (configuracoesGlobais) {
             if (configuracoesGlobais.custoHoraMaquina !== undefined) {
-                setCustoHoraLocal(configuracoesGlobais.custoHoraMaquina);
+                setCustoHoraLocal(Number(configuracoesGlobais.custoHoraMaquina) > 0 ? String(configuracoesGlobais.custoHoraMaquina) : '');
             }
             if (configuracoesGlobais.custoHoraCnc !== undefined) {
-                setCustoHoraCncLocal(configuracoesGlobais.custoHoraCnc);
+                setCustoHoraCncLocal(Number(configuracoesGlobais.custoHoraCnc) > 0 ? String(configuracoesGlobais.custoHoraCnc) : '');
             }
             if (configuracoesGlobais.custoHoraEdm !== undefined) {
-                setCustoHoraEdmLocal(configuracoesGlobais.custoHoraEdm);
+                setCustoHoraEdmLocal(Number(configuracoesGlobais.custoHoraEdm) > 0 ? String(configuracoesGlobais.custoHoraEdm) : '');
             }
             if (Array.isArray(configuracoesGlobais.turnos) && configuracoesGlobais.turnos.length > 0) {
                 setTurnosLocal(configuracoesGlobais.turnos);
@@ -146,10 +152,16 @@ export default function ConfigSettings({ onNavigate }) {
         }
     }, [configuracoesGlobais]);
 
+    const parseValorHoraOpcional = (valor) => {
+        if (valor === '' || valor == null) return 0;
+        const n = parseFloat(String(valor).replace(',', '.'));
+        return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+    };
+
     const configuracaoDaTela = () => ({
-        custoHoraMaquina: parseFloat(custoHoraLocal) || configuracoesGlobais?.custoHoraMaquina || 50,
-        custoHoraCnc: parseFloat(custoHoraCncLocal) || configuracoesGlobais?.custoHoraCnc || 80,
-        custoHoraEdm: parseFloat(custoHoraEdmLocal) || configuracoesGlobais?.custoHoraEdm || 120,
+        custoHoraMaquina: parseValorHoraOpcional(custoHoraLocal),
+        custoHoraCnc: parseValorHoraOpcional(custoHoraCncLocal),
+        custoHoraEdm: parseValorHoraOpcional(custoHoraEdmLocal),
         turnos: turnosLocal,
         pinOnboarding: pinLocal || configuracoesGlobais?.pinOnboarding || '1234',
         modoMagazineDefault: modoMagazineLocal,
@@ -232,6 +244,9 @@ export default function ConfigSettings({ onNavigate }) {
     const [novaMaquinaCap, setNovaMaquinaCap] = useState('8');
     const [novaMaquinaNoturno, setNovaMaquinaNoturno] = useState(false);
     const [novaMaquinaEsp, setNovaMaquinaEsp] = useState('');
+    const [novaConvNome, setNovaConvNome] = useState('');
+    const [novaConvCusto, setNovaConvCusto] = useState('');
+    const [salvandoConv, setSalvandoConv] = useState(false);
     const [editMaquina, setEditMaquina] = useState(null);
     const [salvandoMaq, setSalvandoMaq] = useState(false);
     const [novoOperador, setNovoOperador] = useState('');
@@ -487,27 +502,78 @@ export default function ConfigSettings({ onNavigate }) {
         }
     };
 
-    const inputClasses = "w-full p-2.5 border border-[#262A33] rounded-xl focus:outline-none focus:border-kanban-amber focus:ring-1 focus:ring-kanban-amber/50 text-[#E7E9ED] text-sm font-medium bg-[#111318] placeholder-[#565B68] transition-colors";
-    const titleClasses = "block text-xs font-semibold uppercase tracking-wider text-[#7B808F] mb-2";
-    const cardClasses = "bg-[#181B22]/90 rounded-2xl shadow-lg border border-[#262A33]/80 overflow-hidden";
-    const headerClasses = "bg-[#111318]/80 px-6 py-4 border-b border-[#262A33]/80 flex items-center justify-between";
+    const maquinasConvencionais = useMemo(
+        () => (maquinas || []).filter((m) => (m.setor || m.tipo) === 'CONVENCIONAL'),
+        [maquinas],
+    );
+
+    const etapasDisponiveisRoteiro = useMemo(
+        () => listaEtapasRoteiro(configuracoesGlobais?.etapasPersonalizadas || [], maquinas),
+        [configuracoesGlobais?.etapasPersonalizadas, maquinas],
+    );
+
+    const handleAddMaquinaConvencional = async (e) => {
+        e.preventDefault();
+        const nome = novaConvNome.trim();
+        if (!nome) {
+            setToastMsg('Informe o nome da máquina convencional (ex.: Retífica Plana).');
+            setTimeout(() => setToastMsg(''), 3000);
+            return;
+        }
+        if (salvandoConv) return;
+        setSalvandoConv(true);
+        try {
+            await addMaquina({
+                nome,
+                setor: 'CONVENCIONAL',
+                custo_hora: novaConvCusto === '' ? null : parseValorHoraOpcional(novaConvCusto),
+                horas_disponiveis_dia: 8,
+            });
+            setNovaConvNome('');
+            setNovaConvCusto('');
+            setToastMsg(`Máquina convencional "${nome}" cadastrada e disponível no caminho da peça.`);
+        } catch (err) {
+            setToastMsg('Erro ao cadastrar máquina: ' + (err?.message || 'tente novamente'));
+        } finally {
+            setSalvandoConv(false);
+            setTimeout(() => setToastMsg(''), 3500);
+        }
+    };
+
+    const handleAtualizarCustoConvencional = async (maquina, valorStr) => {
+        const novoValor = valorStr === '' ? null : parseValorHoraOpcional(valorStr);
+        const atual = maquina.custo_hora != null && Number(maquina.custo_hora) > 0 ? Number(maquina.custo_hora) : null;
+        if (novoValor === atual || (novoValor === 0 && atual === null)) return;
+        try {
+            await updateMaquina(maquina.id, { custo_hora: novoValor && novoValor > 0 ? novoValor : null });
+            setToastMsg(`Valor/h de "${maquina.nome}" atualizado.`);
+        } catch (err) {
+            setToastMsg('Erro ao atualizar valor/h: ' + (err?.message || 'tente novamente'));
+        }
+        setTimeout(() => setToastMsg(''), 3000);
+    };
+
+    const inputClasses = "w-full px-3 py-1.5 border border-[#262A33] rounded-[7px] focus:outline-none focus:border-kanban-amber text-[#E7E9ED] text-[13px] font-medium bg-[#111318] placeholder-[#565B68] transition-colors";
+    const titleClasses = "block text-[10.5px] font-semibold uppercase tracking-wider text-[#7B808F] mb-1.5";
+    const cardClasses = "bg-[#181B22] rounded-[10px] border border-[#262A33] overflow-hidden";
+    const headerClasses = "bg-[#1F232B]/70 px-4 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2";
 
     return (
-        <div className="max-w-7xl mx-auto space-y-6 pb-12">
+        <div className="max-w-6xl mx-auto space-y-4 pb-10">
             {/* Header da Página */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#181B22]/60 p-4 rounded-2xl border border-[#262A33]/80">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
                 <div>
-                    <h2 className="text-xl font-semibold text-white flex items-center gap-3">
-                        <Settings2 className="w-5 h-5 text-kanban-amber" />
+                    <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED] flex items-center gap-2">
+                        <Settings2 className="w-4 h-4 text-kanban-amber" />
                         Configurações da fábrica
                     </h2>
-                    <p className="text-[#7B808F] mt-0.5 text-xs font-medium">
-                        Gerencie parâmetros de custos, máquinas CNC/EDM/Torno, equipe e rotinas de manutenção.
+                    <p className="text-[#7B808F] mt-0.5 text-xs">
+                        Parâmetros de custos, máquinas CNC/EDM/Torno, equipe e rotinas de manutenção.
                     </p>
                 </div>
 
-                {/* Seletor de Abas Estilo Pills (grid 2x2 no mobile, sem rolagem lateral) */}
-                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 p-1 bg-[#111318] border border-[#262A33] rounded-xl">
+                {/* Seletor de Abas */}
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px]">
                     {[
                         { id: 'geral', label: 'Geral & Custos', icon: DollarSign },
                         { id: 'recursos', label: 'Máquinas & CAM', icon: Cpu },
@@ -520,9 +586,9 @@ export default function ConfigSettings({ onNavigate }) {
                             <button
                                 key={tab.id}
                                 onClick={() => setActiveTab(tab.id)}
-                                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                                className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                                     active
-                                        ? 'bg-kanban-amber text-[#111318] shadow-md font-semibold'
+                                        ? 'bg-kanban-amber text-[#111318] font-semibold'
                                         : 'text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#181B22]'
                                 }`}
                             >
@@ -536,70 +602,60 @@ export default function ConfigSettings({ onNavigate }) {
 
             {/* ========== ABA 1: GERAL & CUSTOS ========== */}
             {activeTab === 'geral' && (
-                <div className="space-y-6 animate-modal-in">
+                <div className="space-y-4 animate-modal-in">
                     {/* Custos Hora */}
                     <div className={cardClasses}>
                         <div className={headerClasses}>
-                            <div className="flex items-center gap-3">
-                                <DollarSign className="text-[#4A9D74] w-5 h-5" />
-                                <h3 className="text-sm font-semibold text-white">Valor hora por setor (R$/h)</h3>
+                            <div className="flex items-center gap-2">
+                                <DollarSign className="text-[#4A9D74] w-4 h-4" />
+                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Valor hora por setor (R$/h)</h3>
                             </div>
-                            <span className="text-[10px] font-mono bg-[rgba(74,157,116,0.1)] text-[#4A9D74] px-2.5 py-1 rounded-full border border-[#4A9D74]/30 font-semibold">
-                                BASE FINANCEIRA
+                            <span className="text-[10px] font-mono bg-[rgba(74,157,116,0.1)] text-[#4A9D74] px-2 py-0.5 rounded border border-[#4A9D74]/30 font-semibold">
+                                OPCIONAL
                             </span>
                         </div>
-                        <div className="p-6">
-                            <form onSubmit={handleSalvarCustoHora} className="space-y-6">
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                    <div className="bg-[#111318]/80 p-4 rounded-xl border border-[#262A33]/80">
+                        <div className="p-4">
+                            <form onSubmit={handleSalvarCustoHora} className="space-y-4">
+                                <p className="text-xs text-[#7B808F]">
+                                    Valores padrão por setor (opcionais — deixe vazio ou 0 para trabalhar só com horas). Máquinas com custo/h próprio em Máquinas &amp; CAM sobrescrevem este padrão.
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                                    <div className="bg-[#111318]/70 p-3 rounded-[8px] border border-[#262A33]">
                                         <label className={titleClasses}>Usinagem CNC (R$/h)</label>
-                                        <div className="relative mt-2">
-                                            <span className="absolute left-3.5 top-3 text-[#9DA2AE] font-semibold text-sm">R$</span>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7B808F] font-mono text-xs">R$</span>
                                             <input
                                                 type="number"
-                                                min="1"
+                                                min="0"
                                                 step="0.01"
+                                                placeholder="0,00"
                                                 value={custoHoraCncLocal}
                                                 onChange={e => setCustoHoraCncLocal(e.target.value)}
-                                                className={`${inputClasses} pl-10 border-[#7B808F]/30 focus:border-[#D97D3D]`}
+                                                className={`${inputClasses} pl-8 font-mono tabular-nums`}
                                             />
                                         </div>
                                     </div>
 
-                                    <div className="bg-[#111318]/80 p-4 rounded-xl border border-[#262A33]/80">
+                                    <div className="bg-[#111318]/70 p-3 rounded-[8px] border border-[#262A33]">
                                         <label className={titleClasses}>Eletroerosão a Fio (R$/h)</label>
-                                        <div className="relative mt-2">
-                                            <span className="absolute left-3.5 top-3 text-[#4A9D74] font-semibold text-sm">R$</span>
+                                        <div className="relative">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4A9D74] font-mono text-xs">R$</span>
                                             <input
                                                 type="number"
-                                                min="1"
+                                                min="0"
                                                 step="0.01"
+                                                placeholder="0,00"
                                                 value={custoHoraEdmLocal}
                                                 onChange={e => setCustoHoraEdmLocal(e.target.value)}
-                                                className={`${inputClasses} pl-10 border-[#4A9D74]/30 focus:border-[#4A9D74]`}
+                                                className={`${inputClasses} pl-8 font-mono tabular-nums`}
                                             />
                                         </div>
-                                    </div>
-
-                                    <div className="bg-[#111318]/80 p-4 rounded-xl border border-[#262A33]/80">
-                                        <label className={titleClasses}>Convencional / Padrão (R$/h)</label>
-                                        <div className="relative mt-2">
-                                            <span className="absolute left-3.5 top-3 text-[#7B808F] font-semibold text-sm">R$</span>
-                                            <input
-                                                type="number"
-                                                min="1"
-                                                step="0.01"
-                                                value={custoHoraLocal}
-                                                onChange={e => setCustoHoraLocal(e.target.value)}
-                                                className={`${inputClasses} pl-10`}
-                                            />
-                                        </div>
-                                        <p className="text-[10px] text-[#565B68] mt-1.5">Serviço externo não soma hora-máquina interna.</p>
                                     </div>
                                 </div>
 
-                                <div className="flex justify-end pt-2">
-                                    <Button type="submit" variant="primary" size="md" className="px-6 shadow-sm">
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <span className="text-[11px] text-[#565B68]">Serviço externo não soma hora-máquina interna. Somente o gestor vê e altera valores.</span>
+                                    <Button type="submit" variant="primary" size="sm" className="px-4">
                                         Salvar valor hora
                                     </Button>
                                 </div>
@@ -607,95 +663,222 @@ export default function ConfigSettings({ onNavigate }) {
                         </div>
                     </div>
 
+                    {/* Máquinas Convencionais (com R$/h individual e entrada automática no caminho da peça) */}
                     <div className={cardClasses}>
                         <div className={headerClasses}>
-                            <div className="flex items-center gap-3">
-                                <Layers className="text-[#D97D3D] w-5 h-5" />
-                                <h3 className="text-sm font-semibold text-white">Etapas do roteiro da peça</h3>
+                            <div className="flex items-center gap-2">
+                                <Cpu className="text-[#8AB4F8] w-4 h-4" />
+                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Máquinas Convencionais (R$/h e caminho da peça)</h3>
                             </div>
-                            <span className="text-[10px] font-mono bg-[rgba(217,125,61,0.1)] text-[#D97D3D] px-2.5 py-1 rounded-full border border-[#D97D3D]/30 font-semibold">
+                            <span className="text-[10px] font-mono bg-[rgba(91,141,239,0.12)] text-[#8AB4F8] px-2 py-0.5 rounded border border-[#5B8DEF]/35 font-semibold">
+                                {maquinasConvencionais.length} CADASTRADA{maquinasConvencionais.length === 1 ? '' : 'S'}
+                            </span>
+                        </div>
+                        <div className="p-4 space-y-3">
+                            <p className="text-xs text-[#7B808F] leading-relaxed">
+                                Cadastre cada máquina convencional separadamente (ex.: Retífica Plana, Fresadora, Torno) com seu valor/h opcional. Elas aparecem automaticamente como opção no caminho da peça.
+                            </p>
+
+                            {maquinasConvencionais.length > 0 && (
+                                <div className="divide-y divide-[#262A33] border border-[#262A33] rounded-[8px] bg-[#111318]/60 max-w-2xl">
+                                    {maquinasConvencionais.map((m) => (
+                                        <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                                            <span className="text-[13px] font-medium text-[#E7E9ED] truncate min-w-[140px] flex-1">
+                                                {m.nome}
+                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                <div className="relative w-[125px]">
+                                                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7B808F] font-mono text-[11px]">R$/h</span>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        key={`${m.id}-${m.custo_hora ?? ''}`}
+                                                        defaultValue={m.custo_hora != null && Number(m.custo_hora) > 0 ? String(m.custo_hora) : ''}
+                                                        placeholder="0,00"
+                                                        onBlur={(e) => handleAtualizarCustoConvencional(m, e.target.value)}
+                                                        className={`${inputClasses} pl-11 py-1 text-xs font-mono tabular-nums`}
+                                                    />
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removerComAviso(() => removeMaquina(m.id), m.nome)}
+                                                    className="p-1.5 text-[#565B68] hover:text-[#C85558] cursor-pointer"
+                                                    title={`Remover ${m.nome}`}
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            <form onSubmit={handleAddMaquinaConvencional} className="flex flex-wrap items-center gap-2 max-w-2xl">
+                                <input
+                                    value={novaConvNome}
+                                    onChange={(e) => setNovaConvNome(e.target.value)}
+                                    placeholder="Nome da máquina, ex.: Retífica Plana"
+                                    className={`${inputClasses} flex-1 min-w-[200px]`}
+                                />
+                                <div className="relative w-[135px]">
+                                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7B808F] font-mono text-[11px]">R$/h</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={novaConvCusto}
+                                        onChange={(e) => setNovaConvCusto(e.target.value)}
+                                        placeholder="Opcional"
+                                        className={`${inputClasses} pl-11 font-mono tabular-nums`}
+                                    />
+                                </div>
+                                <Button
+                                    type="submit"
+                                    variant="primary"
+                                    size="sm"
+                                    disabled={salvandoConv}
+                                    className="px-3.5 shrink-0"
+                                >
+                                    <Plus className="w-3.5 h-3.5 mr-1 inline" /> {salvandoConv ? 'Salvando...' : 'Cadastrar máquina convencional'}
+                                </Button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div className={cardClasses}>
+                        <div className={headerClasses}>
+                            <div className="flex items-center gap-2">
+                                <Layers className="text-[#D97D3D] w-4 h-4" />
+                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Etapas do roteiro da peça</h3>
+                            </div>
+                            <span className="text-[10px] font-mono bg-[rgba(217,125,61,0.1)] text-[#D97D3D] px-2 py-0.5 rounded border border-[#D97D3D]/30 font-semibold">
                                 CAMINHO
                             </span>
                         </div>
-                        <div className="p-6 space-y-4">
-                            <p className="text-[12px] text-[#7B808F] leading-relaxed">
-                                CNC, eletrofio e serviço externo geram cartão no quadro. O restante — laser, retífica, torno, montagem ou o que você cadastrar — entra só no caminho da peça.
-                            </p>
-                            {(configuracoesGlobais?.etapasPersonalizadas || []).length === 0 && (
-                                <p className="text-[12px] text-[#565B68]">Nenhuma etapa personalizada ainda. Ex.: Corte a laser, polimento, solda.</p>
-                            )}
-                            <ul className="space-y-2">
-                                {(configuracoesGlobais?.etapasPersonalizadas || []).map((et) => (
-                                    <li key={et.id} className="flex items-center gap-2">
-                                        <input
-                                            defaultValue={et.label}
-                                            key={`${et.id}-${et.label}`}
-                                            onBlur={(e) => {
-                                                const nome = e.target.value.trim();
-                                                if (!nome || nome === et.label) return;
-                                                const next = (configuracoesGlobais.etapasPersonalizadas || []).map((x) =>
-                                                    x.id === et.id ? { ...x, label: nome } : x
-                                                );
-                                                salvarEtapasPersonalizadas(next);
-                                            }}
-                                            className={inputClasses}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => salvarEtapasPersonalizadas(
-                                                (configuracoesGlobais.etapasPersonalizadas || []).filter((x) => x.id !== et.id)
-                                            )}
-                                            className="p-2 text-[#565B68] hover:text-[#C85558] cursor-pointer"
-                                            title="Remover do catálogo"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                            <form
-                                className="flex flex-wrap gap-2"
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    const nome = novaEtapaCfg.trim();
-                                    if (!nome) return;
-                                    const lista = configuracoesGlobais?.etapasPersonalizadas || [];
-                                    if (lista.some((x) => x.label.toLowerCase() === nome.toLowerCase())) {
-                                        setNovaEtapaCfg('');
-                                        return;
-                                    }
-                                    let id = slugEtapaPersonalizada(nome);
-                                    if (lista.some((x) => x.id === id)) id = `${id}_${Date.now().toString(36).slice(-4)}`;
-                                    salvarEtapasPersonalizadas([...lista, { id, label: nome, kind: 'marco', geraCartao: false }]);
-                                    setNovaEtapaCfg('');
-                                }}
-                            >
-                                <input
-                                    value={novaEtapaCfg}
-                                    onChange={(e) => setNovaEtapaCfg(e.target.value)}
-                                    placeholder="Nome da etapa, ex.: Corte a laser"
-                                    className={`${inputClasses} flex-1 min-w-[200px]`}
-                                />
-                                <Button type="submit" variant="primary" size="md" className="px-4">
-                                    <Plus className="w-4 h-4 mr-1 inline" /> Cadastrar etapa
-                                </Button>
-                            </form>
+                        <div className="p-4">
+                            {(() => {
+                                const etapasKanban = etapasDisponiveisRoteiro.filter((et) => et.geraCartao !== false);
+                                const etapasChecklist = etapasDisponiveisRoteiro.filter((et) => et.geraCartao === false);
+                                return (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                        {/* Coluna 1: Etapas que geram cartão no Kanban */}
+                                        <div className="rounded-[8px] border border-[#262A33] bg-[#111318]/60 p-3.5 space-y-2.5">
+                                            <div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D97D3D]">
+                                                        Geram cartão no Kanban
+                                                    </span>
+                                                    <span className="text-[10px] font-mono text-[#565B68]">{etapasKanban.length}</span>
+                                                </div>
+                                                <p className="text-[11px] text-[#7B808F] mt-0.5">
+                                                    Entram no quadro do setor com apontamento de horas e máquina.
+                                                </p>
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {etapasKanban.map((et) => (
+                                                    <span
+                                                        key={et.id}
+                                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border text-xs font-medium ${
+                                                            et.convencionalMaquina
+                                                                ? 'border-[#5B8DEF]/35 bg-[rgba(91,141,239,0.08)] text-[#E7E9ED]'
+                                                                : 'border-[#D97D3D]/35 bg-[rgba(217,125,61,0.08)] text-[#E7E9ED]'
+                                                        }`}
+                                                    >
+                                                        <span>{et.label}</span>
+                                                        {et.convencionalMaquina && (
+                                                            <span className="text-[9.5px] uppercase tracking-wider text-[#8AB4F8]">Conv.</span>
+                                                        )}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* Coluna 2: Etapas apenas de checklist */}
+                                        <div className="rounded-[8px] border border-[#262A33] bg-[#111318]/60 p-3.5 space-y-2.5 flex flex-col justify-between">
+                                            <div className="space-y-2.5">
+                                                <div>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">
+                                                            Apenas checklist no caminho
+                                                        </span>
+                                                        <span className="text-[10px] font-mono text-[#565B68]">{etapasChecklist.length}</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-[#7B808F] mt-0.5">
+                                                        Passo visual na ficha da peça (sem criar cartão no quadro).
+                                                    </p>
+                                                </div>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {etapasChecklist.map((et) => (
+                                                        <span
+                                                            key={et.id}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-[#262A33] bg-[#181B22] text-xs font-medium text-[#B4B9C5]"
+                                                        >
+                                                            <span>{et.label}</span>
+                                                            {et.personalizada && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => salvarEtapasPersonalizadas(
+                                                                        (configuracoesGlobais.etapasPersonalizadas || []).filter((x) => x.id !== et.id)
+                                                                    )}
+                                                                    className="ml-0.5 text-[#565B68] hover:text-[#C85558] cursor-pointer"
+                                                                    title={`Remover ${et.label}`}
+                                                                >
+                                                                    <Trash2 className="w-3 h-3" />
+                                                                </button>
+                                                            )}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <form
+                                                className="flex items-center gap-2 pt-2 border-t border-[#262A33]/80"
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    const nome = novaEtapaCfg.trim();
+                                                    if (!nome) return;
+                                                    const lista = configuracoesGlobais?.etapasPersonalizadas || [];
+                                                    if (lista.some((x) => x.label.toLowerCase() === nome.toLowerCase())) {
+                                                        setNovaEtapaCfg('');
+                                                        return;
+                                                    }
+                                                    let id = slugEtapaPersonalizada(nome);
+                                                    if (lista.some((x) => x.id === id)) id = `${id}_${Date.now().toString(36).slice(-4)}`;
+                                                    salvarEtapasPersonalizadas([...lista, { id, label: nome, kind: 'marco', geraCartao: false }]);
+                                                    setNovaEtapaCfg('');
+                                                }}
+                                            >
+                                                <input
+                                                    value={novaEtapaCfg}
+                                                    onChange={(e) => setNovaEtapaCfg(e.target.value)}
+                                                    placeholder="Nova etapa, ex.: Polimento"
+                                                    className={`${inputClasses} flex-1 min-w-0`}
+                                                />
+                                                <Button type="submit" variant="primary" size="sm" className="px-3 shrink-0">
+                                                    <Plus className="w-3.5 h-3.5 mr-1 inline" /> Adicionar
+                                                </Button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     </div>
 
                     {/* Preferências de Magazine Ferramental */}
                     <div className={cardClasses}>
                         <div className={headerClasses}>
-                            <div className="flex items-center gap-3">
-                                <Wrench className="text-kanban-amber w-5 h-5" />
-                                <h3 className="text-sm font-semibold text-white">Estratégia Ferramental & Magazine CNC</h3>
+                            <div className="flex items-center gap-2">
+                                <Wrench className="text-kanban-amber w-4 h-4" />
+                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Estratégia Ferramental & Magazine CNC</h3>
                             </div>
                         </div>
-                        <div className="p-6">
-                            <form onSubmit={handleSalvarMagazine} className="space-y-5">
-                                <div className="space-y-3">
+                        <div className="p-4">
+                            <form onSubmit={handleSalvarMagazine} className="space-y-4">
+                                <div className="space-y-2">
                                     {ESTRATEGIA_FERRAMENTAL_OPTIONS.map((opt) => (
-                                        <label key={opt.key} className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${modoMagazineLocal === opt.key ? 'border-kanban-amber/60 bg-kanban-amber/10' : 'border-[#262A33]/80 hover:bg-[#111318]/70'}`}>
+                                        <label key={opt.key} className={`flex items-start gap-2.5 p-3 rounded-[8px] border cursor-pointer transition-all ${modoMagazineLocal === opt.key ? 'border-kanban-amber/60 bg-kanban-amber/10' : 'border-[#262A33] hover:bg-[#111318]/70'}`}>
                                             <input
                                                 type="radio"
                                                 name="modoMagazine"
@@ -722,7 +905,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 </label>
 
                                 <div className="flex justify-end">
-                                    <Button type="submit" variant="primary" size="md">Salvar Preferências Ferramental</Button>
+                                    <Button type="submit" variant="primary" size="sm">Salvar Preferências Ferramental</Button>
                                 </div>
                             </form>
                         </div>
@@ -736,7 +919,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 <h3 className="text-sm font-semibold text-white">Dimensionamento de Turnos</h3>
                             </div>
                         </div>
-                        <div className="p-6">
+                        <div className="p-4">
                             <form onSubmit={handleSalvarTurnos} className="space-y-6">
                                 <div className="flex gap-3 items-end bg-[#111318]/80 p-4 border border-[#262A33]/80 rounded-xl">
                                     <div className="flex-1">
@@ -759,8 +942,8 @@ export default function ConfigSettings({ onNavigate }) {
                                         type="button"
                                         onClick={handleAddTurno}
                                         variant="primary"
-                                        size="md"
-                                        className="px-4 h-[44px] shrink-0"
+                                        size="sm"
+                                        className="px-3.5 shrink-0"
                                         disabled={!novoTurnoNome.trim()}
                                     >
                                         <Plus className="w-5 h-5" />
@@ -816,7 +999,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 </div>
 
                                 <div className="flex justify-end pt-2">
-                                    <Button type="submit" variant="primary" size="md">
+                                    <Button type="submit" variant="primary" size="sm">
                                         Salvar Turnos
                                     </Button>
                                 </div>
@@ -845,7 +1028,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 <Button
                                     type="button"
                                     variant="primary"
-                                    size="md"
+                                    size="sm"
                                     disabled={demoBusy}
                                     onClick={handlePreencherDemo}
                                 >
@@ -858,7 +1041,7 @@ export default function ConfigSettings({ onNavigate }) {
                                             <Button
                                                 type="button"
                                                 variant="secondary"
-                                                size="md"
+                                                size="sm"
                                                 disabled={demoBusy}
                                                 onClick={() => onNavigate('dashboard')}
                                             >
@@ -868,7 +1051,7 @@ export default function ConfigSettings({ onNavigate }) {
                                         <Button
                                             type="button"
                                             variant="danger"
-                                            size="md"
+                                            size="sm"
                                             disabled={demoBusy}
                                             onClick={handleLimparDemo}
                                         >
@@ -986,7 +1169,7 @@ export default function ConfigSettings({ onNavigate }) {
                                     <Button
                                         type="submit"
                                         variant="primary"
-                                        size="md"
+                                        size="sm"
                                         className="px-4 h-[38px] w-full sm:w-auto shrink-0"
                                         disabled={!novaMaquinaNome.trim()}
                                     >
@@ -1096,7 +1279,7 @@ export default function ConfigSettings({ onNavigate }) {
                                         <option value="TODOS">Toda Fábrica</option>
                                     </AppSelect>
                                 </div>
-                                <Button type="submit" variant="primary" size="md" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!novoProgramador.trim()}>
+                                <Button type="submit" variant="primary" size="sm" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!novoProgramador.trim()}>
                                     <Plus className="w-5 h-5" />
                                 </Button>
                             </form>
@@ -1170,7 +1353,7 @@ export default function ConfigSettings({ onNavigate }) {
                                         ))}
                                     </AppSelect>
                                 </div>
-                                <Button type="submit" variant="primary" size="md" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!novoFornecedorNome.trim()}>
+                                <Button type="submit" variant="primary" size="sm" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!novoFornecedorNome.trim()}>
                                     <Plus className="w-5 h-5" />
                                 </Button>
                             </form>
@@ -1420,7 +1603,7 @@ export default function ConfigSettings({ onNavigate }) {
                                         </button>
                                     </div>
                                 </div>
-                                <Button type="submit" variant="primary" size="md" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!conviteNome.trim() || String(convitePin).length !== 4}>
+                                <Button type="submit" variant="primary" size="sm" className="px-4 h-[44px] w-full sm:w-auto shrink-0" disabled={!conviteNome.trim() || String(convitePin).length !== 4}>
                                     <Plus className="w-5 h-5" />
                                 </Button>
                             </form>
@@ -1516,7 +1699,7 @@ export default function ConfigSettings({ onNavigate }) {
                             </div>
                         </div>
 
-                        <div className="p-6">
+                        <div className="p-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 {(usuarios || []).map((u) => (
                                     <div key={u.id} className="p-4 bg-[#111318]/80 border border-[#262A33]/80 rounded-xl flex items-center justify-between hover:border-[#333844] transition-all">
@@ -1574,7 +1757,7 @@ export default function ConfigSettings({ onNavigate }) {
                             </div>
                         </div>
 
-                        <div className="p-6">
+                        <div className="p-4">
                             <form onSubmit={handleAddKanbanAuto} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
                                 <div>
                                     <label className={titleClasses}>Máquina</label>
@@ -1660,7 +1843,7 @@ export default function ConfigSettings({ onNavigate }) {
                                             placeholder={kbTipo === 'outros' ? 'Ex: troca de encoder' : 'Detalhe, se precisar'}
                                             required={kbTipo === 'outros'}
                                         />
-                                        <Button type="submit" variant="primary" size="md" className="px-4 shrink-0 h-[46px]">
+                                        <Button type="submit" variant="primary" size="sm" className="px-4 shrink-0 h-[46px]">
                                             <Plus className="w-5 h-5" />
                                         </Button>
                                     </div>

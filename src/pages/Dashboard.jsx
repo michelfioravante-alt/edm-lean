@@ -52,9 +52,9 @@ export default function Dashboard() {
     const role = useAuthStore((s) => s.role);
     const setorPadrao = useAuthStore((s) => s.setorPadrao);
 
-    const custoHoraCnc = Number(configuracoesGlobais?.custoHoraCnc) || 80;
-    const custoHoraEdm = Number(configuracoesGlobais?.custoHoraEdm) || 120;
-    const custoHoraPadrao = Number(configuracoesGlobais?.custoHoraMaquina) || 50;
+    const custoHoraCnc = Number(configuracoesGlobais?.custoHoraCnc) || 0;
+    const custoHoraEdm = Number(configuracoesGlobais?.custoHoraEdm) || 0;
+    const custoHoraPadrao = Number(configuracoesGlobais?.custoHoraMaquina) || 0;
     const configHora = useMemo(
         () => ({ custoHoraCnc, custoHoraEdm, custoHoraMaquina: custoHoraPadrao, maquinas }),
         [custoHoraCnc, custoHoraEdm, custoHoraPadrao, maquinas],

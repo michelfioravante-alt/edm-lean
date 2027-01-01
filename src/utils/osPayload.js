@@ -59,7 +59,7 @@ const COLUNAS = [...Object.keys(ALIASES), ...COLUNAS_SEM_ALIAS];
 
 /** Colunas que uma O.S. nova herda do formulário (ou da O.S. de origem, no split/retrabalho). */
 const COLUNAS_CRIACAO = [
-    'codigo_peca', 'cliente', 'link_desenho', 'is_prioridade', 'is_retrabalho', 'setor', 'status',
+    'codigo_peca', 'cliente', 'link_desenho', 'is_prioridade', 'is_retrabalho', 'setor', 'status', 'maquina_nome',
     'tempo_estimado_corte_horas', 'tempo_estimado_corte_minutos',
     'tempo_estimado_setup_horas', 'tempo_estimado_setup_minutos',
     'prazo_entrega', 'programador', 'quantidade', 'quantidade_concluida', 'posicao', 'parent_id',
@@ -88,6 +88,7 @@ const CONVERSOES = {
     link_desenho: textoOuNulo,
     link_programa: textoOuNulo,
     codigo_molde: textoOuNulo,
+    maquina_nome: textoOuNulo,
     componente_molde: textoOuNulo,
     numero_programa: textoOuNulo,
     observacoes: textoOuNulo,

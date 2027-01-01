@@ -48,7 +48,31 @@ export function slugEtapaPersonalizada(label) {
     return `PX_${base || Date.now().toString(36)}`;
 }
 
-export function listaEtapasRoteiro(personalizadas = []) {
+export const CONV_MAQ_PREFIX = 'CONV_MAQ:';
+
+export function ehEtapaMaquinaConvencional(id) {
+    return typeof id === 'string' && id.startsWith(CONV_MAQ_PREFIX);
+}
+
+export function listaEtapasRoteiro(personalizadas = [], maquinas = []) {
+    const convMaquinas = (maquinas || [])
+        .filter((m) => (m?.setor || m?.tipo) === 'CONVENCIONAL' && m?.nome)
+        .map((m) => ({
+            id: `${CONV_MAQ_PREFIX}${m.id}`,
+            kind: 'kanban',
+            setorKanban: 'CONVENCIONAL',
+            maquinaId: m.id,
+            maquinaNome: m.nome,
+            custoHora: Number(m.custo_hora) || 0,
+            label: m.nome,
+            geraCartao: true,
+            convencionalMaquina: true,
+        }));
+
+    const base = convMaquinas.length > 0
+        ? ETAPAS_ROTEIRO.flatMap((e) => (e.id === 'CONVENCIONAL' ? convMaquinas : [e]))
+        : ETAPAS_ROTEIRO;
+
     const extra = (personalizadas || []).filter((e) => e?.id && e?.label).map((e) => ({
         id: e.id,
         kind: e.kind || 'marco',
@@ -56,12 +80,22 @@ export function listaEtapasRoteiro(personalizadas = []) {
         geraCartao: e.geraCartao === true,
         personalizada: true,
     }));
-    return [...ETAPAS_ROTEIRO, ...extra];
+    return [...base, ...extra];
 }
 
-export function defEtapa(setor, personalizadas) {
-    const found = listaEtapasRoteiro(personalizadas).find((e) => e.id === setor);
+export function defEtapa(setor, personalizadas, maquinas = []) {
+    const found = listaEtapasRoteiro(personalizadas, maquinas).find((e) => e.id === setor);
     if (found) return found;
+    if (ehEtapaMaquinaConvencional(setor)) {
+        return {
+            id: setor,
+            kind: 'kanban',
+            setorKanban: 'CONVENCIONAL',
+            label: 'Convencional',
+            geraCartao: true,
+            convencionalMaquina: true,
+        };
+    }
     if (typeof setor === 'string' && setor.startsWith('PX_')) {
         return {
             id: setor,
@@ -74,22 +108,23 @@ export function defEtapa(setor, personalizadas) {
     return { id: setor, kind: 'kanban', label: setor, geraCartao: true };
 }
 
-export function geraCartaoEtapa(setor, personalizadas) {
-    return defEtapa(setor, personalizadas).geraCartao !== false;
+export function geraCartaoEtapa(setor, personalizadas, maquinas = []) {
+    return defEtapa(setor, personalizadas, maquinas).geraCartao !== false;
 }
 
-export function labelSetor(setor, personalizadas) {
-    return defEtapa(setor, personalizadas).label || SECTORS[setor]?.shortLabel || setor || 'CNC';
+export function labelSetor(setor, personalizadas, maquinas = []) {
+    return defEtapa(setor, personalizadas, maquinas).label || SECTORS[setor]?.shortLabel || setor || 'CNC';
 }
 
-export function montarRoteiro(etapasIds, personalizadas) {
+export function montarRoteiro(etapasIds, personalizadas, maquinas = []) {
     return (etapasIds || []).map((setor, i) => {
-        const def = defEtapa(setor, personalizadas);
+        const def = defEtapa(setor, personalizadas, maquinas);
         return {
             id: `${def.id}-${i}`,
-            setor: def.id,
+            setor: def.setorKanban || def.id,
             kind: def.kind,
             label: def.label,
+            ...(def.maquinaNome ? { maquina_nome: def.maquinaNome } : {}),
             feito: false,
         };
     });
@@ -231,12 +266,14 @@ export function kanbanEmFila(os) {
 
 export function custoHoraDoSetor(setor, config = {}) {
     if (setor === 'EXTERNO') return 0;
-    const cnc = Number(config.custoHoraCnc) || 80;
-    const edm = Number(config.custoHoraEdm) || 120;
-    const padrao = Number(config.custoHoraMaquina) || 50;
-    if (setor === 'CNC') return cnc;
-    if (setor === 'EDM_FIO') return edm;
-    return padrao;
+    const parse = (v) => {
+        if (v === '' || v == null) return 0;
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    if (setor === 'CNC') return parse(config.custoHoraCnc);
+    if (setor === 'EDM_FIO') return parse(config.custoHoraEdm);
+    return parse(config.custoHoraMaquina);
 }
 
 function faseAtivaDaOs(os) {
