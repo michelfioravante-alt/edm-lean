@@ -315,9 +315,7 @@ export default function Dashboard() {
                         <ClientPiecesChart concluidas={concluidas} />
                         <QualityPieChart concluidas={concluidas} />
                         <FornecedoresChart ranking={rankingFornecedores} />
-                        {(setorFilter === 'TODOS' || setorFilter === 'EDM_FIO') && (
-                            <InsumosLifeChart periodo={periodo} concluidas={concluidas} />
-                        )}
+                        <InsumosLifeChart periodo={periodo} setorFilter={setorFilter} />
                         <MachineConsumptionChart periodo={periodo} setorFilter={setorFilter} />
                     </div>
 

@@ -44,9 +44,11 @@ export default function QuebrasFerramentaChart({ periodo, setorFilter = 'TODOS' 
 
         (historicoFerramental || []).forEach((h) => {
             if (h.evento !== 'quebra') return;
+            // Evita contagem dupla quando a quebra veio do Kanban (já registrada em historico_quebras_estoque)
+            if (h.quebra_estoque_id) return;
             if (!dentroDoPeriodo(h.created_at, periodo)) return;
             if (nomesMaqSetor && h.maquina_nome && !nomesMaqSetor.has(h.maquina_nome)) return;
-            const label = nomeFerr.get(h.ferramental_id) || 'Ferramental';
+            const label = h.ferramental_nome || nomeFerr.get(h.ferramental_id) || 'Ferramental';
             counts[label] = (counts[label] || 0) + 1;
         });
 

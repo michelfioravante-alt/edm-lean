@@ -49,25 +49,33 @@ export const ferramentasMaquinaService = {
 
     async instalar(payload) {
         const empresaId = getEmpresaId();
-        const { data, error } = await supabase
+        const row = {
+            empresa_id: empresaId,
+            maquina_id: payload.maquinaId || null,
+            maquina_nome: payload.maquinaNome,
+            estoque_item_id: payload.estoqueItemId || null,
+            ferramental_id: payload.ferramentalId || null,
+            item_nome: payload.itemNome,
+            os_id: payload.osId || null,
+            codigo_peca: payload.codigoPeca || null,
+            posicao: payload.slot || payload.posicao || null,
+            quantidade: parseInt(payload.quantidade, 10) || 1,
+            motivo: payload.motivo || 'troca',
+            operador_nome: payload.operadorNome || null,
+            instalado_em: new Date().toISOString(),
+            ativo: true,
+        };
+        let { data, error } = await supabase
             .from('ferramentas_maquina')
-            .insert({
-                empresa_id: empresaId,
-                maquina_id: payload.maquinaId || null,
-                maquina_nome: payload.maquinaNome,
-                estoque_item_id: payload.estoqueItemId,
-                item_nome: payload.itemNome,
-                os_id: payload.osId || null,
-                codigo_peca: payload.codigoPeca || null,
-                posicao: payload.slot || payload.posicao || null,
-                quantidade: parseInt(payload.quantidade, 10) || 1,
-                motivo: payload.motivo || 'troca',
-                operador_nome: payload.operadorNome || null,
-                instalado_em: new Date().toISOString(),
-                ativo: true,
-            })
+            .insert(row)
             .select()
             .single();
+        if (error && /ferramental_id/i.test(error.message || '')) {
+            delete row.ferramental_id;
+            const retry = await supabase.from('ferramentas_maquina').insert(row).select().single();
+            data = retry.data;
+            error = retry.error;
+        }
         if (error) throw error;
         return data;
     },

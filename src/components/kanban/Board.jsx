@@ -25,7 +25,8 @@ import { ErrorBoundary } from '../common/ErrorBoundary';
 import { KANBAN_COLUMNS } from '../../constants/cncProcess';
 import { SECTORS } from '../../constants/sectorConstants';
 import { kanbanPrecisaProgramar, todosKanbans, kanbanEmFila, etapaAnteriorPendente } from '../../constants/osWorkflow';
-import { SETORES_PROGRAMADOR, setorPermitido, filtrarEstoqueDoPerfil, setorEfetivoProgramador } from '../../constants/roles';
+import { SETORES_PROGRAMADOR, setorPermitido, setorEfetivoProgramador } from '../../constants/roles';
+import { ehInsumoEstoque, precisaPedirEstoque } from '../../utils/estoque';
 
 export default function Board({ onNavigate }) {
     // Seletores granulares
@@ -137,9 +138,16 @@ export default function Board({ onNavigate }) {
         setProgramarOsDeepLinkId(null);
     }, [programarOsDeepLinkId, kanban, irParaKanban, setProgramarOsDeepLinkId]);
 
-    // Memoização simples da contagem de estoque (mesma regra de Home e Estoque)
-    const lowStockCount = filtrarEstoqueDoPerfil(estoque || [], role, setorEfetivoProgramador(setorPadrao, activeSector))
-        .filter((item) => Number(item.alerta_minimo || 0) > 0 && Number(item.quantidade || 0) <= Number(item.alerta_minimo || 0)).length;
+    // Contagem de estoque baixo coerente com o setor exibido no Kanban
+    const lowStockCount = (() => {
+        const setorAlvo = role === 'admin' ? activeSector : setorEfetivoProgramador(setorPadrao, activeSector);
+        return (estoque || []).filter((item) => {
+            if (!precisaPedirEstoque(item)) return false;
+            if (!setorAlvo || setorAlvo === 'TODOS') return true;
+            if (setorAlvo === 'EDM_FIO') return ehInsumoEstoque(item) && (item.setor === 'EDM_FIO' || item.setor === 'TODOS');
+            return item.setor === setorAlvo || (ehInsumoEstoque(item) && item.setor === 'TODOS');
+        }).length;
+    })();
 
     const handleConfirmPause = (pauseData) => {
         if (pauseContext) {

@@ -7,6 +7,19 @@ const getEmpresaId = () => {
     return state.empresaId;
 };
 
+const getOperadorPadrao = () => {
+    const state = useAuthStore.getState();
+    return state?.user?.user_metadata?.nome || state?.user?.email || null;
+};
+
+function traduzirErroFerramental(error, fallback) {
+    const msg = error?.message || '';
+    if (error?.code === '23505' || /uq_ferramental_empresa_codigo/i.test(msg)) {
+        return new Error('Já existe uma ferramenta cadastrada com este código.');
+    }
+    return new Error(msg || fallback);
+}
+
 export const ferramentalService = {
     async fetchAll() {
         const empresaId = getEmpresaId();
@@ -19,200 +32,149 @@ export const ferramentalService = {
         return data || [];
     },
 
-    async create({ nome, tipo, codigo, vidaUtilHoras, alertaHoras, observacao, estoqueItemId }) {
-        const empresaId = getEmpresaId();
-        const payload = {
-            empresa_id: empresaId,
-            nome,
-            tipo: tipo || 'Fresa',
-            codigo: codigo || null,
-            vida_util_horas: parseFloat(vidaUtilHoras) || 0,
-            alerta_horas: parseFloat(alertaHoras) || 0,
-            horas_usadas: 0,
-            status: 'disponivel',
-            observacao: observacao || null,
-            estoque_item_id: estoqueItemId || null,
-        };
-        let { data, error } = await supabase.from('ferramental').insert(payload).select().single();
-        if (error && /estoque_item_id/i.test(error.message || '')) {
-            delete payload.estoque_item_id;
-            const retry = await supabase.from('ferramental').insert(payload).select().single();
-            data = retry.data;
-            error = retry.error;
-        }
-        if (error) throw error;
+    // Serialização atômica via RPC: baixa 1 un. do SKU + movimentação + cria peça + histórico.
+    // Retorna { item, movimentacao, ferramental, historico }.
+    async serializarDoEstoque({
+        estoqueItemId,
+        nome,
+        tipo,
+        codigo,
+        vidaUtilHoras,
+        alertaHoras,
+        observacao,
+        operadorNome,
+    }) {
+        const { data, error } = await supabase.rpc('serializar_ferramental_estoque', {
+            p_estoque_item_id: estoqueItemId,
+            p_nome: nome ? String(nome).trim() : null,
+            p_tipo: tipo || 'Fresa',
+            p_codigo: codigo ? String(codigo).trim() : null,
+            p_vida_util_horas: parseFloat(vidaUtilHoras) || 0,
+            p_alerta_horas: parseFloat(alertaHoras) || 0,
+            p_observacao: observacao ? String(observacao).trim() : null,
+            p_operador: operadorNome || getOperadorPadrao(),
+        });
+        if (error) throw traduzirErroFerramental(error, 'Não foi possível serializar a ferramenta.');
         return data;
     },
 
     async update(id, updates) {
         const empresaId = getEmpresaId();
+        const patch = { ...updates };
+        delete patch.empresa_id;
+        if ('codigo' in patch) {
+            patch.codigo = patch.codigo ? String(patch.codigo).trim() : null;
+        }
+        const vida = patch.vida_util_horas != null ? Number(patch.vida_util_horas) : null;
+        const alerta = patch.alerta_horas != null ? Number(patch.alerta_horas) : null;
+        if (vida != null && vida > 0 && alerta != null && alerta > vida) {
+            throw new Error(`O alerta de horas restantes (${alerta} h) não pode ser maior que a vida útil (${vida} h).`);
+        }
+
         const { data, error } = await supabase
             .from('ferramental')
-            .update(updates)
+            .update(patch)
             .eq('id', id)
             .eq('empresa_id', empresaId)
             .select()
             .single();
-        if (error) throw error;
+        if (error) throw traduzirErroFerramental(error, 'Não foi possível atualizar a ferramenta.');
         return data;
     },
 
-    async registrarQuebra({ ferramentalId, maquinaNome, operadorNome, observacao }) {
-        const empresaId = getEmpresaId();
-        const { data: ferramenta, error: fetchErr } = await supabase
-            .from('ferramental')
-            .select('*')
-            .eq('id', ferramentalId)
-            .eq('empresa_id', empresaId)
-            .single();
-        if (fetchErr) throw fetchErr;
+    // Eventos atômicos de ciclo de vida via RPC: 'alocacao' | 'devolucao' | 'reafiacao' | 'quebra'.
+    // Retorna { ferramental, historico }.
+    async executarEventoCiclo({
+        ferramentalId,
+        evento,
+        maquinaId = null,
+        operadorNome = null,
+        observacao = null,
+        novaVidaUtil = null,
+        quebraEstoqueId = null,
+    }) {
+        const novaVidaParsed = (novaVidaUtil != null && novaVidaUtil !== '' && Number.isFinite(Number(novaVidaUtil)))
+            ? Number(novaVidaUtil)
+            : null;
+        const { data, error } = await supabase.rpc('evento_ciclo_ferramental', {
+            p_ferramental_id: ferramentalId,
+            p_evento: evento,
+            p_maquina_id: maquinaId || null,
+            p_operador: operadorNome || getOperadorPadrao(),
+            p_observacao: observacao ? String(observacao).trim() : null,
+            p_nova_vida_util: novaVidaParsed,
+            p_quebra_estoque_id: quebraEstoqueId || null,
+        });
+        if (error) throw traduzirErroFerramental(error, `Não foi possível registrar o evento (${evento}).`);
+        return data;
+    },
 
-        const { error: histErr } = await supabase.from('historico_ferramental').insert({
-            empresa_id: empresaId,
-            ferramental_id: ferramentalId,
+    async registrarQuebra({ ferramentalId, maquinaId = null, operadorNome = null, observacao = null, quebraEstoqueId = null }) {
+        return ferramentalService.executarEventoCiclo({
+            ferramentalId,
             evento: 'quebra',
-            maquina_nome: maquinaNome || null,
-            operador_nome: operadorNome || null,
-            horas_no_evento: ferramenta?.horas_usadas || 0,
-            observacao: observacao || null,
-        });
-        if (histErr) throw histErr;
-
-        return ferramentalService.update(ferramentalId, {
-            status: 'quebrado',
-            maquina_id: null,
+            maquinaId,
+            operadorNome,
+            observacao,
+            quebraEstoqueId,
         });
     },
 
-    async alocarMaquina({ ferramentalId, maquinaId, maquinaNome, operadorNome, observacao }) {
-        const empresaId = getEmpresaId();
-        const { data: ferramenta, error: fetchErr } = await supabase
-            .from('ferramental')
-            .select('*')
-            .eq('id', ferramentalId)
-            .eq('empresa_id', empresaId)
-            .single();
-        if (fetchErr) throw fetchErr;
-
-        const { error: histErr } = await supabase.from('historico_ferramental').insert({
-            empresa_id: empresaId,
-            ferramental_id: ferramentalId,
+    async alocarMaquina({ ferramentalId, maquinaId, operadorNome = null, observacao = null }) {
+        return ferramentalService.executarEventoCiclo({
+            ferramentalId,
             evento: 'alocacao',
-            maquina_nome: maquinaNome || null,
-            operador_nome: operadorNome || null,
-            horas_no_evento: ferramenta?.horas_usadas || 0,
-            observacao: observacao || null,
-        });
-        if (histErr) throw histErr;
-
-        return ferramentalService.update(ferramentalId, {
-            status: 'em_uso',
-            maquina_id: maquinaId,
+            maquinaId,
+            operadorNome,
+            observacao,
         });
     },
 
-    async devolverFerramentaria({ ferramentalId, maquinaNome, operadorNome, observacao }) {
-        const empresaId = getEmpresaId();
-        const { data: ferramenta, error: fetchErr } = await supabase
-            .from('ferramental')
-            .select('*')
-            .eq('id', ferramentalId)
-            .eq('empresa_id', empresaId)
-            .single();
-        if (fetchErr) throw fetchErr;
-
-        const { error: histErr } = await supabase.from('historico_ferramental').insert({
-            empresa_id: empresaId,
-            ferramental_id: ferramentalId,
+    async devolverFerramentaria({ ferramentalId, operadorNome = null, observacao = null }) {
+        return ferramentalService.executarEventoCiclo({
+            ferramentalId,
             evento: 'devolucao',
-            maquina_nome: maquinaNome || null,
-            operador_nome: operadorNome || null,
-            horas_no_evento: ferramenta?.horas_usadas || 0,
+            operadorNome,
             observacao: observacao || 'Devolvida à ferramentaria',
         });
-        if (histErr) throw histErr;
-
-        return ferramentalService.update(ferramentalId, {
-            status: 'disponivel',
-            maquina_id: null,
-        });
     },
 
-    async reafiar({ ferramentalId, operadorNome, observacao, novaVidaUtil }) {
-        const empresaId = getEmpresaId();
-        const { data: ferramenta, error: fetchErr } = await supabase
-            .from('ferramental')
-            .select('*')
-            .eq('id', ferramentalId)
-            .eq('empresa_id', empresaId)
-            .single();
-        if (fetchErr) throw fetchErr;
-
-        const { error: histErr } = await supabase.from('historico_ferramental').insert({
-            empresa_id: empresaId,
-            ferramental_id: ferramentalId,
+    async reafiar({ ferramentalId, operadorNome = null, observacao = null, novaVidaUtil = null }) {
+        return ferramentalService.executarEventoCiclo({
+            ferramentalId,
             evento: 'reafiacao',
-            maquina_nome: null,
-            operador_nome: operadorNome || null,
-            horas_no_evento: ferramenta?.horas_usadas || 0,
+            operadorNome,
             observacao: observacao || 'Reafiação concluída — contador de horas zerado',
+            novaVidaUtil,
         });
-        if (histErr) throw histErr;
-
-        const patch = {
-            status: 'disponivel',
-            maquina_id: null,
-            horas_usadas: 0,
-        };
-        if (novaVidaUtil != null && novaVidaUtil !== '' && Number(novaVidaUtil) >= 0) {
-            patch.vida_util_horas = parseFloat(novaVidaUtil) || 0;
-        }
-        return ferramentalService.update(ferramentalId, patch);
     },
 
-    async somarHorasUso({ maquinaId, horasDelta, estoqueItemIds = [] }) {
-        const horas = Number(horasDelta);
+    // Incremento atômico de horas somente nas ferramentas EM USO na máquina da O.S. ou explicitamente vinculadas.
+    async somarHorasUso({ maquinaId = null, horasDelta, ferramentalIds = [] }) {
+        const horas = Math.round(Number(horasDelta) * 100) / 100;
         if (!Number.isFinite(horas) || horas <= 0) return [];
-        const empresaId = getEmpresaId();
+        const ids = (ferramentalIds || []).filter(Boolean);
+        if (!maquinaId && ids.length === 0) return [];
 
-        // Ferramentas físicas alocadas na máquina ou correspondentes aos SKUs montados na O.S.
-        const { data: lista, error } = await supabase
-            .from('ferramental')
-            .select('id, horas_usadas, vida_util_horas, maquina_id, estoque_item_id, status')
-            .eq('empresa_id', empresaId)
-            .in('status', ['em_uso', 'disponivel']);
-        if (error || !lista?.length) return [];
-
-        const skuSet = new Set((estoqueItemIds || []).filter(Boolean));
-        const alvos = lista.filter((f) =>
-            (maquinaId && f.maquina_id === maquinaId)
-            || (f.status === 'em_uso' && skuSet.size > 0 && skuSet.has(f.estoque_item_id))
-        );
-        if (!alvos.length) return [];
-
-        const atualizadas = [];
-        for (const f of alvos) {
-            const novasHoras = Math.round(((Number(f.horas_usadas) || 0) + horas) * 100) / 100;
-            const { data: upd, error: updErr } = await supabase
-                .from('ferramental')
-                .update({ horas_usadas: novasHoras })
-                .eq('id', f.id)
-                .eq('empresa_id', empresaId)
-                .select()
-                .single();
-            if (!updErr && upd) atualizadas.push(upd);
-        }
-        return atualizadas;
+        const { data, error } = await supabase.rpc('somar_horas_ferramental', {
+            p_maquina_id: maquinaId || null,
+            p_horas_delta: horas,
+            p_ferramental_ids: ids.length ? ids : null,
+        });
+        if (error) throw error;
+        return Array.isArray(data) ? data : [];
     },
 
-    async remove(id) {
-        const empresaId = getEmpresaId();
-        const { error } = await supabase
-            .from('ferramental')
-            .delete()
-            .eq('id', id)
-            .eq('empresa_id', empresaId);
-        if (error) throw error;
+    // Remoção atômica (exclusiva de Gestor) com devolução opcional de 1 un. ao estoque.
+    // Retorna { removido_id, item, movimentacao }.
+    async remove(id, { devolverEstoque = false, operadorNome = null } = {}) {
+        const { data, error } = await supabase.rpc('remover_ferramental', {
+            p_ferramental_id: id,
+            p_devolver_estoque: Boolean(devolverEstoque),
+            p_operador: operadorNome || getOperadorPadrao(),
+        });
+        if (error) throw traduzirErroFerramental(error, 'Não foi possível remover a ferramenta.');
+        return data;
     },
 
     async fetchHistorico() {
@@ -222,7 +184,7 @@ export const ferramentalService = {
             .select('*')
             .eq('empresa_id', empresaId)
             .order('created_at', { ascending: false })
-            .limit(50);
+            .limit(100);
         if (error) throw error;
         return data || [];
     },

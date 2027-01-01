@@ -3,8 +3,11 @@ import {
     Home, ListTodo, LayoutDashboard, History, Package, Briefcase,
     Settings, Wrench, FolderKanban, MoreHorizontal, X,
 } from 'lucide-react';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useAppStore } from '../../store/useAppStore';
+import { setorEfetivoProgramador } from '../../constants/roles';
 
-function navPorPapel(role) {
+function navPorPapel(role, mostrarFerramental) {
     if (role === 'admin') {
         return {
             primary: [
@@ -29,7 +32,7 @@ function navPorPapel(role) {
             { id: 'dashboard', label: 'Indicadores', icon: LayoutDashboard },
             { id: 'estoque', label: 'Insumos', icon: Package },
             { id: 'registros', label: 'Histórico', icon: History },
-            { id: 'ferramental', label: 'Ferramental', icon: Wrench },
+            ...(mostrarFerramental ? [{ id: 'ferramental', label: 'Ferramental', icon: Wrench }] : []),
         ],
         more: [],
     };
@@ -41,8 +44,11 @@ function navPorPapel(role) {
  */
 export default function MobileNav({ activeView, onViewChange, role }) {
     const [maisAberto, setMaisAberto] = useState(false);
+    const setorPadrao = useAuthStore((s) => s.setorPadrao);
+    const activeSector = useAppStore((s) => s.activeSector);
+    const mostrarFerramental = role === 'admin' || setorEfetivoProgramador(setorPadrao, activeSector) !== 'EDM_FIO';
 
-    const { primary, more } = useMemo(() => navPorPapel(role), [role]);
+    const { primary, more } = useMemo(() => navPorPapel(role, mostrarFerramental), [role, mostrarFerramental]);
     const idsMais = useMemo(() => new Set(more.map((i) => i.id)), [more]);
     const maisAtivo = idsMais.has(activeView);
 

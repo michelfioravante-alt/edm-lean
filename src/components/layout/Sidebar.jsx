@@ -4,10 +4,14 @@ import {
     History, LogOut, Briefcase, Wrench, Home, ShieldCheck, Code, FolderKanban
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useAppStore } from '../../store/useAppStore';
+import { setorEfetivoProgramador } from '../../constants/roles';
 
 export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
-    const { user, role, logout } = useAuthStore();
+    const { user, role, setorPadrao, logout } = useAuthStore();
+    const activeSector = useAppStore((s) => s.activeSector);
     const isAdmin = role === 'admin';
+    const mostrarFerramental = isAdmin || setorEfetivoProgramador(setorPadrao, activeSector) !== 'EDM_FIO';
 
     const getRoleBadge = () => {
         if (isAdmin) {
@@ -164,9 +168,10 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         }`}
                     >
                         <Package className="h-4 w-4 shrink-0 text-[#7B808F]" />
-                        <span>Insumos & Estoque</span>
+                        <span>Insumos</span>
                     </button>
 
+                    {mostrarFerramental && (
                     <button
                         onClick={() => handleNavigate('ferramental')}
                         className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
@@ -178,6 +183,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         <Wrench className="h-4 w-4 shrink-0 text-[#7B808F]" />
                         <span>Ferramental</span>
                     </button>
+                    )}
 
                     {isAdmin && (
                     <button

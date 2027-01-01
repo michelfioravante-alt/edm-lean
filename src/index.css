@@ -383,10 +383,12 @@ html {
   border-radius: 12px;
   padding: 18px 18px 14px;
   box-shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 12px 32px rgba(0,0,0,0.18);
+  overflow: hidden;
 }
 
 .chart-card canvas {
   max-width: 100%;
+  max-height: 100%;
 }
 
 /* Título da landing: letreiro tipo máquina de escrever + risco no ERP. */

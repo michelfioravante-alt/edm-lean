@@ -12,8 +12,9 @@ export const movimentacoesEstoqueService = {
         const { data, error } = await supabase
             .from('movimentacoes_estoque')
             .select('*')
+            .gte('created_at', new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString())
             .order('created_at', { ascending: false })
-            .limit(200);
+            .limit(2000);
         if (error) throw error;
         return data || [];
     },

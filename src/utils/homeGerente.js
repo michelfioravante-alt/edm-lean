@@ -10,7 +10,7 @@ import {
     todosKanbans,
     venceHojeOs,
 } from '../constants/osWorkflow';
-import { alertaEstoque, precisaPedirEstoque, qtdEstoque, unidadeEstoque } from './estoque';
+import { alertaEstoque, ehFerramentaEstoque, formatarUnidadeEstoque, precisaPedirEstoque, qtdEstoque, unidadeEstoque } from './estoque';
 
 const LONG_PAUSE_H = 2;
 const VENDOR_SLACK_D = 1;
@@ -276,13 +276,14 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
     });
 
     estoqueBase.filter((item) => precisaPedirEstoque(item)).forEach((item) => {
+        const isFerr = ehFerramentaEstoque(item);
         avisos.push({
             id: `est-${item.id}`,
             sev: 'amber',
-            titulo: `Precisa pedir — ${item.nome}`,
-            detalhe: `${qtdEstoque(item)} ${unidadeEstoque(item)} (mín. ${alertaEstoque(item)})`,
-            acao: 'Abrir estoque',
-            view: 'estoque',
+            titulo: `${isFerr ? 'Ferramenta baixa' : 'Insumo baixo'} — ${item.nome}`,
+            detalhe: `${qtdEstoque(item)} ${formatarUnidadeEstoque(unidadeEstoque(item), qtdEstoque(item))} (mín. ${alertaEstoque(item)})`,
+            acao: isFerr ? 'Abrir ferramental' : 'Abrir insumos',
+            view: isFerr ? 'ferramental' : 'estoque',
         });
     });
 

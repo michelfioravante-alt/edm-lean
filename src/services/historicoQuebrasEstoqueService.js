@@ -34,22 +34,30 @@ export const historicoQuebrasEstoqueService = {
     },
 
     async create(payload) {
-        const { data, error } = await supabase
+        const row = {
+            empresa_id: payload.empresaId,
+            estoque_item_id: payload.estoqueItemId || null,
+            ferramental_id: payload.ferramentalId || null,
+            item_nome: payload.itemNome,
+            maquina_nome: payload.maquinaNome,
+            operador_nome: payload.operadorNome,
+            codigo_peca: payload.codigoPeca || null,
+            os_id: payload.osId || null,
+            observacao: payload.observacao || null,
+            hora_inicio: payload.horaInicio || null,
+            hora_fim: payload.horaFim || null,
+        };
+        let { data, error } = await supabase
             .from('historico_quebras_estoque')
-            .insert({
-                empresa_id: payload.empresaId,
-                estoque_item_id: payload.estoqueItemId,
-                item_nome: payload.itemNome,
-                maquina_nome: payload.maquinaNome,
-                operador_nome: payload.operadorNome,
-                codigo_peca: payload.codigoPeca || null,
-                os_id: payload.osId || null,
-                observacao: payload.observacao || null,
-                hora_inicio: payload.horaInicio || null,
-                hora_fim: payload.horaFim || null,
-            })
+            .insert(row)
             .select()
             .single();
+        if (error && /ferramental_id/i.test(error.message || '')) {
+            delete row.ferramental_id;
+            const retry = await supabase.from('historico_quebras_estoque').insert(row).select().single();
+            data = retry.data;
+            error = retry.error;
+        }
         if (error) throw error;
         return data;
     },

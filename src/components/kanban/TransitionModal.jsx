@@ -6,7 +6,7 @@ import { COLUMN_LABELS, ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../../constants/c
 import { SECTORS, filtrarRecursosDoSetor, rotuloSetorCurto, normalizarSetorId } from '../../constants/sectorConstants';
 import { Plus, Trash2, CheckCircle2, Wrench } from 'lucide-react';
 import { lerChecklistFerramentas, marcarItensChecklist, progressoChecklist, serializarChecklistFerramentas } from '../../utils/ferramentasChecklist';
-import { formatarQtdEstoque, qtdEstoque, unidadeEstoque } from '../../utils/estoque';
+import { estoqueParaFerramental, formatarQtdEstoque, qtdEstoque, setorPermiteFerramental, unidadeEstoque } from '../../utils/estoque';
 import AppSelect from '../common/AppSelect';
 
 export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, targetColumnTitle, destCol, osData }) {
@@ -168,7 +168,7 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
     const isConvencional = osSector === 'CONVENCIONAL';
     const precisaProgramaNoCorte = !isConvencional && osSector !== 'EXTERNO';
     const usaMagazineCnc = osSector !== 'EDM_FIO' && !isConvencional && osSector !== 'EXTERNO';
-    const permiteFerramentalFisico = osSector === 'CNC' || isConvencional;
+    const permiteFerramentalFisico = setorPermiteFerramental(osSector);
     const isCorteReady = checkFixacao && checkZerar && (!precisaProgramaNoCorte || checkPrograma);
     const codigoPeca = osData?.codigo_peca || '';
 
@@ -379,8 +379,8 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                                         className="w-full p-2 text-xs border border-[#262A33] rounded-[6px] bg-[#111318] text-[#E7E9ED] [color-scheme:dark] focus:border-[#D97D3D] outline-none"
                                                     >
                                                         <option value="">Ferramenta...</option>
-                                                        {estoque
-                                                            .filter((i) => qtdEstoque(i) > 0 && (i.setor || 'TODOS') !== 'EDM_FIO')
+                                                        {estoqueParaFerramental(estoque)
+                                                            .filter((i) => qtdEstoque(i) > 0)
                                                             .map((item) => (
                                                                 <option key={item.id} value={item.id}>
                                                                     {item.nome} ({formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})

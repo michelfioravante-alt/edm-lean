@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import AppSelect from '../common/AppSelect';
 import Modal from '../common/Modal';
 import { useAppStore } from '../../store/useAppStore';
@@ -6,19 +7,60 @@ import {
     SETORES_ESTOQUE,
     UNIDADES_ESTOQUE,
     alertaEstoque,
+    custoUnitarioEstoque,
+    ehFerramentaEstoque,
+    encontrarItensSemelhantes,
+    filtrarApenasFerramentas,
+    filtrarApenasInsumos,
+    labelSetorCompleto,
+    labelSetorEstoque,
+    placeholderEspecificacaoInsumo,
+    qtdEstoque,
     stepUnidadeEstoque,
     unidadeEstoque,
 } from '../../utils/estoque';
 
-export default function EditEstoqueModal({ isOpen, onClose, item, isProgrammerLocked = false, lockedSector = 'CNC' }) {
+export default function EditEstoqueModal({
+    isOpen,
+    onClose,
+    item,
+    isProgrammerLocked = false,
+    lockedSector = 'CNC',
+    setoresOpcoes = null,
+}) {
     const updateEstoqueItem = useAppStore((s) => s.updateEstoqueItem);
+    const estoque = useAppStore((s) => s.estoque);
 
     const [nome, setNome] = useState('');
-    const [setor, setSetor] = useState('CNC');
+    const [setor, setSetor] = useState('TODOS');
     const [unidade, setUnidade] = useState('un');
     const [alertaMinimo, setAlertaMinimo] = useState('0');
+    const [especificacao, setEspecificacao] = useState('');
+    const [custoUnitario, setCustoUnitario] = useState('');
     const [erro, setErro] = useState('');
     const [salvando, setSalvando] = useState(false);
+
+    const isFerramenta = ehFerramentaEstoque(item);
+    const temMovimentacao = useAppStore((s) => (s.movimentacoesEstoque || []).some((m) => m.estoque_item_id === item?.id));
+
+    const listaSetores = useMemo(() => {
+        const base = Array.isArray(setoresOpcoes) && setoresOpcoes.length > 0 ? setoresOpcoes : SETORES_ESTOQUE;
+        const atual = item?.setor || 'TODOS';
+        if (base.some((s) => s.id === atual)) return base;
+        return [{ id: atual, label: labelSetorCompleto(atual), curto: labelSetorEstoque(atual) }, ...base];
+    }, [setoresOpcoes, item?.setor]);
+
+    const mesmaCategoria = useMemo(
+        () => (isFerramenta ? filtrarApenasFerramentas(estoque) : filtrarApenasInsumos(estoque)),
+        [estoque, isFerramenta],
+    );
+
+    const setorEfetivo = isProgrammerLocked ? lockedSector : setor;
+
+    const { exato: duplicadoExato, parecidos } = useMemo(
+        () => encontrarItensSemelhantes(nome, setorEfetivo, mesmaCategoria, item?.id || null),
+        [nome, setorEfetivo, mesmaCategoria, item?.id],
+    );
 
     useEffect(() => {
         if (isOpen && item) {
@@ -26,22 +68,34 @@ export default function EditEstoqueModal({ isOpen, onClose, item, isProgrammerLo
             setSetor(isProgrammerLocked ? lockedSector : (item.setor || 'TODOS'));
             setUnidade(unidadeEstoque(item));
             setAlertaMinimo(String(alertaEstoque(item)));
+            setEspecificacao(item.especificacao || '');
+            const custo = custoUnitarioEstoque(item);
+            setCustoUnitario(custo != null ? String(custo) : '');
             setErro('');
         }
     }, [isOpen, item, isProgrammerLocked, lockedSector]);
 
     if (!item) return null;
 
+    const unidadeTravada = qtdEstoque(item) > 0 || temMovimentacao;
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (duplicadoExato) {
+            setErro(`Já existe "${duplicadoExato.nome}" cadastrado neste setor.`);
+            return;
+        }
         setErro('');
         setSalvando(true);
         try {
             await updateEstoqueItem(item.id, {
                 nome,
-                setor: isProgrammerLocked ? lockedSector : setor,
+                setor: setorEfetivo,
                 unidade,
                 alerta_minimo: alertaMinimo,
+                categoria: isFerramenta ? 'ferramenta' : 'insumo',
+                especificacao,
+                custo_unitario: custoUnitario,
             });
             onClose();
         } catch (err) {
@@ -54,10 +108,16 @@ export default function EditEstoqueModal({ isOpen, onClose, item, isProgrammerLo
     const labelCls = 'block text-xs font-bold text-[#7B808F] uppercase tracking-wider mb-1';
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Editar SKU do Estoque" maxWidth="max-w-lg" noScroll>
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            title={isFerramenta ? 'Editar Ferramenta' : 'Editar Insumo'}
+            maxWidth="max-w-lg"
+            noScroll
+        >
             <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                    <label className={labelCls}>Nome do item</label>
+                    <label className={labelCls}>Nome</label>
                     <input
                         type="text"
                         value={nome}
@@ -66,6 +126,17 @@ export default function EditEstoqueModal({ isOpen, onClose, item, isProgrammerLo
                         autoFocus
                         className={inputCls}
                     />
+                    {duplicadoExato && (
+                        <p className="mt-1.5 text-xs text-[#C85558] bg-[rgba(200,85,88,0.1)] border border-[#C85558]/30 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>Já existe <strong>{duplicadoExato.nome}</strong> cadastrado neste setor.</span>
+                        </p>
+                    )}
+                    {!duplicadoExato && parecidos.length > 0 && (
+                        <p className="mt-1.5 text-[11px] text-[#C99A4A] bg-[rgba(201,154,74,0.1)] border border-[#C99A4A]/35 rounded-lg px-2.5 py-1.5">
+                            Atenção — já existem itens parecidos: {parecidos.map((p) => `${p.nome} (${unidadeEstoque(p)})`).join(', ')}.
+                        </p>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -73,39 +144,69 @@ export default function EditEstoqueModal({ isOpen, onClose, item, isProgrammerLo
                         <label className={labelCls}>Setor</label>
                         {isProgrammerLocked ? (
                             <div className="px-3 py-2 rounded-lg border border-[#262A33] bg-[#111318] text-sm text-[#9DA2AE]">
-                                {SETORES_ESTOQUE.find((s) => s.id === lockedSector)?.curto || lockedSector}
+                                {labelSetorEstoque(lockedSector)}
                             </div>
                         ) : (
-                            <AppSelect value={setor} onChange={(e) => setSetor(e.target.value)} className={inputCls}>
-                                {SETORES_ESTOQUE.map((s) => (
-                                    <option key={s.id} value={s.id}>{s.curto}</option>
+                            <AppSelect value={setor} onChange={(e) => setSetor(e.target.value)} sheetTitle="Setor" className={inputCls}>
+                                {listaSetores.map((s) => (
+                                    <option key={s.id} value={s.id}>{s.label || s.curto}</option>
                                 ))}
                             </AppSelect>
                         )}
                     </div>
                     <div>
-                        <label className={labelCls}>Unidade</label>
-                        <AppSelect value={unidade} onChange={(e) => setUnidade(e.target.value)} className={inputCls}>
+                        <label className={labelCls}>Unidade de controle</label>
+                        <AppSelect value={unidade} onChange={(e) => setUnidade(e.target.value)} sheetTitle="Unidade" className={inputCls} disabled={unidadeTravada}>
                             {UNIDADES_ESTOQUE.map((u) => (
                                 <option key={u.id} value={u.id}>{u.label}</option>
                             ))}
                         </AppSelect>
+                        {unidadeTravada && (
+                            <p className="text-[11px] text-[#565B68] mt-1">
+                                Bloqueada: o item tem saldo ou histórico. Para outra unidade, cadastre um novo item.
+                            </p>
+                        )}
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                    <div>
+                        <label className={labelCls}>Alerta mínimo ({unidade})</label>
+                        <input
+                            type="number"
+                            min="0"
+                            step={stepUnidadeEstoque(unidade)}
+                            value={alertaMinimo}
+                            onChange={(e) => setAlertaMinimo(e.target.value)}
+                            required
+                            className={inputCls}
+                        />
+                    </div>
+                    <div>
+                        <label className={labelCls}>Custo unitário R$ (opcional)</label>
+                        <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={custoUnitario}
+                            onChange={(e) => setCustoUnitario(e.target.value)}
+                            placeholder="Ex: 280.00"
+                            className={inputCls}
+                        />
                     </div>
                 </div>
 
                 <div>
-                    <label className={labelCls}>Alerta mínimo ({unidade})</label>
+                    <label className={labelCls}>Embalagem / Especificação (opcional)</label>
                     <input
-                        type="number"
-                        min="0"
-                        step={stepUnidadeEstoque(unidade)}
-                        value={alertaMinimo}
-                        onChange={(e) => setAlertaMinimo(e.target.value)}
-                        required
+                        type="text"
+                        value={especificacao}
+                        onChange={(e) => setEspecificacao(e.target.value)}
+                        placeholder={placeholderEspecificacaoInsumo(setorEfetivo, unidade)}
                         className={inputCls}
                     />
                     <p className="text-[11px] text-[#565B68] mt-1">
-                        O saldo atual só muda por Entrada/Saída oficial para manter o histórico auditável.
+                        O saldo atual só muda por Entrada, Saída ou Ajuste para manter o histórico auditável.
                     </p>
                 </div>
 
@@ -125,10 +226,10 @@ export default function EditEstoqueModal({ isOpen, onClose, item, isProgrammerLo
                     </button>
                     <button
                         type="submit"
-                        disabled={salvando || !nome.trim()}
+                        disabled={salvando || !nome.trim() || !!duplicadoExato}
                         className="px-5 py-2 text-sm font-semibold bg-kanban-amber hover:bg-[#c46d32] text-[#111318] rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
                     >
-                        {salvando ? 'Salvando...' : 'Salvar SKU'}
+                        {salvando ? 'Salvando...' : 'Salvar'}
                     </button>
                 </div>
             </form>

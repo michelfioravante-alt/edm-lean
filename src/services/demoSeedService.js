@@ -548,10 +548,10 @@ export const demoSeedService = {
         const { data: itensEst, error: errEst } = await supabase
             .from('estoque_itens')
             .insert([
-                { empresa_id: empresaId, nome: `Fresa Topo Ø10mm ${TAG}`, setor: 'CNC', quantidade: 6, alerta_minimo: 3, unidade: 'un' },
-                { empresa_id: empresaId, nome: `Fio Latão Ø0.25mm ${TAG}`, setor: 'EDM_FIO', quantidade: 3.5, alerta_minimo: 5, unidade: 'kg' },
-                { empresa_id: empresaId, nome: `Resina Mista EDM ${TAG}`, setor: 'EDM_FIO', quantidade: 12.5, alerta_minimo: 5, unidade: 'L' },
-                { empresa_id: empresaId, nome: `Broca HSS Ø8mm ${TAG}`, setor: 'CONVENCIONAL', quantidade: 8, alerta_minimo: 2, unidade: 'un' },
+                { empresa_id: empresaId, nome: `Fresa Topo Ø10mm ${TAG}`, setor: 'CNC', categoria: 'ferramenta', quantidade: 6, alerta_minimo: 3, unidade: 'un', custo_unitario: 145 },
+                { empresa_id: empresaId, nome: `Fio Latão Ø0.25mm ${TAG}`, setor: 'EDM_FIO', categoria: 'insumo', quantidade: 2, alerta_minimo: 3, unidade: 'rolo', especificacao: 'Rolo 5 kg', custo_unitario: 310 },
+                { empresa_id: empresaId, nome: `Resina Deionizadora ${TAG}`, setor: 'EDM_FIO', categoria: 'insumo', quantidade: 25, alerta_minimo: 10, unidade: 'L', especificacao: 'Saco 25 L', custo_unitario: 18 },
+                { empresa_id: empresaId, nome: `Broca HSS Ø8mm ${TAG}`, setor: 'CONVENCIONAL', categoria: 'ferramenta', quantidade: 8, alerta_minimo: 2, unidade: 'un', custo_unitario: 38 },
             ])
             .select();
         if (errEst) throw errEst;
@@ -561,18 +561,20 @@ export const demoSeedService = {
         const estResina = itensEst.find((i) => i.nome.startsWith('Resina'));
 
         await supabase.from('movimentacoes_estoque').insert([
-            { empresa_id: empresaId, estoque_item_id: estFresa?.id, item_nome: estFresa?.nome, tipo: 'entrada', quantidade: 8, quantidade_resultante: 8, motivo: 'Compra / recebimento' },
+            { empresa_id: empresaId, estoque_item_id: estFresa?.id, item_nome: estFresa?.nome, tipo: 'entrada', quantidade: 8, quantidade_resultante: 8, motivo: 'Compra / recebimento', operador_nome: `Gestor ${TAG}` },
             { empresa_id: empresaId, estoque_item_id: estFresa?.id, item_nome: estFresa?.nome, tipo: 'saida', quantidade: 2, quantidade_resultante: 6, motivo: 'Consumo na produção', operador_nome: `Carlos Silva ${TAG}` },
-            { empresa_id: empresaId, estoque_item_id: estFio?.id, item_nome: estFio?.nome, tipo: 'saida', quantidade: 1.5, quantidade_resultante: 3.5, motivo: 'Troca na máquina', operador_nome: `Marcos Souza ${TAG}` },
+            { empresa_id: empresaId, estoque_item_id: estFio?.id, item_nome: estFio?.nome, tipo: 'saida', quantidade: 1, quantidade_resultante: 2, motivo: `Troca na máquina (${maqEdm.nome})`, operador_nome: `Marcos Souza ${TAG}` },
         ]);
 
-        // Ciclos de consumíveis com horas reais
+        // Ciclos de consumíveis com horas reais e estoque_item_id
         await supabase.from('historico_consumiveis').insert([
             {
                 empresa_id: empresaId,
                 maquina_id: maqEdm.id,
+                estoque_item_id: estFio?.id || null,
                 item_nome: estFio?.nome || `Fio Latão Ø0.25mm ${TAG}`,
                 operador_nome: `Marcos Souza ${TAG}`,
+                quantidade: 1,
                 data_instalacao: diasAtrasIso(d6, 8),
                 data_fim: diasAtrasIso(d3, 14),
                 horas_produzidas: 18.4,
@@ -580,8 +582,10 @@ export const demoSeedService = {
             {
                 empresa_id: empresaId,
                 maquina_id: maqEdm.id,
-                item_nome: estResina?.nome || `Resina Mista EDM ${TAG}`,
+                estoque_item_id: estResina?.id || null,
+                item_nome: estResina?.nome || `Resina Deionizadora ${TAG}`,
                 operador_nome: `Marcos Souza ${TAG}`,
+                quantidade: 25,
                 data_instalacao: diasAtrasIso(d6, 8),
                 data_fim: diasAtrasIso(d1, 10),
                 horas_produzidas: 29.6,
@@ -589,8 +593,10 @@ export const demoSeedService = {
             {
                 empresa_id: empresaId,
                 maquina_id: maqEdm.id,
+                estoque_item_id: estFio?.id || null,
                 item_nome: estFio?.nome || `Fio Latão Ø0.25mm ${TAG}`,
                 operador_nome: `Marcos Souza ${TAG}`,
+                quantidade: 1,
                 data_instalacao: diasAtrasIso(d3, 14),
                 data_fim: null,
                 horas_produzidas: 0,

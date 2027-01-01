@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import AppSelect from '../common/AppSelect';
 import Modal from '../common/Modal';
-import { ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import {
     formatarQtdEstoque,
+    formatarUnidadeEstoque,
     parseQtdEstoque,
     qtdEstoque,
     stepUnidadeEstoque,
@@ -19,58 +21,103 @@ const MOTIVOS = {
 
 export default function MovimentarEstoqueModal({ isOpen, onClose, item, tipoInicial = 'entrada' }) {
     const { movimentarEstoque, operadores } = useAppStore();
+    const role = useAuthStore((s) => s.role);
+    const userName = useAuthStore((s) => s.userName);
+    const userEmail = useAuthStore((s) => s.user?.email);
+    const isAdmin = role === 'admin';
 
-    const [tipo, setTipo] = useState(tipoInicial);
+    const [tipo, setTipo] = useState(tipoInicial); // 'entrada' | 'saida' | 'ajuste'
     const [quantidade, setQuantidade] = useState('');
+    const [contagemReal, setContagemReal] = useState('');
     const [motivo, setMotivo] = useState('');
     const [motivoOutro, setMotivoOutro] = useState('');
     const [operador, setOperador] = useState('');
+    const [observacao, setObservacao] = useState('');
     const [erro, setErro] = useState('');
     const [salvando, setSalvando] = useState(false);
 
     useEffect(() => {
-        if (isOpen) {
-            setTipo(tipoInicial);
+        if (isOpen && item) {
+            const inicial = tipoInicial === 'ajuste' || tipoInicial === 'saida' ? tipoInicial : 'entrada';
+            setTipo(inicial);
             setQuantidade('');
-            setMotivo(MOTIVOS[tipoInicial][0]);
+            setContagemReal(String(qtdEstoque(item)));
+            setMotivo(inicial === 'ajuste' ? 'Ajuste de inventário' : MOTIVOS[inicial][0]);
             setMotivoOutro('');
             setOperador('');
+            setObservacao('');
             setErro('');
         }
     }, [isOpen, tipoInicial, item?.id]);
 
-    if (!item) return null;
+    if (!item || !isAdmin) return null;
 
     const trocarTipo = (novoTipo) => {
         setTipo(novoTipo);
-        setMotivo(MOTIVOS[novoTipo][0]);
+        if (novoTipo === 'ajuste') {
+            setContagemReal(String(qtdEstoque(item)));
+            setMotivo('Ajuste de inventário');
+        } else {
+            setMotivo(MOTIVOS[novoTipo][0]);
+        }
         setErro('');
     };
 
     const un = unidadeEstoque(item);
     const saldoAtual = qtdEstoque(item);
+    const isAjuste = tipo === 'ajuste';
+
     const qtd = parseQtdEstoque(quantidade, un);
+    const saldoContado = parseQtdEstoque(contagemReal, un);
+    const diffAjuste = Math.round((saldoContado - saldoAtual) * 1000) / 1000;
+
     const saldoExcedido = tipo === 'saida' && qtd > saldoAtual;
-    const saldoFinal = tipo === 'entrada'
-        ? Math.round((saldoAtual + qtd) * 1000) / 1000
-        : Math.max(0, Math.round((saldoAtual - qtd) * 1000) / 1000);
+    const saldoFinal = isAjuste
+        ? saldoContado
+        : tipo === 'entrada'
+            ? Math.round((saldoAtual + qtd) * 1000) / 1000
+            : Math.max(0, Math.round((saldoAtual - qtd) * 1000) / 1000);
+
+    const responsavelPadrao = userName || userEmail?.split('@')[0] || 'Gestor';
+
+    const podeConfirmar = isAjuste
+        ? contagemReal !== '' && diffAjuste !== 0
+        : qtd > 0 && !saldoExcedido;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (saldoExcedido) {
-            setErro(`Saída (${formatarQtdEstoque(qtd, un)} ${un}) maior que o saldo atual (${formatarQtdEstoque(saldoAtual, un)} ${un}).`);
+            setErro(`Saída (${formatarQtdEstoque(qtd, un)} ${formatarUnidadeEstoque(un, qtd)}) maior que o saldo atual (${formatarQtdEstoque(saldoAtual, un)} ${formatarUnidadeEstoque(un, saldoAtual)}).`);
+            return;
+        }
+        if (isAjuste && diffAjuste === 0) {
+            setErro('A contagem informada é igual ao saldo atual.');
             return;
         }
         setErro('');
         setSalvando(true);
         try {
-            await movimentarEstoque({
-                itemId: item.id,
-                tipo,
-                quantidade: qtd,
-                motivo: motivo === 'Outro' ? motivoOutro.trim() : motivo,
-                operadorNome: operador || null,
-            });
+            if (isAjuste) {
+                const tipoMov = diffAjuste > 0 ? 'entrada' : 'saida';
+                const motivoAjuste = `Ajuste de contagem (${formatarQtdEstoque(saldoAtual, un)} → ${formatarQtdEstoque(saldoContado, un)} ${formatarUnidadeEstoque(un, saldoContado)})`;
+                await movimentarEstoque({
+                    itemId: item.id,
+                    tipo: tipoMov,
+                    quantidade: Math.abs(diffAjuste),
+                    motivo: motivoAjuste,
+                    operadorNome: operador || responsavelPadrao,
+                    observacao: observacao.trim() || null,
+                });
+            } else {
+                await movimentarEstoque({
+                    itemId: item.id,
+                    tipo,
+                    quantidade: qtd,
+                    motivo: motivo === 'Outro' ? motivoOutro.trim() : motivo,
+                    operadorNome: operador || responsavelPadrao,
+                    observacao: observacao.trim() || null,
+                });
+            }
             onClose();
         } catch (err) {
             setErro(err.message);
@@ -85,12 +132,12 @@ export default function MovimentarEstoqueModal({ isOpen, onClose, item, tipoInic
         <button
             type="button"
             onClick={() => trocarTipo(valor)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg border font-bold text-sm transition-colors cursor-pointer ${
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg border font-bold text-xs sm:text-sm transition-colors cursor-pointer ${
                 tipo === valor ? cor : 'bg-[#111318] border-[#262A33] text-[#565B68] hover:text-[#E7E9ED]'
             }`}
         >
-            <Icone className="w-4 h-4" />
-            {rotulo}
+            <Icone className="w-4 h-4 shrink-0" />
+            <span className="truncate">{rotulo}</span>
         </button>
     );
 
@@ -100,49 +147,94 @@ export default function MovimentarEstoqueModal({ isOpen, onClose, item, tipoInic
                 <div className="flex gap-2">
                     {botaoTipo('entrada', 'Entrada', ArrowDownCircle, 'bg-kanban-green/10 border-kanban-green/40 text-kanban-green')}
                     {botaoTipo('saida', 'Saída', ArrowUpCircle, 'bg-[rgba(200,85,88,0.1)] border-[#C85558]/40 text-[#C85558]')}
+                    {botaoTipo('ajuste', 'Ajustar', SlidersHorizontal, 'bg-kanban-amber/15 border-kanban-amber/50 text-kanban-amber')}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                    <div>
-                        <label className={labelCls}>Quantidade ({un})</label>
-                        <input
-                            type="number"
-                            min={unidadePermiteDecimal(un) ? '0.001' : '1'}
-                            step={stepUnidadeEstoque(un)}
-                            value={quantidade}
-                            onChange={(e) => setQuantidade(e.target.value)}
-                            required
-                            autoFocus
-                            placeholder={unidadePermiteDecimal(un) ? 'Ex: 0.5' : '0'}
-                            className={inputCls}
-                        />
-                    </div>
-                    <div>
-                        <label className={labelCls}>Saldo após</label>
-                        <div className={`px-3 py-2 bg-[#111318] border rounded-lg text-sm ${saldoExcedido ? 'border-[#C85558]/60' : 'border-[#262A33]'}`}>
-                            <span className="text-[#565B68]">{formatarQtdEstoque(saldoAtual, un)}</span>
-                            <span className="text-[#565B68] mx-1.5">→</span>
-                            <span className={saldoExcedido ? 'text-[#C85558] font-bold' : 'text-[#E7E9ED] font-bold'}>
-                                {saldoExcedido ? 'Insuficiente' : `${formatarQtdEstoque(saldoFinal, un)} ${un}`}
-                            </span>
+                {isAjuste ? (
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>Contagem real ({un})</label>
+                            <input
+                                type="number"
+                                min="0"
+                                step={stepUnidadeEstoque(un)}
+                                value={contagemReal}
+                                onChange={(e) => setContagemReal(e.target.value)}
+                                required
+                                autoFocus
+                                className={inputCls}
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Diferença registrada</label>
+                            <div className="px-3 py-2 bg-[#111318] border border-[#262A33] rounded-lg text-sm">
+                                <span className="text-[#565B68]">{formatarQtdEstoque(saldoAtual, un)}</span>
+                                <span className="text-[#565B68] mx-1.5">→</span>
+                                <span className="text-[#E7E9ED] font-bold">{formatarQtdEstoque(saldoContado, un)} {formatarUnidadeEstoque(un, saldoContado)}</span>
+                                {diffAjuste !== 0 && (
+                                    <span className={`ml-1.5 font-mono text-xs font-bold ${diffAjuste > 0 ? 'text-kanban-green' : 'text-[#C85558]'}`}>
+                                        ({diffAjuste > 0 ? '+' : '−'}{formatarQtdEstoque(Math.abs(diffAjuste), un)})
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </div>
-                </div>
+                ) : (
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>Quantidade ({un})</label>
+                            <input
+                                type="number"
+                                min={unidadePermiteDecimal(un) ? '0.001' : '1'}
+                                step={stepUnidadeEstoque(un)}
+                                value={quantidade}
+                                onChange={(e) => setQuantidade(e.target.value)}
+                                required
+                                autoFocus
+                                placeholder={unidadePermiteDecimal(un) ? 'Ex: 0.5' : '0'}
+                                className={inputCls}
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Saldo após</label>
+                            <div className={`px-3 py-2 bg-[#111318] border rounded-lg text-sm ${saldoExcedido ? 'border-[#C85558]/60' : 'border-[#262A33]'}`}>
+                                <span className="text-[#565B68]">{formatarQtdEstoque(saldoAtual, un)}</span>
+                                <span className="text-[#565B68] mx-1.5">→</span>
+                                <span className={saldoExcedido ? 'text-[#C85558] font-bold' : 'text-[#E7E9ED] font-bold'}>
+                                    {saldoExcedido ? 'Insuficiente' : `${formatarQtdEstoque(saldoFinal, un)} ${formatarUnidadeEstoque(un, saldoFinal)}`}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
+                    {!isAjuste ? (
+                        <div>
+                            <label className={labelCls}>Motivo</label>
+                            <AppSelect value={motivo} onChange={(e) => setMotivo(e.target.value)} sheetTitle="Motivo" className={inputCls}>
+                                {MOTIVOS[tipo].map((m) => (
+                                    <option key={m} value={m}>{m}</option>
+                                ))}
+                                <option value="Outro">Outro</option>
+                            </AppSelect>
+                        </div>
+                    ) : (
+                        <div>
+                            <label className={labelCls}>Observação (opcional)</label>
+                            <input
+                                type="text"
+                                value={observacao}
+                                onChange={(e) => setObservacao(e.target.value)}
+                                placeholder="Ex: Conferência física"
+                                className={inputCls}
+                            />
+                        </div>
+                    )}
                     <div>
-                        <label className={labelCls}>Motivo</label>
-                        <AppSelect value={motivo} onChange={(e) => setMotivo(e.target.value)} className={inputCls}>
-                            {MOTIVOS[tipo].map((m) => (
-                                <option key={m} value={m}>{m}</option>
-                            ))}
-                            <option value="Outro">Outro</option>
-                        </AppSelect>
-                    </div>
-                    <div>
-                        <label className={labelCls}>Responsável (opcional)</label>
-                        <AppSelect value={operador} onChange={(e) => setOperador(e.target.value)} className={inputCls}>
-                            <option value="">— Não informar —</option>
+                        <label className={labelCls}>Responsável</label>
+                        <AppSelect value={operador} onChange={(e) => setOperador(e.target.value)} sheetTitle="Responsável" className={inputCls}>
+                            <option value="">{responsavelPadrao} (você)</option>
                             {operadores.map((o) => (
                                 <option key={o.id} value={o.nome}>{o.nome}</option>
                             ))}
@@ -150,7 +242,7 @@ export default function MovimentarEstoqueModal({ isOpen, onClose, item, tipoInic
                     </div>
                 </div>
 
-                {motivo === 'Outro' && (
+                {!isAjuste && motivo === 'Outro' && (
                     <input
                         type="text"
                         value={motivoOutro}
@@ -177,10 +269,10 @@ export default function MovimentarEstoqueModal({ isOpen, onClose, item, tipoInic
                     </button>
                     <button
                         type="submit"
-                        disabled={salvando || qtd <= 0 || saldoExcedido}
+                        disabled={salvando || !podeConfirmar}
                         className="px-5 py-2 text-sm font-semibold bg-kanban-amber hover:bg-[#c46d32] text-[#111318] rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
                     >
-                        {salvando ? 'Registrando...' : 'Registrar movimento'}
+                        {salvando ? 'Registrando...' : (isAjuste ? 'Confirmar ajuste' : 'Registrar movimento')}
                     </button>
                 </div>
             </form>

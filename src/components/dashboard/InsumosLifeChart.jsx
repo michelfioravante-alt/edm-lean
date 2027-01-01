@@ -2,21 +2,59 @@ import React, { useMemo } from 'react';
 import { Bar } from 'react-chartjs-2';
 import { isSameMonth, isSameWeek, isToday, parseISO } from 'date-fns';
 import { useAppStore } from '../../store/useAppStore';
-import { barOpts, vGradient } from '../../utils/chartTheme';
+import { barOpts, CHART, hGradient } from '../../utils/chartTheme';
 import ChartCard, { ChartEmpty } from './ChartCard';
 
-export default function InsumosLifeChart({ periodo, concluidas }) {
-    const historicoConsumiveis = useAppStore((s) => s.historicoConsumiveis);
-    const kanban = useAppStore((s) => s.kanban);
-    const maquinas = useAppStore((s) => s.maquinas);
+const valueLabelPlugin = {
+    id: 'insumosBarValueLabel',
+    afterDatasetsDraw(chart) {
+        const { ctx, data } = chart;
+        const meta = chart.getDatasetMeta(0);
+        if (!meta?.data?.length) return;
+        ctx.save();
+        ctx.font = "600 11px 'IBM Plex Mono', ui-monospace, monospace";
+        ctx.fillStyle = CHART.muted;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        meta.data.forEach((bar, i) => {
+            const val = Number(data.datasets[0]?.data?.[i] ?? 0);
+            if (!Number.isFinite(val) || val <= 0) return;
+            const txt = `${val.toFixed(1).replace('.', ',')}h`;
+            ctx.fillText(txt, bar.x + 8, bar.y);
+        });
+        ctx.restore();
+    },
+};
 
-    const baseConcluidas = useMemo(
-        () => (Array.isArray(concluidas) && concluidas.length > 0 ? concluidas : (kanban.concluido || [])),
-        [concluidas, kanban.concluido],
-    );
+export default function InsumosLifeChart({ periodo, setorFilter = 'TODOS', compact = false }) {
+    const historicoConsumiveis = useAppStore((s) => s.historicoConsumiveis);
+    const maquinas = useAppStore((s) => s.maquinas);
+    const estoque = useAppStore((s) => s.estoque);
+
+    const idsMaquinasSetor = useMemo(() => {
+        if (!setorFilter || setorFilter === 'TODOS' || setorFilter === 'TUDO') return null;
+        return new Set(
+            (maquinas || [])
+                .filter((m) => (m.setor || m.tipo || 'CNC') === setorFilter)
+                .map((m) => m.id),
+        );
+    }, [maquinas, setorFilter]);
+
+    const nomePorItemId = useMemo(() => {
+        const map = new Map();
+        (estoque || []).forEach((i) => map.set(i.id, i.nome));
+        return map;
+    }, [estoque]);
 
     const logsConcluidos = useMemo(() => {
-        const base = (historicoConsumiveis || []).filter((log) => log.dataFim);
+        const base = (historicoConsumiveis || []).filter((log) => {
+            if (!log.dataFim) return false;
+            if (idsMaquinasSetor) {
+                const maqId = log.maquinaId || log.maquina_id;
+                if (!maqId || !idsMaquinasSetor.has(maqId)) return false;
+            }
+            return true;
+        });
         if (!periodo) return base;
         const now = new Date();
         return base.filter((log) => {
@@ -31,60 +69,94 @@ export default function InsumosLifeChart({ periodo, concluidas }) {
             }
             return true;
         });
-    }, [historicoConsumiveis, periodo]);
+    }, [historicoConsumiveis, periodo, idsMaquinasSetor]);
 
-    const lifeByItem = {};
-    logsConcluidos.forEach((log) => {
-        // Prioriza horas reais gravadas no banco ao encerrar o ciclo
-        let horas = Number(log.horasProduzidasSimuladas ?? log.horas_produzidas ?? 0);
+    const sorted = useMemo(() => {
+        const lifeByKey = {};
+        logsConcluidos.forEach((log) => {
+            const horas = Number(log.horasProduzidasSimuladas ?? log.horas_produzidas ?? 0);
+            if (!(horas > 0)) return;
+            const itemId = log.estoqueItemId || log.estoque_item_id || null;
+            const labelAtual = (itemId && nomePorItemId.get(itemId)) || log.itemNome || log.item_nome || 'Insumo';
+            const key = itemId || labelAtual.trim().toLowerCase();
+            if (!lifeByKey[key]) {
+                lifeByKey[key] = { nome: labelAtual, acumulado: 0, count: 0 };
+            }
+            lifeByKey[key].acumulado += horas;
+            lifeByKey[key].count += 1;
+        });
 
-        if (!(horas > 0)) {
-            const nomeMaquina = maquinas.find((m) => m.id === log.maquinaId)?.nome;
-            const osDaMaquina = baseConcluidas.filter((os) => os.maquina_nome === nomeMaquina);
-            const start = new Date(log.dataInstalacao).getTime();
-            const end = new Date(log.dataFim).getTime();
-            osDaMaquina.forEach((os) => {
-                const fim = os.timestamp_entrada_afericao || os.timestamp_entrada_concluido;
-                if (!fim) return;
-                const fimMs = new Date(fim).getTime();
-                if (fimMs >= start && fimMs <= end) horas += Number(os.tempos_fases?.emCorte || 0);
-            });
-        }
+        return Object.values(lifeByKey)
+            .map((obj) => ({ nome: obj.nome, avg: obj.count ? obj.acumulado / obj.count : 0, ciclos: obj.count }))
+            .sort((a, b) => b.avg - a.avg)
+            .slice(0, 6);
+    }, [logsConcluidos, nomePorItemId]);
 
-        if (!(horas > 0)) return;
-        if (!lifeByItem[log.itemNome]) lifeByItem[log.itemNome] = { acumulado: 0, count: 0 };
-        lifeByItem[log.itemNome].acumulado += horas;
-        lifeByItem[log.itemNome].count += 1;
-    });
-
-    const sorted = Object.entries(lifeByItem)
-        .map(([nome, obj]) => ({ nome, avg: obj.count ? obj.acumulado / obj.count : 0 }))
-        .sort((a, b) => b.avg - a.avg)
-        .slice(0, 8);
+    const maxVal = useMemo(() => {
+        const m = sorted.reduce((acc, i) => Math.max(acc, i.avg), 0);
+        return m > 0 ? Math.ceil(m * 1.22) : undefined;
+    }, [sorted]);
 
     const data = {
-        labels: sorted.map((i) => i.nome),
+        labels: sorted.map((i) => (i.nome.length > 26 ? `${i.nome.slice(0, 25)}…` : i.nome)),
         datasets: [{
-            data: sorted.map((i) => i.avg),
-            backgroundColor: (c) => vGradient(c, 'rgba(217,125,61,0.95)', 'rgba(217,125,61,0.18)'),
-            barPercentage: 0.5,
+            data: sorted.map((i) => Math.round(i.avg * 10) / 10),
+            backgroundColor: (c) => hGradient(c, 'rgba(217,125,61,0.78)', '#D97D3D'),
+            hoverBackgroundColor: '#D97D3D',
+            borderRadius: 6,
+            borderSkipped: false,
+            maxBarThickness: 24,
+            barPercentage: 0.65,
+            categoryPercentage: 0.72,
         }],
     };
+
+    const baseOpts = barOpts({ horizontal: true, tickX: (v) => `${v}h` });
     const options = {
-        ...barOpts({ tickY: (v) => `${v}h` }),
+        ...baseOpts,
+        layout: { padding: { top: 4, right: 48, bottom: 2, left: 2 } },
         plugins: {
             legend: { display: false },
-            tooltip: { callbacks: { label: (c) => ` ${c.parsed.y.toFixed(1)} h médias em corte` } },
+            tooltip: {
+                callbacks: {
+                    title: (items) => sorted[items[0]?.dataIndex]?.nome || '',
+                    label: (c) => {
+                        const meta = sorted[c.dataIndex];
+                        return ` ${c.parsed.x.toFixed(1).replace('.', ',')}h médias em corte (${meta?.ciclos || 1} ciclo${(meta?.ciclos || 1) > 1 ? 's' : ''})`;
+                    },
+                },
+            },
         },
         scales: {
-            ...barOpts().scales,
-            x: { ...barOpts().scales.x, ticks: { ...barOpts().scales.x.ticks, maxRotation: 24 } },
+            x: {
+                ...baseOpts.scales.x,
+                suggestedMax: maxVal,
+                grid: { color: CHART.grid, drawTicks: false },
+            },
+            y: {
+                ...baseOpts.scales.y,
+                ticks: {
+                    ...baseOpts.scales.y.ticks,
+                    color: CHART.muted,
+                    font: { size: 11, weight: '500' },
+                    padding: 8,
+                },
+            },
         },
     };
 
     return (
-        <ChartCard title="Vida de consumíveis" subtitle="Média de horas reais em corte até a troca" badge="WEDM">
-            {sorted.length ? <Bar options={options} data={data} /> : <ChartEmpty>Nenhum ciclo com horas reais de corte neste recorte.</ChartEmpty>}
+        <ChartCard
+            title="Rendimento por insumo"
+            subtitle="Média de horas reais em corte antes da troca"
+            badge="insumos"
+            compact={compact}
+        >
+            {sorted.length ? (
+                <Bar options={options} data={data} plugins={[valueLabelPlugin]} />
+            ) : (
+                <ChartEmpty>Nenhum ciclo encerrado com horas de corte neste filtro.</ChartEmpty>
+            )}
         </ChartCard>
     );
 }

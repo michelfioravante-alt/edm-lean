@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import AppSelect from '../components/common/AppSelect';
 import { useAppStore } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
 import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
 import {
@@ -20,6 +21,7 @@ import {
 } from '../utils/estoque';
 
 const EVENTO_STYLE = {
+    serializacao: { label: 'Serialização', cls: 'text-[#6C8AE4]' },
     quebra: { label: 'Quebra', cls: 'text-[#C85558]' },
     alocacao: { label: 'Alocação', cls: 'text-[#4A9D74]' },
     devolucao: { label: 'Devolução', cls: 'text-[#9DA2AE]' },
@@ -27,6 +29,7 @@ const EVENTO_STYLE = {
 };
 
 export default function Ferramental() {
+    const isAdmin = useAuthStore((s) => s.role === 'admin');
     const {
         ferramental,
         historicoFerramental,
@@ -133,8 +136,14 @@ export default function Ferramental() {
         }
         try {
             const sku = skusFerramental.find((i) => i.id === skuId) || estoque.find((i) => i.id === skuId);
-            if (!setorPermiteFerramental(sku?.setor)) {
+            if (!setorPermiteFerramental(sku?.setor) && sku?.categoria !== 'ferramenta') {
                 notificarApp('Ferramental é só CNC/Torno/Convencional. Fio, resina e filtro ficam no Estoque (Eletrofio).', 'aviso');
+                return;
+            }
+            const vidaNum = parseFloat(vidaUtil) || 0;
+            const alertaNum = parseFloat(alertaHoras) || 0;
+            if (vidaNum > 0 && alertaNum > vidaNum) {
+                notificarApp(`O alerta (${alertaNum} h) não pode ser maior que a vida útil (${vidaNum} h).`, 'aviso');
                 return;
             }
             await addFerramentalItem({
@@ -168,6 +177,7 @@ export default function Ferramental() {
         try {
             await registrarQuebraFerramenta({
                 ferramentalId: quebraId,
+                maquinaId: quebraMaquina,
                 maquinaNome,
                 operadorNome: quebraOperador,
                 observacao: quebraObs,
@@ -179,7 +189,7 @@ export default function Ferramental() {
             notificarApp('Quebra registrada no histórico da ferramenta.', 'sucesso');
         } catch (err) {
             console.error(err);
-            notificarApp('Erro ao registrar quebra.');
+            notificarApp(err?.message || 'Erro ao registrar quebra.');
         }
     };
 
@@ -244,14 +254,20 @@ export default function Ferramental() {
     const handleSalvarEdicao = async (e) => {
         e.preventDefault();
         if (!selectedTool || !editNome.trim()) return;
+        const vidaNum = parseFloat(editVida) || 0;
+        const alertaNum = parseFloat(editAlerta) || 0;
+        if (vidaNum > 0 && alertaNum > vidaNum) {
+            notificarApp(`O alerta (${alertaNum} h) não pode ser maior que a vida útil (${vidaNum} h).`, 'aviso');
+            return;
+        }
         setSalvandoAcao(true);
         try {
             await updateFerramentalItem(selectedTool.id, {
                 nome: editNome.trim(),
                 tipo: editTipo,
                 codigo: editCodigo.trim() || null,
-                vida_util_horas: parseFloat(editVida) || 0,
-                alerta_horas: parseFloat(editAlerta) || 0,
+                vida_util_horas: vidaNum,
+                alerta_horas: alertaNum,
                 observacao: editObs.trim() || null,
             });
             setModoAcao(null);
@@ -474,7 +490,12 @@ export default function Ferramental() {
                         <AppSelect
                             className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white"
                             value={quebraId}
-                            onChange={(e) => setQuebraId(e.target.value)}
+                            onChange={(e) => {
+                                const id = e.target.value;
+                                setQuebraId(id);
+                                const ferr = ferramental.find((f) => f.id === id);
+                                if (ferr?.maquina_id) setQuebraMaquina(ferr.maquina_id);
+                            }}
                             required
                         >
                             <option value="">Selecione a ferramenta</option>
@@ -591,6 +612,11 @@ export default function Ferramental() {
                                             </div>
                                             <div className="text-xs text-[#565B68] mt-0.5 flex flex-wrap items-center gap-2">
                                                 <span>{f.tipo}</span>
+                                                {f.setor && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-[#181B22] border border-[#262A33] text-[10px] text-[#9DA2AE]">
+                                                        {labelSetorEstoque(f.setor)}
+                                                    </span>
+                                                )}
                                                 {sku ? (
                                                     <span className="text-[#4A9D74]">· SKU {sku.nome}</span>
                                                 ) : (
@@ -629,14 +655,16 @@ export default function Ferramental() {
                                                 </div>
                                             ) : null}
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => abrirExclusao(f, e)}
-                                            className="text-[#565B68] hover:text-[#C85558] p-1 cursor-pointer shrink-0"
-                                            title="Remover ferramenta"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
+                                        {isAdmin && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => abrirExclusao(f, e)}
+                                                className="text-[#565B68] hover:text-[#C85558] p-1 cursor-pointer shrink-0"
+                                                title="Remover ferramenta (somente Gestor)"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )}
                                     </div>
                                     <div className="flex items-center justify-between pt-1">
                                         <div className={`text-xs font-bold uppercase tracking-wider ${statusInfo.color}`}>
@@ -676,7 +704,7 @@ export default function Ferramental() {
                     <div className="space-y-2">
                         {historicoFerramental.slice(0, 12).map((h) => {
                             const ev = EVENTO_STYLE[h.evento] || { label: h.evento, cls: 'text-[#C85558]' };
-                            const nomeFerr = nomeFerramentaPorId.get(h.ferramental_id) || 'Ferramenta removida';
+                            const nomeFerr = h.ferramental_nome || nomeFerramentaPorId.get(h.ferramental_id) || 'Ferramenta removida';
                             return (
                                 <div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm border-b border-[#262A33]/60 pb-2">
                                     <span className={`font-bold uppercase text-xs ${ev.cls}`}>{ev.label}</span>
@@ -742,15 +770,13 @@ export default function Ferramental() {
                                         <ArrowRightLeft className="w-3.5 h-3.5" /> Devolver à ferramentaria
                                     </button>
                                 )}
-                                {selectedTool.status !== 'quebrado' && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setModoAcao(modoAcao === 'reafiar' ? null : 'reafiar')}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/40 hover:bg-kanban-amber/25 cursor-pointer"
-                                    >
-                                        <RotateCcw className="w-3.5 h-3.5" /> Reafiar (zerar horas)
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setModoAcao(modoAcao === 'reafiar' ? null : 'reafiar')}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/40 hover:bg-kanban-amber/25 cursor-pointer"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5" /> {selectedTool.status === 'quebrado' ? 'Reafiar / recuperar' : 'Reafiar (zerar horas)'}
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => setModoAcao(modoAcao === 'editar' ? null : 'editar')}
@@ -1009,7 +1035,7 @@ export default function Ferramental() {
                             Deseja remover <strong className="text-white">{toolParaDeletar.nome}</strong> do inventário de ferramental?
                         </p>
 
-                        {toolParaDeletar.estoque_item_id && (
+                        {toolParaDeletar.estoque_item_id && toolParaDeletar.status !== 'quebrado' && (
                             <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#111318] border border-[#262A33] text-xs text-[#E7E9ED] cursor-pointer">
                                 <input
                                     type="checkbox"
@@ -1018,9 +1044,14 @@ export default function Ferramental() {
                                     className="mt-0.5 accent-[#4A9D74]"
                                 />
                                 <span>
-                                    <strong>Devolver 1 unidade ao estoque</strong> (registra entrada no SKU vinculado). Desmarque se a ferramenta foi descartada ou quebrada.
+                                    <strong>Devolver 1 unidade ao estoque</strong> (registra entrada no SKU vinculado). Desmarque se a ferramenta foi descartada.
                                 </span>
                             </label>
+                        )}
+                        {toolParaDeletar.estoque_item_id && toolParaDeletar.status === 'quebrado' && (
+                            <p className="text-xs text-[#7B808F] bg-[#111318] border border-[#262A33] rounded-lg p-3">
+                                Ferramenta marcada como quebrada não pode voltar para o saldo bom do estoque.
+                            </p>
                         )}
 
                         <div className="flex justify-end gap-2 pt-1">

@@ -314,7 +314,7 @@ export default function AppSelect({
             {open && typeof document !== 'undefined' && createPortal(
                 isMobile ? (
                     /* BOTTOM SHEET MOBILE — 100% no layout da app, zero picker nativo feio do Android */
-                    <div className="fixed inset-0 z-[140] flex flex-col justify-end">
+                    <div className="fixed inset-0 z-[300] flex flex-col justify-end">
                         <button
                             type="button"
                             aria-label="Fechar seleção"
@@ -369,13 +369,13 @@ export default function AppSelect({
                     /* POPOVER DESKTOP via Portal */
                     <>
                         <div
-                            className="fixed inset-0 z-[139]"
+                            className="fixed inset-0 z-[299]"
                             onClick={fechar}
                         />
                         <div
                             role="listbox"
                             style={desktopStyle}
-                            className="z-[140] bg-[#181B22] border border-[#333844] rounded-xl shadow-2xl flex flex-col overflow-hidden"
+                            className="z-[300] bg-[#181B22] border border-[#333844] rounded-xl shadow-2xl flex flex-col overflow-hidden"
                         >
                             {showSearch && (
                                 <div className="p-2 border-b border-[#262A33] shrink-0">

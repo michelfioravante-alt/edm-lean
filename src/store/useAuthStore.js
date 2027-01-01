@@ -10,6 +10,7 @@ let authStateSubscription = null;
 
 export const useAuthStore = create((set, get) => ({
     user: null, // Objeto de usuário do Supabase Auth
+    userName: null, // Nome do perfil logado (perfis.nome)
     role: null, // 'admin' (gestor) | 'programmer'
     empresaId: null, // ID da empresa atrelada ao usuário
     nomeEmpresa: null, // Nome da empresa (nome_fantasia)
@@ -42,7 +43,7 @@ export const useAuthStore = create((set, get) => ({
                     }, 0);
                 } else if (event === 'SIGNED_OUT') {
                     limparPerfilCache();
-                    set({ user: null, role: null, empresaId: null, nomeEmpresa: null, codigoConvite: null, signUpInProgress: false });
+                    set({ user: null, userName: null, role: null, empresaId: null, nomeEmpresa: null, codigoConvite: null, signUpInProgress: false });
                 } else if (event === 'PASSWORD_RECOVERY') {
                     set({ isResettingPassword: true });
                     window.location.hash = '#reset-password';
@@ -79,7 +80,7 @@ export const useAuthStore = create((set, get) => ({
         try {
             const { data, error } = await supabase
                 .from('perfis')
-                .select('funcao, empresa_id, setor_padrao')
+                .select('nome, funcao, empresa_id, setor_padrao')
                 .eq('id', authUser.id)
                 .single();
 
@@ -92,8 +93,13 @@ export const useAuthStore = create((set, get) => ({
                 .eq('id', data.empresa_id)
                 .single();
 
+            const nomePerfil = String(data?.nome || '').trim()
+                || authUser?.email?.split('@')[0]
+                || (data?.funcao === 'admin' ? 'Gestor' : 'Operação');
+
             const perfilObj = {
                 userId: authUser.id,
+                userName: nomePerfil,
                 role: normalizarRole(data?.funcao),
                 setorPadrao: data?.setor_padrao || (data?.funcao === 'admin' ? 'TODOS' : 'CNC'),
                 empresaId: data?.empresa_id,
@@ -105,6 +111,7 @@ export const useAuthStore = create((set, get) => ({
             salvarPerfilCache(perfilObj);
             set({
                 user: authUser,
+                userName: perfilObj.userName,
                 role: perfilObj.role,
                 setorPadrao: perfilObj.setorPadrao,
                 empresaId: perfilObj.empresaId,
@@ -122,6 +129,7 @@ export const useAuthStore = create((set, get) => ({
                 if (cached?.empresaId) {
                     set({
                         user: authUser,
+                        userName: cached.userName || authUser?.email?.split('@')[0] || (cached.role === 'admin' ? 'Gestor' : 'Operação'),
                         role: cached.role,
                         setorPadrao: cached.setorPadrao || (cached.role === 'admin' ? 'TODOS' : 'CNC'),
                         empresaId: cached.empresaId,
@@ -133,7 +141,7 @@ export const useAuthStore = create((set, get) => ({
                     });
                     return;
                 }
-                set({ user: authUser, role: null, empresaId: null, isInitialized: true });
+                set({ user: authUser, userName: null, role: null, empresaId: null, isInitialized: true });
             } else {
                 set({ isInitialized: true });
             }
