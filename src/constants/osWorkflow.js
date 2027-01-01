@@ -298,9 +298,10 @@ export function custoHoraKanban(os, config) {
         const proprio = Number(maq?.custo_hora);
         if (Number.isFinite(proprio) && proprio > 0) rate = proprio;
     }
-    const { reais, estimadas } = horasKanban(os);
+    const { reais, estimadas } = horasKanban(os, { incluirAoVivo: true });
     const horas = reais > 0 ? reais : estimadas;
-    return { rate, horas, custo: horas * rate, reais, estimadas };
+    const origem = reais > 0 ? 'real' : (estimadas > 0 ? 'previsto' : 'zerado');
+    return { rate, horas, custo: horas * rate, reais, estimadas, origem };
 }
 
 export function listarKanbansDoGrupo(kanban, os) {

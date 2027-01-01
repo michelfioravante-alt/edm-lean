@@ -1,8 +1,8 @@
 import {
     agruparCarteira,
-    atrasadaOs,
     custoHoraKanban,
     diasEntre,
+    horasKanban,
     kanbanPrecisaProgramar,
     labelSetor,
     rankingFornecedoresExternos,
@@ -14,6 +14,16 @@ import { alertaEstoque, ehFerramentaEstoque, formatarUnidadeEstoque, precisaPedi
 
 const LONG_PAUSE_H = 2;
 const VENDOR_SLACK_D = 1;
+
+const ORDEM_SETORES_HOME = ['EDM_FIO', 'CNC', 'TORNO', 'CONVENCIONAL', 'EXTERNO'];
+const LABEL_SETOR_HOME = {
+    TODOS: 'Todos',
+    EDM_FIO: 'Fio',
+    CNC: 'CNC',
+    TORNO: 'Torno',
+    CONVENCIONAL: 'Convencional',
+    EXTERNO: 'Externo',
+};
 
 function sectorOf(os) {
     return os?.setor || 'CNC';
@@ -28,6 +38,17 @@ function pauseHours(os, now = Date.now()) {
     const t = raw ? new Date(raw).getTime() : NaN;
     if (!isPaused(os) || Number.isNaN(t)) return 0;
     return Math.max(0, (now - t) / (1000 * 60 * 60));
+}
+
+export function formatarDuracaoCurta(horas) {
+    const h = Number(horas);
+    if (!Number.isFinite(h) || h <= 0) return '0m';
+    const totalMin = Math.round(h * 60);
+    if (totalMin < 1) return '<1m';
+    if (totalMin < 60) return `${totalMin}m`;
+    const hh = Math.floor(totalMin / 60);
+    const mm = totalMin % 60;
+    return mm > 0 ? `${hh}h${String(mm).padStart(2, '0')}` : `${hh}h`;
 }
 
 function isScrap(os) {
@@ -46,12 +67,31 @@ function endDate(os) {
     return os?.timestamp_entrada_concluido || os?.updated_at;
 }
 
-function rowTitle(row) {
-    return row.titulo || row.head?.codigo_peca || 'O.S.';
-}
-
 function partCode(os) {
     return os?.codigo_peca || 'kanban';
+}
+
+function diasAtrasoOs(os, hojeMeiaNoite) {
+    const raw = os?.prazo_entrega;
+    if (!raw) return 0;
+    const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const dt = m
+        ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+        : new Date(raw);
+    if (Number.isNaN(dt.getTime())) return 0;
+    const diff = Math.floor((hojeMeiaNoite.getTime() - dt.getTime()) / (1000 * 60 * 60 * 24));
+    return diff > 0 ? diff : 0;
+}
+
+function diasAtrasoRow(row, hojeMeiaNoite) {
+    const lista = [row?.head, ...(row?.kanbans || [])].filter(Boolean);
+    let max = 0;
+    lista.forEach((os) => {
+        if (statusEhConcluido(os)) return;
+        const d = diasAtrasoOs(os, hojeMeiaNoite);
+        if (d > max) max = d;
+    });
+    return max;
 }
 
 function countSector(list, sector) {
@@ -67,7 +107,31 @@ function filtrarKanbanPorSetor(kanban, setorFiltro) {
     return out;
 }
 
-export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'TODOS') {
+/** Gera apenas os filtros de setor que existem nas máquinas ou O.S. da empresa. */
+export function montarFiltrosSetorHome(maquinas = [], kanban = {}) {
+    const encontrados = new Set();
+    (maquinas || []).forEach((m) => {
+        const s = m?.setor || m?.tipo;
+        if (s && s !== 'TODOS') encontrados.add(s);
+    });
+    todosKanbans(kanban || {}).forEach((os) => {
+        const s = os?.setor;
+        if (s && s !== 'TODOS') encontrados.add(s);
+    });
+
+    const ordenados = Array.from(encontrados).sort((a, b) => {
+        const ia = ORDEM_SETORES_HOME.indexOf(a);
+        const ib = ORDEM_SETORES_HOME.indexOf(b);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+
+    return [
+        { id: 'TODOS', label: LABEL_SETOR_HOME.TODOS },
+        ...ordenados.map((id) => ({ id, label: LABEL_SETOR_HOME[id] || labelSetor(id) })),
+    ];
+}
+
+export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'TODOS', ferramental = []) {
     const kanbanBase = filtrarKanbanPorSetor(kanban, setorFiltro);
     const estoqueBase = !setorFiltro || setorFiltro === 'TODOS'
         ? (estoque || [])
@@ -75,6 +139,9 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             const s = item?.setor || 'TODOS';
             return s === setorFiltro || s === 'TODOS';
         });
+    const ferramentalBase = !setorFiltro || setorFiltro === 'TODOS'
+        ? (ferramental || [])
+        : (ferramental || []).filter((f) => (f?.setor || 'CNC') === setorFiltro);
 
     const carteira = agruparCarteira(kanbanBase, config);
     const cards = todosKanbans(kanbanBase);
@@ -82,14 +149,30 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
     const ranking = rankingFornecedoresExternos(kanbanBase);
     const avgByVendor = Object.fromEntries(ranking.map((r) => [r.nome, r.mediaDias]));
 
-    const late = carteira.filter((r) => r.atrasada && !r.tudoPronto);
-    const dueToday = carteira.filter((r) => !r.atrasada && !r.tudoPronto && (
-        venceHojeOs(r.head) || (r.kanbans || []).some(venceHojeOs)
-    ));
+    const agora = new Date();
+    const hojeMeiaNoite = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+
+    const late = carteira
+        .filter((r) => r.atrasada && !r.tudoPronto)
+        .map((r) => ({ ...r, diasAtraso: diasAtrasoRow(r, hojeMeiaNoite) }))
+        .sort((a, b) => (b.diasAtraso || 0) - (a.diasAtraso || 0));
+
+    const dueToday = carteira
+        .filter((r) => !r.atrasada && !r.tudoPronto && (
+            venceHojeOs(r.head) || (r.kanbans || []).some(venceHojeOs)
+        ))
+        .map((r) => ({ ...r, diasAtraso: 0 }));
+
     const toProgram = carteira.filter((r) => r.aProgramar && !r.tudoPronto);
     const atVendor = carteira.filter((r) => r.emTerceiro);
     const ready = carteira.filter((r) => (r.pecaPronta || r.tudoPronto) && !r.entregue);
     const wipRs = open.reduce((s, os) => s + (custoHoraKanban(os, config).custo || 0), 0);
+
+    const concluidasHoje = (kanbanBase.concluido || []).filter((os) => !isScrap(os) && sameDay(endDate(os), agora));
+    const horasProduzidasHoje = concluidasHoje.reduce((acc, os) => {
+        const h = horasKanban(os);
+        return acc + (h.reais > 0 ? h.reais : h.estimadas);
+    }, 0);
 
     const faixa = {
         cnc: {
@@ -114,25 +197,14 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             fila: countSector(kanbanBase.aFazer, 'EXTERNO'),
             la: countSector(kanbanBase.emCorte, 'EXTERNO'),
             volta: countSector(kanbanBase.afericao, 'EXTERNO')
-                + (kanbanBase.concluido || []).filter((os) => sectorOf(os) === 'EXTERNO' && sameDay(endDate(os))).length,
+                + (kanbanBase.concluido || []).filter((os) => sectorOf(os) === 'EXTERNO' && sameDay(endDate(os), agora)).length,
         },
     };
-
-    const naMaquinaTotal = faixa.cnc.maquina + faixa.edm.maquina + faixa.conv.maquina;
-    const hintMaquina = setorFiltro === 'CNC'
-        ? `CNC ${faixa.cnc.maquina}`
-        : setorFiltro === 'EDM_FIO'
-            ? `Eletrofio ${faixa.edm.maquina}`
-            : setorFiltro === 'CONVENCIONAL'
-                ? `Convencional ${faixa.conv.maquina}`
-                : setorFiltro === 'EXTERNO'
-                    ? 'Acompanhamento externo'
-                    : `CNC ${faixa.cnc.maquina} · Fio ${faixa.edm.maquina}${faixa.conv.maquina ? ` · Conv. ${faixa.conv.maquina}` : ''}`;
 
     const kpis = [
         {
             id: 'atraso',
-            label: 'Atrasadas / vencem hoje',
+            label: 'Atrasadas / hoje',
             value: late.length + dueToday.length,
             hint: `${late.length} atrasada(s) · ${dueToday.length} hoje`,
             tone: late.length ? 'danger' : (dueToday.length ? 'warn' : 'ok'),
@@ -142,17 +214,17 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             id: 'cam',
             label: 'A programar',
             value: toProgram.length,
-            hint: 'CAM ainda não informado',
+            hint: 'CAM pendente',
             tone: toProgram.length ? 'warn' : 'ok',
             filtroCarteira: 'a_programar',
         },
         {
-            id: 'maq',
-            label: 'Na máquina agora',
-            value: naMaquinaTotal,
-            hint: hintMaquina,
-            tone: 'neutral',
-            view: 'kanban',
+            id: 'hoje',
+            label: 'Concluídas hoje',
+            value: concluidasHoje.length,
+            hint: horasProduzidasHoje > 0 ? `${horasProduzidasHoje.toFixed(1)} h produzidas` : 'Nenhuma entrega hoje',
+            tone: concluidasHoje.length ? 'ok' : 'neutral',
+            view: 'registros',
         },
         {
             id: 'pronto',
@@ -172,44 +244,18 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
         },
         {
             id: 'wip',
-            label: 'R$ em WIP',
+            label: 'R$ no chão',
             value: wipRs,
             money: true,
-            hint: `${open.length} kanban(s) abertos`,
-            legend: 'Dinheiro parado no chão: horas (reais se já cronometrou, senão CAM) × tarifa do setor — setup+corte+aferição. Clique para ver indicadores completos.',
+            hint: `${open.length} O.S. em andamento`,
+            legend: 'Valor em produção no chão agora: horas (reais se já cronometrou, senão CAM) × tarifa do setor (setup + corte + aferição). Clique no card para ver indicadores.',
             tone: 'neutral',
             view: 'dashboard',
         },
     ];
 
+    // Avisos: apenas exceções operacionais que NÃO se repetem nas 3 colunas de filas.
     const avisos = [];
-
-    late.forEach((row) => {
-        avisos.push({
-            id: `atraso-${row.grupoId}`,
-            sev: 'red',
-            titulo: `Prazo estourado — ${rowTitle(row)}`,
-            detalhe: `${row.cliente || 'Cliente'} · ${labelSetor(sectorOf(row.gargalo || row.head))}`,
-            acao: 'Abrir no quadro',
-            os: row.gargalo || row.head,
-            view: 'kanban',
-        });
-    });
-
-    dueToday.forEach((row) => {
-        avisos.push({
-            id: `hoje-${row.grupoId}`,
-            sev: 'amber',
-            titulo: `Entrega hoje — ${rowTitle(row)}`,
-            detalhe: row.aProgramar ? 'Ainda está a programar' : (row.cliente || ''),
-            acao: row.aProgramar ? 'Programar' : 'Ver quadro',
-            os: row.gargalo || row.head,
-            isMolde: row.isMolde,
-            codigoMolde: row.head?.codigo_molde || null,
-            abrirProgramar: !!row.aProgramar,
-            view: 'kanban',
-        });
-    });
 
     open.filter(isPaused).forEach((os) => {
         const h = pauseHours(os);
@@ -217,7 +263,7 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
         avisos.push({
             id: `pausa-${os.id}`,
             sev: 'red',
-            titulo: `Parada há ${h.toFixed(1)} h — ${partCode(os)}`,
+            titulo: `Parada há ${formatarDuracaoCurta(h)} — ${partCode(os)}`,
             detalhe: os.motivo_pausa || labelSetor(sectorOf(os)),
             acao: 'Ver kanban',
             os,
@@ -226,7 +272,7 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
     });
 
     [...(kanbanBase.concluido || []), ...(kanbanBase.afericao || [])].filter(isScrap).forEach((os) => {
-        if (!sameDay(endDate(os)) && !sameDay(os.updated_at)) return;
+        if (!sameDay(endDate(os), agora) && !sameDay(os.updated_at, agora)) return;
         avisos.push({
             id: `refugo-${os.id}`,
             sev: 'red',
@@ -235,23 +281,6 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             acao: 'Ver ficha',
             os,
             abrirFicha: true,
-            view: 'kanban',
-        });
-    });
-
-    toProgram.forEach((row) => {
-        const due = atrasadaOs(row.head) || venceHojeOs(row.head)
-            || (row.kanbans || []).some((k) => atrasadaOs(k) || venceHojeOs(k));
-        if (!due) return;
-        if (avisos.some((a) => a.id === `hoje-${row.grupoId}` || a.id === `atraso-${row.grupoId}`)) return;
-        avisos.push({
-            id: `cam-${row.grupoId}`,
-            sev: 'amber',
-            titulo: `CAM no caminho do prazo — ${rowTitle(row)}`,
-            detalhe: 'Sem programação e o relógio do cliente corre',
-            acao: 'Programar',
-            os: row.gargalo || row.head,
-            abrirProgramar: true,
             view: 'kanban',
         });
     });
@@ -266,8 +295,8 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
         avisos.push({
             id: `ext-${os.id}`,
             sev: 'amber',
-            titulo: `${Math.round(dias)} d no terceiro — ${partCode(os)}`,
-            detalhe: `${nome}${media != null ? ` · média ${media.toFixed(1)} d` : ''}`,
+            titulo: `${Math.round(dias)}d no terceiro — ${partCode(os)}`,
+            detalhe: `${nome}${media != null ? ` · média ${media.toFixed(1)}d` : ''}`,
             acao: 'Fila externo',
             os,
             view: 'carteira',
@@ -275,11 +304,31 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
         });
     });
 
+    ferramentalBase.forEach((f) => {
+        if (!f || f.status === 'quebrado') return;
+        const vida = Number(f.vida_util_horas || 0);
+        const alerta = Number(f.alerta_horas || 0);
+        const usadas = Number(f.horas_usadas || 0);
+        if (vida <= 0 || alerta <= 0) return;
+        const restante = vida - usadas;
+        if (restante > alerta) return;
+        avisos.push({
+            id: `ferr-vida-${f.id}`,
+            sev: restante <= 0 ? 'red' : 'amber',
+            titulo: `Vida útil no fim — ${f.nome}${f.codigo ? ` [${f.codigo}]` : ''}`,
+            detalhe: restante <= 0
+                ? `${usadas.toFixed(1)}h / ${vida.toFixed(1)}h · precisa reafiar`
+                : `Restam ${restante.toFixed(1)}h (${usadas.toFixed(1)}h / ${vida.toFixed(1)}h)`,
+            acao: 'Abrir ferramental',
+            view: 'ferramental',
+        });
+    });
+
     estoqueBase.filter((item) => precisaPedirEstoque(item)).forEach((item) => {
         const isFerr = ehFerramentaEstoque(item);
         avisos.push({
             id: `est-${item.id}`,
-            sev: 'amber',
+            sev: qtdEstoque(item) <= 0 ? 'red' : 'amber',
             titulo: `${isFerr ? 'Ferramenta baixa' : 'Insumo baixo'} — ${item.nome}`,
             detalhe: `${qtdEstoque(item)} ${formatarUnidadeEstoque(unidadeEstoque(item), qtdEstoque(item))} (mín. ${alertaEstoque(item)})`,
             acao: isFerr ? 'Abrir ferramental' : 'Abrir insumos',
@@ -287,24 +336,13 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
         });
     });
 
-    ready.filter((r) => r.tudoPronto).slice(0, 6).forEach((row) => {
-        avisos.push({
-            id: `pronto-${row.grupoId}`,
-            sev: 'blue',
-            titulo: `Conjunto pronto — ${rowTitle(row)}`,
-            detalhe: row.cliente ? `Avisar ${row.cliente} / liberar retirada` : 'Liberar retirada',
-            acao: 'Abrir ficha',
-            os: row.head,
-            fichaGrupoId: row.grupoId,
-            view: 'carteira',
-            filtroCarteira: 'peca_pronta',
-        });
-    });
-
     const sevRank = { red: 0, amber: 1, blue: 2 };
     avisos.sort((a, b) => (sevRank[a.sev] ?? 9) - (sevRank[b.sev] ?? 9));
 
-    const stuck = carteira.filter((r) => !r.tudoPronto && (
+    const prazoLista = [...late, ...dueToday];
+    const idsEmPrazo = new Set(prazoLista.map((r) => r.grupoId));
+
+    const stuck = carteira.filter((r) => !r.tudoPronto && !idsEmPrazo.has(r.grupoId) && (
         r.aProgramar || r.emTerceiro || (r.gargalo && isPaused(r.gargalo)) || kanbanPrecisaProgramar(r.gargalo)
     )).slice(0, 7);
 
@@ -312,17 +350,17 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
         kpis,
         avisos: avisos.slice(0, 12),
         filas: {
-            prazo: [...late, ...dueToday.filter((r) => !r.atrasada)].slice(0, 7),
+            prazo: prazoLista.slice(0, 7),
             travadas: stuck,
             prontas: ready.slice(0, 7),
         },
         faixa,
-        silencioso: avisos.filter((a) => a.sev !== 'blue').length === 0,
+        silencioso: avisos.length === 0,
     };
 }
 
 /** Estado em tempo real de cada máquina cadastrada para a visão "Máquinas ao vivo" da Home. */
-export function montarMaquinasAoVivo(maquinas = [], kanban = {}, setorFiltro = 'TODOS') {
+export function montarMaquinasAoVivo(maquinas = [], kanban = {}, setorFiltro = 'TODOS', agoraMs = Date.now()) {
     const lista = (maquinas || []).filter((m) => {
         if (!setorFiltro || setorFiltro === 'TODOS') return true;
         return (m.setor || m.tipo || 'CNC') === setorFiltro;
@@ -342,10 +380,28 @@ export function montarMaquinasAoVivo(maquinas = [], kanban = {}, setorFiltro = '
 
         let estado = 'livre';
         let label = 'Livre';
+        let horasDecorridas = 0;
+        let horasEstimadas = 0;
+        let progressoPct = null;
+        let estourouTempo = false;
+        let pausaHoras = 0;
+        let pausaTexto = '';
+
         if (os) {
+            const h = horasKanban(os, { incluirAoVivo: true, agoraMs });
+            horasDecorridas = osCorte ? h.corteReal : h.setupReal;
+            horasEstimadas = osCorte ? h.corteEst : h.setupEst;
+            if (horasEstimadas > 0) {
+                progressoPct = Math.min(100, Math.round((horasDecorridas / horasEstimadas) * 100));
+                estourouTempo = horasDecorridas > horasEstimadas;
+            }
+
             if (os.is_pausado) {
                 estado = 'pausada';
-                label = os.motivo_pausa ? `Pausada · ${os.motivo_pausa}` : 'Pausada';
+                pausaHoras = pauseHours(os, agoraMs);
+                pausaTexto = pausaHoras > 0 ? formatarDuracaoCurta(pausaHoras) : '';
+                const basePausa = pausaTexto ? `Pausada há ${pausaTexto}` : 'Pausada';
+                label = os.motivo_pausa ? `${basePausa} · ${os.motivo_pausa}` : basePausa;
             } else if (osCorte) {
                 estado = 'corte';
                 label = os.corte_noturno ? 'Corte noturno' : 'Em corte';
@@ -361,6 +417,14 @@ export function montarMaquinasAoVivo(maquinas = [], kanban = {}, setorFiltro = '
             estado,
             label,
             os,
+            cliente: os?.cliente || null,
+            codigoMolde: os?.codigo_molde || null,
+            horasDecorridas,
+            horasEstimadas,
+            progressoPct,
+            estourouTempo,
+            pausaHoras,
+            pausaTexto,
             rodaNoturno: Boolean(m.roda_noturno),
             especificacao: m.especificacao || null,
             horasDia: Number(m.horas_disponiveis_dia) || 8,

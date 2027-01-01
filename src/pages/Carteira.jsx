@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, ArrowUpRight, CheckCircle2, RotateCcw } from 'lucide-react';
+import { Plus, ArrowUpRight, CheckCircle2, RotateCcw, ChevronRight, Search } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import Modal from '../components/common/Modal';
 import Button from '../components/common/Button';
@@ -40,22 +40,164 @@ const SETORES_CARTEIRA = [
     { id: 'EXTERNO', label: 'Externo' },
 ];
 
-function gargaloTexto(row) {
+function infoPrazoRow(row) {
+    if (!row?.prazo) return null;
+    const raw = String(row.prazo);
+    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const dt = m
+        ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+        : new Date(raw);
+    if (Number.isNaN(dt.getTime())) return { dataFmt: raw.slice(0, 10), diasAtraso: 0, label: '', cls: 'text-[#9DA2AE]' };
+
+    const dataFmt = dt.toLocaleDateString('pt-BR');
+    if (row.entregue || row.tudoPronto) {
+        return { dataFmt, diasAtraso: 0, label: '', cls: 'text-[#9DA2AE]' };
+    }
+    const agora = new Date();
+    const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+    const diffDias = Math.floor((hoje.getTime() - dt.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDias > 0) {
+        return {
+            dataFmt,
+            diasAtraso: diffDias,
+            label: `${diffDias}d atraso`,
+            cls: 'text-[#C85558] font-semibold',
+        };
+    }
+    if (diffDias === 0) {
+        return {
+            dataFmt,
+            diasAtraso: 0,
+            label: 'Vence hoje',
+            cls: 'text-[#C99A4A] font-semibold',
+        };
+    }
+    const faltam = Math.abs(diffDias);
+    return {
+        dataFmt,
+        diasAtraso: -faltam,
+        label: `em ${faltam}d`,
+        cls: 'text-[#7B808F]',
+    };
+}
+
+function motivosTravaRow(row) {
+    if (!row || row.entregue || row.tudoPronto) return [];
+    const motivos = [];
+    const abertos = (row.kanbans || []).filter((k) => k.status !== 'Concluído');
+
+    abertos.filter((k) => k.is_pausado).forEach((k) => {
+        const peca = row.isMolde && k.codigo_peca ? ` (${k.codigo_peca})` : '';
+        motivos.push({
+            id: `pausa-${k.id}`,
+            label: `Pausada · ${k.motivo_pausa || 'sem motivo'}${peca}`,
+            cls: 'text-[#C85558] border-[#C85558]/40 bg-[rgba(200,85,88,0.1)]',
+        });
+    });
+
+    const pendentesCam = abertos.filter((k) => kanbanPrecisaProgramar(k));
+    if (pendentesCam.length > 0 || row.aProgramar) {
+        const cods = row.isMolde ? pendentesCam.map((k) => k.codigo_peca).filter(Boolean) : [];
+        motivos.push({
+            id: 'cam',
+            label: cods.length ? `CAM pendente (${cods.join(', ')})` : 'CAM pendente',
+            cls: 'text-[#C99A4A] border-[#C99A4A]/40 bg-[rgba(201,154,74,0.1)]',
+        });
+    }
+
+    if (row.emTerceiro) {
+        const exts = (row.externos || []).filter((k) => k.status === 'Em Usinagem');
+        if (exts.length > 0) {
+            exts.forEach((k) => {
+                const d = k.enviado_em ? Math.round(diasEntre(k.enviado_em, k.voltou_em) || 0) : null;
+                motivos.push({
+                    id: `ext-${k.id}`,
+                    label: `No 3º · ${k.fornecedor_nome || 'terceiro'}${d != null ? ` (${d}d)` : ''}`,
+                    cls: 'text-[#C99A4A] border-[#C99A4A]/40 bg-[rgba(201,154,74,0.1)]',
+                });
+            });
+        } else {
+            motivos.push({
+                id: 'ext',
+                label: 'Aguardando terceiro',
+                cls: 'text-[#C99A4A] border-[#C99A4A]/40 bg-[rgba(201,154,74,0.1)]',
+            });
+        }
+    }
+
+    return motivos;
+}
+
+function ondeEstaTexto(row) {
     if (row.entregue) return 'Entregue ao cliente';
     if (row.tudoPronto) return 'Conjunto pronto p/ retirada';
     const p = row.passoAberto;
     if (p?.kind === 'marco') return `${p.label} (marco)`;
     const g = p?.os || row.gargalo;
     if (!g) return '—';
-    const peca = g.codigo_peca || 'kanban';
-    const extra = kanbanPrecisaProgramar(g) ? ' · a programar' : '';
-    const ext = (g.setor) === 'EXTERNO' && g.fornecedor_nome
-        ? ` · ${g.fornecedor_nome}`
-        : '';
-    const dias = (g.setor) === 'EXTERNO' && g.enviado_em
-        ? ` · ${Math.round(diasEntre(g.enviado_em, g.voltou_em) || 0)}d`
-        : '';
-    return `${labelSetor(g.setor)} — ${peca}${extra}${ext}${dias}`;
+    const setorLbl = labelSetor(g.setor);
+    const etapa = (g.setor === 'EXTERNO')
+        ? labelStatusExterno(g)
+        : (g.status === 'A fazer' ? 'Na fila' : (g.status || 'Na fila'));
+    const partes = [setorLbl, etapa];
+    if (row.isMolde && g.codigo_peca) partes.push(g.codigo_peca);
+    if (g.setor !== 'EXTERNO' && g.maquina_nome) partes.push(g.maquina_nome);
+    return partes.join(' · ');
+}
+
+function detalheCustoRow(row, configComMaquinas) {
+    const lista = (row?.kanbans || []).filter((k) => (k.setor || 'CNC') !== 'EXTERNO');
+    if (!lista.length) {
+        return {
+            titulo: 'Serviço externo',
+            linhas: ['Sem custo de hora interna'],
+        };
+    }
+    let horasReais = 0;
+    let horasPrev = 0;
+    let usouReal = false;
+    lista.forEach((k) => {
+        const c = custoHoraKanban(k, configComMaquinas);
+        if (c.origem === 'real') {
+            horasReais += c.reais;
+            usouReal = true;
+        } else {
+            horasPrev += c.estimadas;
+        }
+    });
+    if (usouReal && horasPrev > 0) {
+        return {
+            titulo: 'Custo misto (em andamento)',
+            linhas: [
+                `${horasReais.toFixed(1)}h reais (incl. etapa ao vivo)`,
+                `+ ${horasPrev.toFixed(1)}h previstas (CAM)`,
+            ],
+        };
+    }
+    if (usouReal) {
+        return {
+            titulo: 'Horas reais acumuladas',
+            linhas: [`${horasReais.toFixed(1)}h cronometradas (incl. ao vivo)`],
+        };
+    }
+    if (horasPrev > 0) {
+        return {
+            titulo: 'Estimativa CAM',
+            linhas: [`${horasPrev.toFixed(1)}h previstas · ainda não iniciada`],
+        };
+    }
+    return {
+        titulo: 'Sem apontamento',
+        linhas: ['Sem horas cronometradas nem CAM'],
+    };
+}
+
+function progressoMoldeLabel(row) {
+    if (!row?.isMolde) return 'Peça avulsa';
+    const total = (row.kanbans || []).length;
+    const prontas = (row.kanbans || []).filter((k) => k.status === 'Concluído').length;
+    if (total === 0) return 'Molde';
+    return `Molde · ${prontas}/${total} pronta${total === 1 ? '' : 's'}`;
 }
 
 export default function Carteira({ onNavigate }) {
@@ -120,9 +262,37 @@ export default function Carteira({ onNavigate }) {
         useAppStore.setState({ carteiraFichaPedido: null });
     }, [fichaPedido, carteira]);
 
+    const contagens = useMemo(() => {
+        const base = carteira.filter((row) => {
+            if (setorFiltro === 'TODOS') return true;
+            return (row.kanbans || []).some((k) => (k.setor || 'CNC') === setorFiltro);
+        });
+        const c = {
+            todas: 0,
+            atrasando: 0,
+            travadas: 0,
+            a_programar: 0,
+            em_terceiro: 0,
+            peca_pronta: 0,
+            entregues: 0,
+        };
+        base.forEach((row) => {
+            if (!row.entregue) c.todas += 1;
+            const venceHj = !row.tudoPronto && (venceHojeOs(row.head) || (row.kanbans || []).some(venceHojeOs));
+            if (row.atrasada || venceHj) c.atrasando += 1;
+            const pausada = (row.kanbans || []).some((k) => k.is_pausado && k.status !== 'Concluído');
+            if (!row.tudoPronto && (row.aProgramar || row.emTerceiro || pausada)) c.travadas += 1;
+            if (row.aProgramar) c.a_programar += 1;
+            if (row.emTerceiro) c.em_terceiro += 1;
+            if ((row.pecaPronta || row.tudoPronto) && !row.entregue) c.peca_pronta += 1;
+            if (row.entregue) c.entregues += 1;
+        });
+        return c;
+    }, [carteira, setorFiltro]);
+
     const linhas = useMemo(() => {
         const q = busca.trim().toLowerCase();
-        return carteira.filter((row) => {
+        const filtradas = carteira.filter((row) => {
             if (setorFiltro !== 'TODOS') {
                 const temSetor = (row.kanbans || []).some((k) => (k.setor || 'CNC') === setorFiltro);
                 if (!temSetor) return false;
@@ -146,6 +316,10 @@ export default function Carteira({ onNavigate }) {
                 || (row.cliente || '').toLowerCase().includes(q)
             );
         });
+        if (filtro === 'atrasando') {
+            return [...filtradas].sort((a, b) => (infoPrazoRow(b)?.diasAtraso || 0) - (infoPrazoRow(a)?.diasAtraso || 0));
+        }
+        return filtradas;
     }, [carteira, filtro, setorFiltro, busca]);
 
     const filaExterna = useMemo(() => {
@@ -233,41 +407,58 @@ export default function Carteira({ onNavigate }) {
                 </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap gap-1.5">
-                    {FILTROS.map((f) => (
-                        <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => setFiltro(f.id)}
-                            className={`px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer ${
-                                filtro === f.id
-                                    ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
-                                    : 'border-[#262A33] text-[#7B808F] bg-[#181B22]'
-                            }`}
-                        >
-                            {f.label}
-                        </button>
-                    ))}
+                    {FILTROS.map((f) => {
+                        const count = contagens[f.id] ?? 0;
+                        const mostrarCount = f.id !== 'entregues' || count > 0;
+                        const ativo = filtro === f.id;
+                        return (
+                            <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => setFiltro(f.id)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer transition-colors ${
+                                    ativo
+                                        ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
+                                        : 'border-[#262A33] text-[#7B808F] bg-[#181B22] hover:text-[#E7E9ED]'
+                                }`}
+                            >
+                                <span>{f.label}</span>
+                                {mostrarCount && (
+                                    <span className={`font-mono text-[10px] px-1 rounded ${
+                                        ativo ? 'bg-[#D97D3D]/20 text-[#D97D3D]' : 'bg-[#111318] text-[#565B68]'
+                                    }`}>
+                                        {count}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
-                <AppSelect
-                    value={setorFiltro}
-                    onChange={(e) => setSetorFiltro(e.target.value)}
-                    sheetTitle="Filtrar por setor"
-                    className="px-2.5 py-1.5 rounded-[6px] text-xs border border-[#262A33] bg-[#181B22] text-[#E7E9ED] cursor-pointer self-start sm:self-auto"
-                >
-                    {SETORES_CARTEIRA.map((s) => (
-                        <option key={s.id} value={s.id}>{s.label}</option>
-                    ))}
-                </AppSelect>
-            </div>
 
-            <input
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar cliente ou código"
-                className="w-full max-w-md px-3 py-2 border border-[#262A33] bg-[#111318] rounded-[8px] text-sm text-[#E7E9ED] placeholder-[#565B68]"
-            />
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="relative flex-1 max-w-md">
+                        <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            value={busca}
+                            onChange={(e) => setBusca(e.target.value)}
+                            placeholder="Buscar cliente ou código"
+                            className="w-full pl-8 pr-3 py-1.5 border border-[#262A33] bg-[#111318] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:border-[#D97D3D] outline-none"
+                        />
+                    </div>
+                    <AppSelect
+                        value={setorFiltro}
+                        onChange={(e) => setSetorFiltro(e.target.value)}
+                        sheetTitle="Filtrar por setor"
+                        className="px-2.5 py-1.5 rounded-[7px] text-xs border border-[#262A33] bg-[#181B22] text-[#E7E9ED] cursor-pointer self-start sm:self-auto"
+                    >
+                        {SETORES_CARTEIRA.map((s) => (
+                            <option key={s.id} value={s.id}>{s.label}</option>
+                        ))}
+                    </AppSelect>
+                </div>
+            </div>
 
             {filtro === 'em_terceiro' ? (
                 <div className="border border-[#262A33] rounded-[10px] overflow-hidden bg-[#181B22]">
@@ -362,81 +553,158 @@ export default function Carteira({ onNavigate }) {
                         <>
                             {/* Cartões mobile (< md) */}
                             <div className="md:hidden divide-y divide-[#262A33]">
-                                {linhas.map((row) => (
-                                    <button
-                                        key={row.grupoId}
-                                        type="button"
-                                        onClick={() => setFicha(row)}
-                                        className={`w-full text-left p-3.5 space-y-1.5 cursor-pointer hover:bg-[#1F232B]/70 ${row.atrasada ? 'bg-[rgba(200,85,88,0.06)]' : ''}`}
-                                    >
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div className="min-w-0">
-                                                <div className="font-medium text-sm text-[#E7E9ED] truncate">{row.titulo || 'S/N'}</div>
-                                                <div className="text-[11px] text-[#7B808F] truncate">
-                                                    {row.cliente || '—'} · {row.isMolde ? `Molde (${row.kanbans.length})` : 'Avulsa'}
+                                {linhas.map((row) => {
+                                    const motivos = motivosTravaRow(row);
+                                    return (
+                                        <button
+                                            key={row.grupoId}
+                                            type="button"
+                                            onClick={() => setFicha(row)}
+                                            className={`w-full text-left p-3.5 space-y-1.5 cursor-pointer hover:bg-[#1F232B]/70 ${row.atrasada ? 'bg-[rgba(200,85,88,0.06)]' : ''}`}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="font-medium text-sm text-[#E7E9ED] truncate">{row.titulo || 'S/N'}</div>
+                                                    <div className="text-[11px] text-[#7B808F] truncate">
+                                                        {row.cliente || '—'} · {progressoMoldeLabel(row)}
+                                                    </div>
                                                 </div>
+                                                {(() => {
+                                                    const p = infoPrazoRow(row);
+                                                    if (!p) return null;
+                                                    return (
+                                                        <div className="text-right shrink-0">
+                                                            <div className={`text-[11px] font-mono ${p.cls}`}>{p.dataFmt}</div>
+                                                            {p.label && <div className={`text-[10px] font-mono ${p.cls}`}>{p.label}</div>}
+                                                        </div>
+                                                    );
+                                                })()}
                                             </div>
-                                            {row.prazo && (
-                                                <span className={`text-[11px] font-mono shrink-0 ${row.atrasada ? 'text-[#C85558] font-semibold' : 'text-[#9DA2AE]'}`}>
-                                                    {String(row.prazo).slice(0, 10)}
+                                            <div className="text-xs text-[#9DA2AE] truncate">{ondeEstaTexto(row)}</div>
+                                            {motivos.length > 0 && (
+                                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                                    {motivos.map((m) => (
+                                                        <span key={m.id} className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${m.cls}`}>
+                                                            {m.label}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            <div className="flex items-center justify-between text-xs pt-0.5">
+                                                <span className={`font-mono ${Number(row.orcado) > 0 && row.custoHora > Number(row.orcado) ? 'text-[#C85558] font-semibold' : 'text-[#D97D3D]'}`}>
+                                                    {formatarMoedaBRL(row.custoHora)}
                                                 </span>
-                                            )}
-                                        </div>
-                                        <div className="text-xs text-[#9DA2AE] truncate">{gargaloTexto(row)}</div>
-                                        <div className="flex items-center justify-between text-xs pt-0.5">
-                                            <span className="text-[#D97D3D] font-mono">{formatarMoedaBRL(row.custoHora)}</span>
-                                            {row.orcado != null && (
-                                                <span className="text-[#565B68] font-mono">Orç. {formatarMoedaBRL(row.orcado)}</span>
-                                            )}
-                                        </div>
-                                    </button>
-                                ))}
+                                                {Number(row.orcado) > 0 && (
+                                                    <span className="text-[#565B68] font-mono">Orç. {formatarMoedaBRL(row.orcado)}</span>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
                             </div>
 
                             {/* Tabela desktop (md+) */}
                             <div className="hidden md:block overflow-x-auto">
-                                <table className="w-full text-sm text-left">
-                                <thead className="text-[10px] uppercase text-[#565B68] bg-[#1F232B]">
+                                <table className="w-full text-[13px] text-left">
+                                <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B]">
                                     <tr>
-                                        <th className="px-3 py-2 font-medium">O.S.</th>
-                                        <th className="px-3 py-2 font-medium">Cliente</th>
-                                        <th className="px-3 py-2 font-medium">Prazo</th>
-                                        <th className="px-3 py-2 font-medium">Gargalo agora</th>
-                                        <th className="px-3 py-2 font-medium">Externos</th>
-                                        <th className="px-3 py-2 font-medium">Hora / orçado</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">O.S.</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Cliente</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Prazo</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Onde está</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Bloqueios</th>
+                                        <th className="px-3.5 py-2.5 font-semibold text-right">Custo</th>
+                                        <th className="px-3.5 py-2.5 font-semibold text-right">Orçado</th>
+                                        <th className="w-8 px-2 py-2.5" aria-hidden="true" />
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-[#262A33]">
-                                    {linhas.map((row) => (
-                                        <tr
-                                            key={row.grupoId}
-                                            onClick={() => setFicha(row)}
-                                            className={`cursor-pointer hover:bg-[#1F232B]/80 ${row.atrasada ? 'bg-[rgba(200,85,88,0.06)]' : ''}`}
-                                        >
-                                            <td className="px-3 py-2.5">
-                                                <div className="font-medium text-[#E7E9ED]">{row.titulo || 'S/N'}</div>
-                                                <div className="text-[10px] text-[#565B68] uppercase tracking-wider">
-                                                    {row.isMolde ? `Molde · ${row.kanbans.length} peça${row.kanbans.length === 1 ? '' : 's'}` : 'Peça avulsa'}
-                                                </div>
-                                            </td>
-                                            <td className="px-3 py-2.5 text-[#9DA2AE]">{row.cliente || '—'}</td>
-                                            <td className={`px-3 py-2.5 ${row.atrasada ? 'text-[#C85558]' : 'text-[#9DA2AE]'}`}>
-                                                {row.prazo ? String(row.prazo).slice(0, 10) : '—'}
-                                            </td>
-                                            <td className="px-3 py-2.5 text-[#E7E9ED]">{gargaloTexto(row)}</td>
-                                            <td className="px-3 py-2.5 text-[#7B808F]">
-                                                {row.emTerceiro
-                                                    ? row.externos.filter((x) => x.status === 'Em Usinagem').map((x) => x.fornecedor_nome || 'terceiro').join(', ')
-                                                    : (row.externos.length ? 'externo ok' : '—')}
-                                            </td>
-                                            <td className="px-3 py-2.5">
-                                                <span className="text-[#D97D3D]">{formatarMoedaBRL(row.custoHora)}</span>
-                                                <span className="text-[#565B68] text-xs">
-                                                    {row.orcado != null ? ` / ${formatarMoedaBRL(row.orcado)}` : ''}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {linhas.map((row, idx) => {
+                                        const p = infoPrazoRow(row);
+                                        const motivos = motivosTravaRow(row);
+                                        const temOrcado = Number(row.orcado) > 0;
+                                        const estourouOrcado = temOrcado && row.custoHora > Number(row.orcado);
+                                        return (
+                                            <tr
+                                                key={row.grupoId}
+                                                onClick={() => setFicha(row)}
+                                                className={`group cursor-pointer hover:bg-[#1F232B]/80 transition-colors ${row.atrasada ? 'bg-[rgba(200,85,88,0.05)]' : ''}`}
+                                            >
+                                                <td className="px-3.5 py-3 align-middle">
+                                                    <div className="text-[13px] font-semibold text-[#E7E9ED] group-hover:text-white leading-snug">
+                                                        {row.titulo || 'S/N'}
+                                                    </div>
+                                                    <div className="text-[11px] text-[#6E7484] mt-0.5 leading-tight">
+                                                        {progressoMoldeLabel(row)}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle text-[13px] text-[#B4B9C5]">
+                                                    {row.cliente || '—'}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap">
+                                                    {!p ? <span className="text-[#565B68]">—</span> : (
+                                                        <div>
+                                                            <div className={`font-mono tabular-nums text-[13px] leading-snug ${p.cls}`}>{p.dataFmt}</div>
+                                                            {p.label && (
+                                                                <div className={`text-[11px] font-mono tabular-nums mt-0.5 leading-tight opacity-90 ${p.cls}`}>{p.label}</div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle text-[13px] text-[#D8DCE3]">
+                                                    {ondeEstaTexto(row)}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle">
+                                                    {motivos.length > 0 ? (
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {motivos.map((m) => (
+                                                                <span key={m.id} className={`text-[10.5px] font-medium px-2 py-0.5 rounded border leading-snug ${m.cls}`}>
+                                                                    {m.label}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-[#565B68]">—</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle text-right whitespace-nowrap font-mono tabular-nums text-[13px]">
+                                                    {(() => {
+                                                        const det = detalheCustoRow(row, { ...(config || {}), maquinas });
+                                                        return (
+                                                            <span className="relative inline-flex items-center group/custo">
+                                                                <span className={estourouOrcado ? 'text-[#C85558] font-semibold' : 'text-[#D97D3D] font-medium'}>
+                                                                    {formatarMoedaBRL(row.custoHora)}
+                                                                </span>
+                                                                <span
+                                                                    role="tooltip"
+                                                                    className={`pointer-events-none absolute right-0 z-30 w-max max-w-[230px] rounded-[8px] border border-[#333844] bg-[#1F232B] px-2.5 py-2 text-left font-sans shadow-xl opacity-0 transition-all duration-150 ${
+                                                                        idx === 0
+                                                                            ? 'top-full mt-2 translate-y-1 group-hover/custo:opacity-100 group-hover/custo:translate-y-0'
+                                                                            : 'bottom-full mb-2 -translate-y-1 group-hover/custo:opacity-100 group-hover/custo:translate-y-0'
+                                                                    }`}
+                                                                >
+                                                                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#E7E9ED]">
+                                                                        {det.titulo}
+                                                                    </span>
+                                                                    {det.linhas.map((l, i) => (
+                                                                        <span key={i} className="block text-[11px] text-[#9DA2AE] leading-snug mt-0.5 whitespace-normal">
+                                                                            {l}
+                                                                        </span>
+                                                                    ))}
+                                                                </span>
+                                                            </span>
+                                                        );
+                                                    })()}
+                                                </td>
+                                                <td className="px-3.5 py-3 align-middle text-right whitespace-nowrap font-mono tabular-nums text-[13px] text-[#8F95A3]">
+                                                    {temOrcado ? formatarMoedaBRL(row.orcado) : <span className="text-[#565B68]">—</span>}
+                                                </td>
+                                                <td className="px-2 py-3 align-middle text-right text-[#565B68] group-hover:text-[#D97D3D] transition-colors">
+                                                    <ChevronRight className="w-4 h-4 inline-block" />
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                             </div>

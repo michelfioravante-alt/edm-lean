@@ -162,7 +162,6 @@ const Card = ({
         }
     };
 
-    const hasMetaTable = molde || programa || (data.total_setups > 1) || chkFerr.total > 0;
     const qtdTotal = quantidade || 1;
     const qtdProntas = quantidade_concluida || 0;
     const progressPct = Math.min(100, Math.round((qtdProntas / qtdTotal) * 100));
@@ -258,9 +257,9 @@ const Card = ({
             }}
         >
             {/* 1. CARD HEADER (Identificação Técnica) */}
-            <div className="flex items-center justify-between gap-1.5 px-3.5 py-2.5 bg-[#1F232B] border-b border-[#262A33]">
-                <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex items-center gap-1 text-[11px] font-semibold text-[#D97D3D] uppercase tracking-[0.3px] shrink-0">
+            <div className="flex items-center justify-between gap-1.5 px-3 py-2 bg-[#1F232B] border-b border-[#262A33]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#D97D3D] uppercase tracking-[0.3px] shrink-0">
                         <MachineIcon className="w-3 h-3 stroke-[1.8]" />
                         <span>{getMachineLabel()}</span>
                     </div>
@@ -288,7 +287,7 @@ const Card = ({
 
             {/* Faixa de dependência: onde a peça está na etapa anterior */}
             {etapaPendente && (
-                <div className="px-3.5 py-1.5 bg-[rgba(201,154,74,0.12)] border-b border-[#C99A4A]/30 flex items-center gap-1.5 text-[10.5px] text-[#E7E9ED]">
+                <div className="px-3 py-1 bg-[rgba(201,154,74,0.12)] border-b border-[#C99A4A]/30 flex items-center gap-1.5 text-[10.5px] text-[#E7E9ED]">
                     <Clock className="w-3 h-3 text-[#C99A4A] shrink-0" />
                     <span className="truncate">
                         <strong className="text-[#C99A4A]">Aguardando {etapaPendente.setorLabel}</strong>
@@ -301,98 +300,83 @@ const Card = ({
             )}
 
             {thumbSrc ? (
-                <div className="h-[72px] border-b border-[#262A33] bg-white overflow-hidden flex items-center justify-center px-1">
+                <div className="h-[56px] border-b border-[#262A33] bg-white overflow-hidden flex items-center justify-center px-1">
                     <img src={thumbSrc} alt="" className="max-w-full max-h-full object-contain opacity-95" />
                 </div>
             ) : null}
 
-            {/* 2. CARD BODY (Conteúdo & Metadados) */}
-            <div className="p-3.5">
-                {/* Nome do Cliente */}
-                <h4 className="font-['Space_Grotesk'] font-semibold text-[15px] text-[#E7E9ED] leading-tight mb-1 truncate" title={cliente}>
-                    {cliente || 'Cliente não informado'}
-                </h4>
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#333844] text-[#9DA2AE]">{labelSetor(osSetor)}</span>
-                    {precisaProgramar && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#C99A4A]/40 text-[#C99A4A]">A programar</span>
-                    )}
-                    {!precisaProgramar && data.programado === true && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#4A9D74]/40 text-[#4A9D74]">Programado</span>
-                    )}
-                    {data.corte_noturno && columnId === 'emCorte' && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#8B7CF6]/45 bg-[#8B7CF6]/10 text-[#B8AFFF]">
-                            <Moon className="w-2.5 h-2.5" /> Corte noturno
-                        </span>
-                    )}
-                    {irmaos.length > 1 && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#262A33] text-[#7B808F]">{irmaos.length} kanbans nesta O.S.</span>
-                    )}
-                    {isGestor && custoInfo.custo > 0 && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#262A33] text-[#D97D3D]">
-                            R$ {custoInfo.custo.toFixed(0)} ({custoInfo.horas.toFixed(1)}h)
-                        </span>
+            {/* 2. CARD BODY (Compacto e legível) */}
+            <div className="p-2.5 space-y-2">
+                {/* Cliente + Peça/Molde */}
+                <div className="min-w-0">
+                    <div className="flex items-baseline justify-between gap-2">
+                        <h4 className="font-['Space_Grotesk'] font-semibold text-[13.5px] text-[#E7E9ED] leading-snug truncate" title={cliente}>
+                            {cliente || 'Cliente não informado'}
+                        </h4>
+                        {isGestor && custoInfo.custo > 0 && (
+                            <span className="shrink-0 font-['IBM_Plex_Mono'] text-[10px] font-semibold text-[#D97D3D]">
+                                R$ {custoInfo.custo.toFixed(0)}
+                            </span>
+                        )}
+                    </div>
+                    {(pecaDesc || molde) && (
+                        <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#7B808F] mt-0.5">
+                            <span className="truncate">{pecaDesc || '—'}</span>
+                            {molde && (
+                                <span className="shrink-0 font-['IBM_Plex_Mono'] text-[10.5px] text-[#9DA2AE] bg-[#111318] border border-[#262A33] px-1.5 py-0.5 rounded">
+                                    {molde}
+                                </span>
+                            )}
+                        </div>
                     )}
                 </div>
 
-                {/* Descrição da Peça / Componente */}
-                {pecaDesc ? (
-                    <div className="text-[12px] text-[#7B808F] mb-2 line-clamp-2">
-                        {pecaDesc}
-                    </div>
-                ) : (
-                    <div className="h-1 mb-2"></div>
-                )}
-                {(data.observacoes) && (
-                    <p className="text-[11px] text-[#9DA2AE] mb-2 line-clamp-2 italic">{data.observacoes}</p>
-                )}
-
-                {/* Mini-tabela de dados técnicos */}
-                {hasMetaTable && (
-                    <div className="border border-[#262A33] rounded-[7px] overflow-hidden mb-3 text-[12px]">
-                        {molde && (
-                            <div className="flex justify-between items-center px-2.5 py-1.5 border-b border-[#262A33] bg-[rgba(255,255,255,0.015)]">
-                                <span className="text-[#565B68] font-medium">Molde</span>
-                                <span className="font-['IBM_Plex_Mono'] text-[#9DA2AE] text-right font-medium truncate max-w-[170px]">{molde}</span>
-                            </div>
+                {/* Badges de exceção / técnico (somente o que agrega) */}
+                {(precisaProgramar || (data.corte_noturno && columnId === 'emCorte') || irmaos.length > 1 || programa || data.total_setups > 1 || chkFerr.total > 0) && (
+                    <div className="flex flex-wrap items-center gap-1">
+                        {precisaProgramar && (
+                            <span className="text-[9.5px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#C99A4A]/40 text-[#C99A4A]">A programar</span>
+                        )}
+                        {data.corte_noturno && columnId === 'emCorte' && (
+                            <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#8B7CF6]/45 bg-[#8B7CF6]/10 text-[#B8AFFF]">
+                                <Moon className="w-2.5 h-2.5" /> Noturno
+                            </span>
                         )}
                         {programa && (
-                            <div className="flex justify-between items-center px-2.5 py-1.5 border-b border-[#262A33] last:border-b-0 bg-transparent">
-                                <span className="text-[#565B68] font-medium">Programa</span>
-                                <span className="font-['IBM_Plex_Mono'] text-[#9DA2AE] text-right font-medium truncate max-w-[170px]">{programa}</span>
-                            </div>
+                            <span className="font-['IBM_Plex_Mono'] text-[10px] px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[#9DA2AE] truncate max-w-[130px]" title={`Programa: ${programa}`}>
+                                Prog {programa}
+                            </span>
                         )}
-                        {(data.total_setups > 1) && (
-                            <div className="flex justify-between items-center px-2.5 py-1.5 bg-[rgba(255,255,255,0.015)]">
-                                <span className="text-[#565B68] font-medium">Setup</span>
-                                <span className="font-['IBM_Plex_Mono'] text-[#9DA2AE] text-right font-medium">
-                                    {data.nomes_setups?.[(data.setup_atual || 1) - 1] || `OP${(data.setup_atual || 1) * 10}`} ({(data.setup_atual || 1)}/{data.total_setups})
-                                </span>
-                            </div>
+                        {data.total_setups > 1 && (
+                            <span className="font-['IBM_Plex_Mono'] text-[10px] px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[#9DA2AE]">
+                                {data.nomes_setups?.[(data.setup_atual || 1) - 1] || `OP${(data.setup_atual || 1) * 10}`} ({data.setup_atual || 1}/{data.total_setups})
+                            </span>
                         )}
                         {chkFerr.total > 0 && (
-                            <div className="flex justify-between items-center px-2.5 py-1.5 bg-transparent">
-                                <span className="text-[#565B68] font-medium">Ferramentas</span>
-                                <span className="font-['IBM_Plex_Mono'] text-[#9DA2AE] text-right font-medium">{chkFerr.feitas}/{chkFerr.total}</span>
-                            </div>
+                            <span className="font-['IBM_Plex_Mono'] text-[10px] px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[#9DA2AE]">
+                                Ferr. {chkFerr.feitas}/{chkFerr.total}
+                            </span>
+                        )}
+                        {irmaos.length > 1 && (
+                            <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded border border-[#262A33] text-[#7B808F]">{irmaos.length} etapas</span>
                         )}
                     </div>
                 )}
 
                 {/* Barra de Progresso de Lote (quando quantidade > 1) */}
                 {qtdTotal > 1 && (
-                    <div className="flex items-center gap-2 my-2.5 py-1 px-2 rounded-[6px] bg-[#111318] border border-[#262A33]">
-                        <span className="font-['IBM_Plex_Mono'] text-[10px] text-[#565B68] font-semibold">LOTE</span>
-                        <div className="flex-1 h-[4px] bg-[#1F232B] rounded-[2px] overflow-hidden border border-[#262A33]">
+                    <div className="flex items-center gap-2 py-1 px-2 rounded-[6px] bg-[#111318] border border-[#262A33]">
+                        <span className="font-['IBM_Plex_Mono'] text-[9.5px] text-[#565B68] font-semibold">LOTE</span>
+                        <div className="flex-1 h-[4px] bg-[#1F232B] rounded-[2px] overflow-hidden">
                             <div className="h-full bg-[#4A9D74]" style={{ width: `${progressPct}%` }}></div>
                         </div>
-                        <span className="font-['IBM_Plex_Mono'] text-[11px] text-[#9DA2AE] font-medium">
+                        <span className="font-['IBM_Plex_Mono'] text-[10.5px] text-[#9DA2AE] font-medium">
                             {qtdProntas}/{qtdTotal}
                         </span>
                         {columnId === 'emCorte' && !isPausadoFinal && (
                             <button
                                 onClick={handleProgressInc}
-                                className="text-[#4A9D74] hover:text-white p-0.5 rounded transition-colors ml-0.5 cursor-pointer"
+                                className="text-[#4A9D74] hover:text-white p-0.5 rounded transition-colors cursor-pointer"
                                 title="Marcar +1 pronta"
                             >
                                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -401,48 +385,41 @@ const Card = ({
                     </div>
                 )}
 
-                {/* Linhas de Informações Secundárias */}
-                <div className="space-y-1.5 text-[12px] text-[#7B808F] mb-3">
-                    {prazoFinal && (
-                        <div className={`flex items-center gap-2 ${isOverdue ? 'text-[#C85558] font-semibold' : isDueToday ? 'text-[#C99A4A] font-semibold' : ''}`}>
-                            <Calendar className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                            <span>
-                                Entrega {new Date(prazoFinal.includes('T') ? prazoFinal : `${prazoFinal}T12:00:00`).toLocaleDateString('pt-BR')}
-                                {isOverdue && ' (Atrasada)'}
-                                {isDueToday && ' (Hoje)'}
-                            </span>
+                {/* Infos operacionais compactas */}
+                <div className="space-y-1 text-[11.5px] text-[#7B808F]">
+                    {(prazoFinal || temposPrev.estimadas > 0) && (
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                            {prazoFinal ? (
+                                <span className={`flex items-center gap-1.5 truncate ${isOverdue ? 'text-[#C85558] font-semibold' : isDueToday ? 'text-[#C99A4A] font-semibold' : ''}`}>
+                                    <Calendar className="w-3 h-3 shrink-0 opacity-75" />
+                                    <span className="truncate">
+                                        {new Date(prazoFinal.includes('T') ? prazoFinal : `${prazoFinal}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                                        {isOverdue ? ' · Atrasada' : isDueToday ? ' · Hoje' : ''}
+                                    </span>
+                                </span>
+                            ) : <span />}
+                            {temposPrev.estimadas > 0 && (
+                                <span className="shrink-0 font-['IBM_Plex_Mono'] text-[10.5px] text-[#7B808F]" title={`Previsto: ${formatarHoras(temposPrev.setupEst)} setup · ${formatarHoras(temposPrev.corteEst)} corte`}>
+                                    Prev. {formatarHoras(temposPrev.estimadas)}
+                                </span>
+                            )}
                         </div>
                     )}
 
-                    {maquina && (
-                        <div className="flex items-center gap-2">
-                            <Monitor className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                            <span className="truncate">{maquina}</span>
-                        </div>
-                    )}
-                    {temposPrev.estimadas > 0 && (
-                        <div className="flex items-start gap-2 min-w-0">
-                            <Clock className="w-3.5 h-3.5 shrink-0 opacity-70 mt-0.5" />
-                            <span className="min-w-0 leading-snug">
-                                Prev. {formatarHoras(temposPrev.setupEst)} setup
-                                <span className="text-[#565B68]"> · </span>
-                                {formatarHoras(temposPrev.corteEst)} corte
+                    {(maquina || operador) && (
+                        <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
+                            {maquina ? <Monitor className="w-3 h-3 shrink-0 opacity-70" /> : <User className="w-3 h-3 shrink-0 opacity-70" />}
+                            <span className="truncate">
+                                {[maquina, operador].filter(Boolean).join(' · ')}
                             </span>
-                        </div>
-                    )}
-
-                    {operador && (
-                        <div className="flex items-center gap-2">
-                            <User className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                            <span className="truncate">{operador}</span>
                         </div>
                     )}
 
                     {!(columnId === 'aFazer' || columnId === 'concluido') && (
-                        <div className="flex items-center justify-between gap-1.5 pt-1 text-[11px] text-[#565B68] font-['IBM_Plex_Mono']">
-                            <span className="flex items-center gap-1.5 min-w-0 truncate">
-                                <Clock className="w-3 h-3 shrink-0" />
-                                Tempo na etapa: {formatarHoras(calcularTempoFaseAtual(data, status, nowMs))}
+                        <div className="flex items-center justify-between gap-1.5 pt-0.5 text-[11px] text-[#9DA2AE] font-['IBM_Plex_Mono']">
+                            <span className="flex items-center gap-1 min-w-0 truncate" title="Tempo decorrido nesta etapa">
+                                <Clock className="w-3 h-3 shrink-0 text-[#565B68]" />
+                                <span className="truncate">{formatarHoras(calcularTempoFaseAtual(data, status, nowMs))}</span>
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                                 {columnId === 'emCorte' && osSetor !== 'EXTERNO' && (
@@ -479,15 +456,15 @@ const Card = ({
                     )}
                 </div>
 
-                {/* Alerta de Pausa */}
+                {/* Alerta de Pausa compacto */}
                 {isPausadoFinal && (
-                    <div className="mb-3 p-2.5 bg-[rgba(201,154,74,0.1)] border-l-2 border-[#C99A4A] rounded-r-[6px] text-xs">
-                        <div className="flex items-center gap-1.5 text-[#C99A4A] font-semibold text-[11px] uppercase tracking-wider mb-0.5">
-                            <AlertCircle className="w-3 h-3" />
-                            <span>Pausa: {data.motivo_pausa || 'Não informado'}</span>
+                    <div className="px-2 py-1.5 bg-[rgba(201,154,74,0.1)] border-l-2 border-[#C99A4A] rounded-r-[6px]">
+                        <div className="flex items-center gap-1.5 text-[#C99A4A] font-semibold text-[10.5px] uppercase tracking-wider truncate">
+                            <AlertCircle className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{data.motivo_pausa || 'Pausado'}</span>
                         </div>
-                        {(data.observacao_pausa) && (
-                            <p className="text-[10px] text-[#9DA2AE] italic leading-tight mt-1">
+                        {data.observacao_pausa && (
+                            <p className="text-[10px] text-[#9DA2AE] italic truncate mt-0.5" title={observacaoLegivel(data.observacao_pausa, maquinas)}>
                                 "{observacaoLegivel(data.observacao_pausa, maquinas)}"
                             </p>
                         )}
@@ -497,7 +474,7 @@ const Card = ({
                 {/* Link do Desenho (se houver) */}
                 {linkFinal && (
                     <div
-                        className="flex items-center justify-between bg-[#111318] border border-[#262A33] rounded-[6px] px-2.5 py-1.5 mb-3 text-[11px] font-['IBM_Plex_Mono'] text-[#7B808F] hover:text-[#E7E9ED] cursor-pointer transition-colors"
+                        className="flex items-center justify-between bg-[#111318] border border-[#262A33] rounded-[6px] px-2 py-1 text-[10.5px] font-['IBM_Plex_Mono'] text-[#7B808F] hover:text-[#E7E9ED] cursor-pointer transition-colors"
                         onClick={(e) => {
                             e.stopPropagation();
                             navigator.clipboard.writeText(linkFinal);
