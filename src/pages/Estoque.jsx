@@ -99,7 +99,8 @@ export default function Estoque() {
         return lista.filter((m) => (m.setor || m.tipo || 'CNC') === effectiveSector);
     }, [maquinas, isProgrammerLocked, effectiveSector]);
 
-    // Filtros
+    // Abas e filtros
+    const [abaAtiva, setAbaAtiva] = useState('estoque');
     const [setorFiltro, setSetorFiltro] = useState('TUDO');
     const [somenteBaixo, setSomenteBaixo] = useState(false);
     const [busca, setBusca] = useState('');
@@ -296,6 +297,10 @@ export default function Estoque() {
     };
 
     const handleConfirmDelete = async (itemId) => {
+        if (itemBloqueioDeletar) {
+            setItemParaDeletar(null);
+            return;
+        }
         setErro('');
         try {
             await removeEstoqueItem(itemId);
@@ -514,30 +519,43 @@ export default function Estoque() {
         return `${formatarQtdEstoque(saldo, un)} ${formatarUnidadeEstoque(un, saldo)}`;
     }, [itemObjDeletar]);
 
+    const itemBloqueioDeletar = useMemo(() => {
+        if (!itemObjDeletar) return '';
+        const abertos = (historicoConsumiveis || []).filter((log) => {
+            if (log.dataFim) return false;
+            const idLog = log.estoqueItemId || log.estoque_item_id;
+            if (idLog) return idLog === itemObjDeletar.id;
+            return normalizarTextoEstoque(log.itemNome || log.item_nome) === normalizarTextoEstoque(itemObjDeletar.nome);
+        });
+        if (!abertos.length) return '';
+        const nomesMaq = [...new Set(abertos.map((l) => maqPorId.get(l.maquinaId)?.nome || l.maquinaNome || 'Máquina'))];
+        return `Este insumo está com ciclo aberto em uso em: ${nomesMaq.join(', ')}. Registre a troca para encerrar o ciclo antes de excluir.`;
+    }, [itemObjDeletar, historicoConsumiveis, maqPorId]);
+
     const inputCls = 'w-full px-3 py-2 border border-[#262A33] rounded-lg focus:outline-none focus:border-[#D97D3D] text-[#E7E9ED] text-sm font-medium bg-[#111318] placeholder-[#565B68] transition-colors';
     const labelCls = 'block text-xs font-semibold uppercase tracking-wider text-[#7B808F] mb-1.5';
 
     return (
         <div className="flex flex-col gap-4 pb-10">
-            {/* 1. Cabeçalho padrão MES */}
+            {/* 1. Cabeçalho limpo com CTA contextual */}
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
                 <div>
                     <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Insumos</h1>
-                    <p className="text-xs text-[#7B808F] mt-1">
-                        Controle de saldo por setor, rendimento real em horas de corte e auditoria de trocas e movimentações.
+                    <p className="text-xs text-[#7B808F] mt-0.5">
+                        {kpis.totalItens} {kpis.totalItens === 1 ? 'item cadastrado' : 'itens cadastrados'} · {kpis.trocas30d} {kpis.trocas30d === 1 ? 'troca' : 'trocas'} nos últimos 30 dias
                     </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    <button
-                        type="button"
-                        onClick={() => abrirModalTroca()}
-                        className={isAdmin
-                            ? 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] bg-[#181B22] hover:bg-[#1F232B] text-[#E7E9ED] text-xs font-semibold cursor-pointer transition-colors'
-                            : 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors'}
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isAdmin ? 'text-[#D97D3D]' : ''}`} /> Registrar troca
-                    </button>
-                    {isAdmin && (
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    {abaAtiva === 'trocas' ? (
+                        <button
+                            type="button"
+                            onClick={() => abrirModalTroca()}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
+                            title="Registrar troca com máquina parada (fora de O.S.)"
+                        >
+                            <RefreshCw className="w-3.5 h-3.5" /> Registrar troca avulsa
+                        </button>
+                    ) : isAdmin ? (
                         <button
                             type="button"
                             onClick={abrirModalNovo}
@@ -545,7 +563,7 @@ export default function Estoque() {
                         >
                             <Plus className="w-4 h-4" /> Novo insumo
                         </button>
-                    )}
+                    ) : null}
                 </div>
             </div>
 
@@ -555,438 +573,587 @@ export default function Estoque() {
                 </div>
             )}
 
-            {/* 2. Filtro de Setor */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                {isProgrammerLocked ? (
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[7px] border border-[#262A33] bg-[#181B22] text-xs font-medium text-[#E7E9ED]">
-                        <Lock className="w-3.5 h-3.5 text-[#D97D3D] shrink-0" />
-                        <span>Setor: <strong>{labelSetorCompleto(effectiveSector)}</strong></span>
-                    </div>
-                ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                        <button
-                            type="button"
-                            onClick={() => setSetorFiltro('TUDO')}
-                            className={`px-2.5 py-1.5 rounded-[6px] text-xs font-medium border cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-                                setorFiltro === 'TUDO'
-                                    ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)] font-semibold'
-                                    : 'border-[#262A33] text-[#7B808F] bg-[#181B22] hover:text-[#E7E9ED]'
-                            }`}
-                        >
-                            <span>Todos</span>
-                            <span className="text-[10px] font-mono opacity-80">{contagemPorSetor.TUDO || 0}</span>
-                        </button>
-                        {setoresPills.map((s) => {
-                            const ativo = setorFiltro === s.id;
-                            return (
-                                <button
-                                    key={s.id}
-                                    type="button"
-                                    onClick={() => setSetorFiltro(s.id)}
-                                    className={`px-2.5 py-1.5 rounded-[6px] text-xs font-medium border cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-                                        ativo
-                                            ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)] font-semibold'
-                                            : 'border-[#262A33] text-[#7B808F] bg-[#181B22] hover:text-[#E7E9ED]'
-                                    }`}
-                                >
-                                    <span>{s.curto}</span>
-                                    <span className="text-[10px] font-mono opacity-80">{contagemPorSetor[s.id] || 0}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
-
-            {/* 3. Faixa densa de KPIs (apenas números objetivos e consistentes com a tela) */}
-            <div className="kpi-strip">
-                <div className="kpi-cell">
-                    <div className="kpi-label">
-                        <Package className="w-3 h-3" /> Insumos cadastrados
-                    </div>
-                    <div className="kpi-value">{kpis.totalItens}</div>
-                    <div className="kpi-sub">
-                        {kpis.itensOk} com saldo acima do mínimo
-                    </div>
+            {/* 2. Filtro de setor logo abaixo do título (padrão segmentado) */}
+            {isProgrammerLocked ? (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-[#262A33] bg-[#181B22] text-xs font-medium text-[#E7E9ED] self-start">
+                    <Lock className="w-3.5 h-3.5 text-[#D97D3D] shrink-0" />
+                    <span>Setor: <strong>{labelSetorCompleto(effectiveSector)}</strong></span>
                 </div>
+            ) : setoresPills.length > 1 && (
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
+                    <button
+                        type="button"
+                        onClick={() => setSetorFiltro('TUDO')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            setorFiltro === 'TUDO'
+                                ? 'bg-[#D97D3D] text-[#111318]'
+                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                        }`}
+                    >
+                        <span>Todos</span>
+                        <span className={`text-[10px] font-mono ${setorFiltro === 'TUDO' ? 'opacity-80' : 'text-[#565B68]'}`}>
+                            {contagemPorSetor.TUDO || 0}
+                        </span>
+                    </button>
+                    {setoresPills.map((s) => {
+                        const ativo = setorFiltro === s.id;
+                        return (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => setSetorFiltro(s.id)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                    ativo
+                                        ? 'bg-[#D97D3D] text-[#111318]'
+                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                }`}
+                            >
+                                <span>{s.curto}</span>
+                                <span className={`text-[10px] font-mono ${ativo ? 'opacity-80' : 'text-[#565B68]'}`}>
+                                    {contagemPorSetor[s.id] || 0}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
+            {/* 3. KPIs compactos (padrão Ferramental) */}
+            <div className={`grid grid-cols-2 ${isAdmin && kpis.temAlgumCusto ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2.5`}>
+                <button
+                    type="button"
+                    onClick={() => { setAbaAtiva('estoque'); setSomenteBaixo(false); }}
+                    className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
+                >
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
+                        <Package className="w-3 h-3" /> Itens cadastrados
+                    </div>
+                    <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{kpis.totalItens}</div>
+                    <div className="text-[10.5px] text-[#565B68] mt-0.5">
+                        {kpis.itensOk} acima do mínimo
+                    </div>
+                </button>
 
                 <button
                     type="button"
-                    onClick={() => setSomenteBaixo((prev) => !prev)}
-                    className={`kpi-cell text-left cursor-pointer transition-colors hover:bg-[#1F232B]/50 ${
-                        somenteBaixo ? 'bg-[rgba(200,85,88,0.08)]' : ''
+                    onClick={() => { setAbaAtiva('estoque'); setSomenteBaixo((prev) => !prev); }}
+                    className={`text-left rounded-[10px] border px-3.5 py-3 cursor-pointer transition-colors ${
+                        somenteBaixo
+                            ? 'border-[#C85558] bg-[rgba(200,85,88,0.12)]'
+                            : totalPrecisaPedir > 0
+                                ? 'border-[#C85558]/40 bg-[rgba(200,85,88,0.06)] hover:border-[#C85558]'
+                                : 'border-[#262A33] bg-[#181B22] hover:border-[#333844]'
                     }`}
-                    title="Clique para filtrar somente itens abaixo do mínimo"
+                    title="Clique para filtrar itens abaixo do mínimo"
                 >
-                    <div className="kpi-label">
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
                         <AlertTriangle className="w-3 h-3" /> Abaixo do mínimo
                     </div>
-                    <div className={`kpi-value ${totalPrecisaPedir > 0 ? 'alert' : 'ok'}`}>
+                    <div className={`mt-1 text-xl font-mono font-semibold ${totalPrecisaPedir > 0 ? 'text-[#C85558]' : 'text-[#4A9D74]'}`}>
                         {totalPrecisaPedir}
                     </div>
-                    <div className="kpi-sub">
+                    <div className="text-[10.5px] text-[#565B68] mt-0.5">
                         {somenteBaixo
-                            ? 'Filtro ativo · clique para mostrar todos'
+                            ? 'Filtro ativo · clique para limpar'
                             : totalPrecisaPedir > 0
                                 ? 'Clique para listar itens a comprar'
                                 : 'Nenhum insumo precisando de compra'}
                     </div>
                 </button>
 
-                <div className="kpi-cell">
-                    <div className="kpi-label">
+                <button
+                    type="button"
+                    onClick={() => setAbaAtiva('trocas')}
+                    className={`text-left rounded-[10px] border px-3.5 py-3 cursor-pointer transition-colors ${
+                        abaAtiva === 'trocas'
+                            ? 'border-[#D97D3D]/50 bg-[rgba(217,125,61,0.06)]'
+                            : 'border-[#262A33] bg-[#181B22] hover:border-[#333844]'
+                    }`}
+                >
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
                         <RefreshCw className="w-3 h-3" /> Trocas nas máquinas (30d)
                     </div>
-                    <div className="kpi-value">{kpis.trocas30d}</div>
-                    <div className="kpi-sub">
+                    <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{kpis.trocas30d}</div>
+                    <div className="text-[10.5px] text-[#565B68] mt-0.5">
                         {kpis.trocas30d > 0
-                            ? `Em ${kpis.qtdMaquinasComTroca} máquina(s) nos últimos 30 dias`
-                            : 'Nenhuma troca registrada nos últimos 30 dias'}
+                            ? `Em ${kpis.qtdMaquinasComTroca} máquina(s)`
+                            : 'Nenhuma troca nos últimos 30 dias'}
                     </div>
-                </div>
+                </button>
 
                 {isAdmin && kpis.temAlgumCusto && (
-                    <div className="kpi-cell">
-                        <div className="kpi-label">
+                    <div className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] px-3.5 py-3">
+                        <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
                             <DollarSign className="w-3 h-3" /> Valor em estoque
                         </div>
-                        <div className="kpi-value">{formatarMoedaBRL(kpis.valorEstoque)}</div>
-                        <div className="kpi-sub">
-                            Soma de saldo × custo unitário informado
-                            {kpis.itensSemCusto > 0 ? ` · ${kpis.itensSemCusto} item(ns) sem custo não entram` : ''}
+                        <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{formatarMoedaBRL(kpis.valorEstoque)}</div>
+                        <div className="text-[10.5px] text-[#565B68] mt-0.5">
+                            {kpis.itensSemCusto > 0 ? `${kpis.itensSemCusto} item(ns) sem custo` : 'Todos os itens precificados'}
                         </div>
                     </div>
                 )}
             </div>
 
-            {/* 4. Catálogo / Saldos de Insumos com contexto operacional */}
-            <section className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
-                <div className="px-4 py-3 border-b border-[#262A33] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9DA2AE]">
-                            Saldos & Consumo ({insumosFiltrados.length})
-                        </h2>
-                    </div>
-                    <div className="relative w-full sm:w-72">
+            {/* 4. Barra de abas + busca */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
+                    {[
+                        { id: 'estoque', label: 'Estoque', count: insumosDoSetor.length, icon: Package },
+                        { id: 'trocas', label: 'Trocas & Duração', count: ciclosFiltrados.length, icon: RefreshCw },
+                        { id: 'movimentacoes', label: 'Movimentações', count: movimentacoesInsumos.length, icon: History },
+                    ].map((tab) => {
+                        const Icon = tab.icon;
+                        const ativo = abaAtiva === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setAbaAtiva(tab.id)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                    ativo
+                                        ? 'bg-[#D97D3D] text-[#111318]'
+                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                }`}
+                            >
+                                <Icon className="w-3.5 h-3.5" />
+                                <span>{tab.label}</span>
+                                <span className={`text-[10px] font-mono ${ativo ? 'opacity-80' : 'text-[#565B68]'}`}>
+                                    {tab.count}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {abaAtiva === 'estoque' && (
+                    <div className="relative w-full sm:w-64">
                         <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             type="search"
                             value={busca}
                             onChange={(e) => setBusca(e.target.value)}
-                            placeholder="Buscar insumo ou especificação..."
-                            className="w-full pl-8 pr-3 py-1.5 bg-[#111318] border border-[#262A33] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]"
+                            placeholder="Buscar insumo..."
+                            className="w-full pl-8 pr-3 py-1.5 bg-[#181B22] border border-[#262A33] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]"
                         />
                     </div>
-                </div>
-
-                {insumosFiltrados.length === 0 ? (
-                    <div className="py-12 px-4 text-center space-y-2.5">
-                        <Package className="w-8 h-8 text-[#565B68] mx-auto" />
-                        <p className="text-sm font-medium text-[#7B808F]">
-                            {somenteBaixo
-                                ? 'Nenhum insumo abaixo do mínimo neste filtro.'
-                                : 'Nenhum insumo cadastrado neste filtro.'}
-                        </p>
-                        {!somenteBaixo && isAdmin && (
-                            <button
-                                type="button"
-                                onClick={abrirModalNovo}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer"
-                            >
-                                <Plus className="w-4 h-4" /> Cadastrar primeiro insumo
-                            </button>
-                        )}
-                    </div>
-                ) : (
-                    <div className="divide-y divide-[#262A33]">
-                        {insumosFiltrados.map((item) => {
-                            const baixo = precisaPedirEstoque(item);
-                            const un = unidadeEstoque(item);
-                            const saldo = qtdEstoque(item);
-                            const min = alertaEstoque(item);
-                            const custo = custoUnitarioEstoque(item);
-                            const equivTexto = equivalenteEmbalagemTexto(item);
-                            const met = metricasPorItem.get(item.id);
-                            const mediaItemH = met && met.ciclosComHoras > 0 ? met.horasAcum / met.ciclosComHoras : null;
-                            const ultTroca = met?.ultimaTroca?.log || null;
-                            const ultMaq = ultTroca?.maquinaId ? maqPorId.get(ultTroca.maquinaId)?.nome : null;
-
-                            return (
-                                <div
-                                    key={item.id}
-                                    className={`px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-[#1F232B]/40 transition-colors ${
-                                        baixo ? 'border-l-2 border-l-[#C85558]' : ''
-                                    }`}
-                                >
-                                    <div className="min-w-0 flex-1 space-y-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-semibold text-sm text-[#E7E9ED]">{item.nome}</span>
-                                            <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-[5px] border shrink-0 ${badgeSetorCls(item.setor)}`}>
-                                                {labelSetorEstoque(item.setor)}
-                                            </span>
-                                            {item.especificacao && (
-                                                <span className="text-[11px] px-2 py-0.5 rounded-[5px] bg-[#111318] border border-[#262A33] text-[#9DA2AE]">
-                                                    {item.especificacao}
-                                                </span>
-                                            )}
-                                            {baixo ? (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-[5px] border border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]">
-                                                    <AlertTriangle className="w-3 h-3" /> Precisa pedir
-                                                </span>
-                                            ) : (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#4A9D74]">
-                                                    <CheckCircle2 className="w-3 h-3" /> OK
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        {/* Linha de inteligência operacional do item */}
-                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#7B808F]">
-                                            <span>
-                                                Mínimo: <strong className="text-[#9DA2AE] font-mono">{formatarQtdEstoque(min, un)} {formatarUnidadeEstoque(un, min)}</strong>
-                                            </span>
-                                            {met && met.saidas30dCount > 0 && (
-                                                <span>
-                                                    · Consumo 30d:{' '}
-                                                    <strong className="text-[#E7E9ED] font-mono">
-                                                        {formatarQtdEstoque(met.saidas30dQtd, un)} {formatarUnidadeEstoque(un, met.saidas30dQtd)}
-                                                    </strong>
-                                                </span>
-                                            )}
-                                            {mediaItemH != null && (
-                                                <span>
-                                                    · Rendimento:{' '}
-                                                    <strong className="text-[#D97D3D] font-mono">
-                                                        ~{formatarHoras(mediaItemH)} corte/troca
-                                                    </strong>
-                                                </span>
-                                            )}
-                                            {ultTroca && (
-                                                <span>
-                                                    · Última troca: {String(formatarDataBR(ultTroca.dataInstalacao)).split(',')[0]}
-                                                    {ultMaq ? ` (${ultMaq})` : ''}
-                                                </span>
-                                            )}
-                                            {isAdmin && custo != null && (
-                                                <span>
-                                                    · {formatarMoedaBRL(custo)}/{un}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-center justify-between lg:justify-end gap-4 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#262A33]">
-                                        <div className="lg:text-right min-w-[96px]">
-                                            <div className="flex items-baseline gap-1.5 lg:justify-end">
-                                                <span className={`text-xl font-bold tabular-nums font-mono ${baixo ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
-                                                    {formatarQtdEstoque(saldo, un)}
-                                                </span>
-                                                <span className="text-xs font-medium text-[#7B808F]">{formatarUnidadeEstoque(un, saldo)}</span>
-                                            </div>
-                                            {equivTexto ? (
-                                                <p className="text-[10.5px] font-mono text-[#7B808F]">≈ {equivTexto} total</p>
-                                            ) : (isAdmin && custo != null && saldo > 0 ? (
-                                                <p className="text-[10.5px] font-mono text-[#7B808F]">{formatarMoedaBRL(saldo * custo)}</p>
-                                            ) : null)}
-                                        </div>
-
-                                        <div className="flex items-center gap-1.5">
-                                            {isAdmin ? (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setMovimentacao({ item, tipo: 'entrada' })}
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.08)] hover:bg-[rgba(74,157,116,0.16)] text-[#4A9D74] text-xs font-semibold transition-colors cursor-pointer"
-                                                        title="Dar entrada (compra, reposição)"
-                                                    >
-                                                        <ArrowDownCircle className="w-3.5 h-3.5" />
-                                                        <span>Entrada</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setMovimentacao({ item, tipo: 'ajuste' })}
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#333844] bg-[#111318] hover:border-[#D97D3D] text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium transition-colors cursor-pointer"
-                                                        title="Saída manual ou ajustar contagem física"
-                                                    >
-                                                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                                                        <span className="hidden sm:inline">Ajustar</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setItemParaEditar(item)}
-                                                        className="bg-[#111318] hover:bg-[#1F232B] text-[#7B808F] hover:text-[#D97D3D] p-2 rounded-[7px] border border-[#333844] transition-colors cursor-pointer"
-                                                        title="Editar nome, embalagem, custo ou mínimo"
-                                                    >
-                                                        <Pencil className="w-3.5 h-3.5" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setItemParaDeletar(item.id)}
-                                                        className="bg-[#111318] hover:bg-[rgba(200,85,88,0.1)] text-[#C85558]/70 hover:text-[#C85558] p-2 rounded-[7px] border border-[#262A33] hover:border-[#C85558]/40 transition-colors cursor-pointer"
-                                                        title="Excluir insumo"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    disabled={saldo <= 0}
-                                                    onClick={() => abrirModalTroca('', item.id)}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-[#333844] bg-[#111318] hover:border-[#D97D3D] text-xs font-semibold text-[#E7E9ED] disabled:opacity-40 cursor-pointer transition-colors"
-                                                    title="Registrar troca deste insumo na máquina"
-                                                >
-                                                    <RefreshCw className="w-3.5 h-3.5 text-[#D97D3D]" />
-                                                    <span>Trocar</span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
                 )}
-            </section>
-
-            {/* 5. Gráficos analíticos de Insumos (visíveis na própria página) */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <InsumosLifeChart setorFilter={setorParaGraficos} compact />
-                <MachineConsumptionChart periodo="30d" setorFilter={setorParaGraficos} compact />
             </div>
 
-            {/* 6. Histórico operacional aberto: Ciclos de troca & Livro de Auditoria */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {/* Ciclos nas máquinas */}
-                <section className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden flex flex-col">
-                    <div className="px-4 py-3 border-b border-[#262A33] flex items-center justify-between gap-2">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9DA2AE] flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-[#D97D3D]" />
-                            Ciclos de troca nas máquinas ({ciclosFiltrados.length})
-                        </h3>
-                        <span className="text-[11px] text-[#7B808F]">Duração real em corte</span>
-                    </div>
-                    <div className="p-3.5 space-y-2 max-h-[380px] overflow-y-auto custom-scrollbar">
-                        {ciclosFiltrados.length === 0 ? (
-                            <p className="text-xs text-[#565B68] border border-dashed border-[#333844] rounded-[8px] py-8 text-center">
-                                Nenhuma troca registrada nas máquinas neste filtro.
+            {/* ABA 1: ESTOQUE DE INSUMOS */}
+            {abaAtiva === 'estoque' && (
+                <section className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
+                    {insumosFiltrados.length === 0 ? (
+                        <div className="py-12 px-4 text-center space-y-2.5">
+                            <Package className="w-8 h-8 text-[#565B68] mx-auto" />
+                            <p className="text-sm font-medium text-[#7B808F]">
+                                {somenteBaixo
+                                    ? 'Nenhum insumo abaixo do mínimo neste filtro.'
+                                    : 'Nenhum insumo cadastrado neste filtro.'}
                             </p>
-                        ) : (
-                            ciclosFiltrados.slice(0, 25).map((log) => {
-                                const isEmUso = !log.dataFim;
-                                const horasReais = Number(log.horasProduzidasSimuladas ?? log.horas_produzidas ?? 0);
-                                const maq = maqPorId.get(log.maquinaId);
-                                const itemVinculado = log.estoqueItemId ? itemPorId.get(log.estoqueItemId) : null;
-                                const nomeExibido = itemVinculado?.nome || log.itemNome;
-                                const unCiclo = unidadeEstoque(itemVinculado);
-                                const qtdCiclo = Number(log.quantidade || 1);
-
-                                return (
-                                    <div
-                                        key={log.id}
-                                        className={`p-3 border rounded-[8px] ${
-                                            isEmUso
-                                                ? 'bg-[#111318] border-[#4A9D74]/30'
-                                                : 'bg-[#111318] border-[#262A33]'
-                                        }`}
-                                    >
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div className="min-w-0">
-                                                <p className="text-xs font-semibold text-[#E7E9ED] truncate">
-                                                    {nomeExibido}
-                                                    {qtdCiclo !== 1 && (
-                                                        <span className="text-[#9DA2AE] font-mono font-normal">
-                                                            {' '}({formatarQtdEstoque(qtdCiclo, unCiclo)} {formatarUnidadeEstoque(unCiclo, qtdCiclo)})
+                            {!somenteBaixo && isAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={abrirModalNovo}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer"
+                                >
+                                    <Plus className="w-4 h-4" /> Cadastrar primeiro insumo
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        <>
+                            {/* Mobile */}
+                            <div className="md:hidden divide-y divide-[#262A33]">
+                                {insumosFiltrados.map((item) => {
+                                    const baixo = precisaPedirEstoque(item);
+                                    const un = unidadeEstoque(item);
+                                    const saldo = qtdEstoque(item);
+                                    const min = alertaEstoque(item);
+                                    const met = metricasPorItem.get(item.id);
+                                    const mediaItemH = met && met.ciclosComHoras > 0 ? met.horasAcum / met.ciclosComHoras : null;
+                                    return (
+                                        <div key={item.id} className={`p-3.5 space-y-2.5 ${baixo ? 'border-l-2 border-l-[#C85558]' : ''}`}>
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="font-semibold text-sm text-[#E7E9ED] truncate">{item.nome}</div>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                        <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border ${badgeSetorCls(item.setor)}`}>
+                                                            {labelSetorEstoque(item.setor)}
                                                         </span>
-                                                    )}
-                                                </p>
-                                                <p className="text-[11px] text-[#7B808F] mt-0.5">
-                                                    <strong className="text-[#9DA2AE] font-medium">
-                                                        {maq ? maq.nome : (log.maquinaNome || 'Máquina')}
-                                                    </strong>
-                                                    {log.operadorNome && ` · ${log.operadorNome}`}
-                                                </p>
+                                                        {mediaItemH != null && (
+                                                            <span className="text-[10.5px] font-mono text-[#D97D3D]" title="Média de horas de corte na máquina entre uma troca e outra">
+                                                                ~{formatarHoras(mediaItemH)} de corte
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="text-right shrink-0">
+                                                    <div className={`font-mono text-base font-bold ${baixo ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
+                                                        {formatarQtdEstoque(saldo, un)} <span className="text-xs font-normal text-[#7B808F]">{formatarUnidadeEstoque(un, saldo)}</span>
+                                                    </div>
+                                                    <div className="text-[10.5px] text-[#7B808F] font-mono">mín. {formatarQtdEstoque(min, un)}</div>
+                                                </div>
                                             </div>
-                                            {isEmUso ? (
-                                                <span className="bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border border-[#4A9D74]/30 text-[10px] font-semibold px-2 py-0.5 rounded uppercase shrink-0">
-                                                    Ciclo aberto
-                                                </span>
-                                            ) : (
-                                                <span className="text-xs font-mono font-semibold text-[#D97D3D] shrink-0">
-                                                    {horasReais > 0 ? `${formatarHoras(horasReais)} corte` : '0h corte'}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-[11px] text-[#565B68] mt-1.5">
-                                            Início: {formatarDataBR(log.dataInstalacao)}
-                                            {log.dataFim && ` → Fim: ${formatarDataBR(log.dataFim)}`}
-                                        </p>
-                                        {log.observacao && (
-                                            <p className="text-[11px] text-[#7B808F] mt-1 italic">{log.observacao}</p>
-                                        )}
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
-                </section>
-
-                {/* Livro de Movimentações / Auditoria */}
-                <section className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden flex flex-col">
-                    <div className="px-4 py-3 border-b border-[#262A33] flex items-center justify-between gap-2">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9DA2AE] flex items-center gap-1.5">
-                            <History className="w-3.5 h-3.5 text-[#9DA2AE]" />
-                            Auditoria de entradas e saídas ({movimentacoesInsumos.length})
-                        </h3>
-                        <span className="text-[11px] text-[#7B808F]">Quem, o quê e quando</span>
-                    </div>
-                    <div className="p-3.5 space-y-2 max-h-[380px] overflow-y-auto custom-scrollbar">
-                        {movimentacoesInsumos.length === 0 ? (
-                            <p className="text-xs text-[#565B68] border border-dashed border-[#333844] rounded-[8px] py-8 text-center">
-                                Nenhuma movimentação registrada neste filtro.
-                            </p>
-                        ) : (
-                            movimentacoesInsumos.slice(0, 30).map((mov) => {
-                                const entrada = mov.tipo === 'entrada';
-                                const itemVinc = itemPorId.get(mov.estoque_item_id);
-                                const un = unidadeEstoque(itemVinc);
-                                const nomeAtual = itemVinc?.nome || mov.item_nome;
-
-                                return (
-                                    <div key={mov.id} className="flex items-start gap-2.5 p-3 bg-[#111318] border border-[#262A33] rounded-[8px]">
-                                        {entrada
-                                            ? <ArrowDownCircle className="w-4 h-4 text-kanban-green shrink-0 mt-0.5" />
-                                            : <ArrowUpCircle className="w-4 h-4 text-[#C85558] shrink-0 mt-0.5" />}
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-xs font-semibold text-[#E7E9ED]">
-                                                <span className={entrada ? 'text-kanban-green font-mono' : 'text-[#C85558] font-mono'}>
-                                                    {entrada ? '+' : '−'}{formatarQtdEstoque(mov.quantidade, un)} {formatarUnidadeEstoque(un, mov.quantidade)}
-                                                </span>
-                                                {' · '}{nomeAtual}
-                                                {mov.quantidade_resultante != null && (
-                                                    <span className="text-[#565B68] font-normal">
-                                                        {' '}· saldo {formatarQtdEstoque(mov.quantidade_resultante, un)} {formatarUnidadeEstoque(un, mov.quantidade_resultante)}
-                                                    </span>
+                                            <div className="flex items-center justify-end gap-1.5 pt-1">
+                                                {isAdmin ? (
+                                                    <>
+                                                        <button type="button" onClick={() => setMovimentacao({ item, tipo: 'entrada' })} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.08)] text-[#4A9D74] text-xs font-semibold cursor-pointer">
+                                                            <ArrowDownCircle className="w-3.5 h-3.5" /> Entrada
+                                                        </button>
+                                                        <button type="button" onClick={() => setMovimentacao({ item, tipo: 'ajuste' })} className="p-1.5 rounded-[6px] border border-[#333844] bg-[#111318] text-[#9DA2AE] cursor-pointer" title="Ajustar contagem / saída manual">
+                                                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button type="button" onClick={() => setItemParaEditar(item)} className="p-1.5 rounded-[6px] border border-[#333844] bg-[#111318] text-[#7B808F] cursor-pointer" title="Editar">
+                                                            <Pencil className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button type="button" onClick={() => setItemParaDeletar(item.id)} className="p-1.5 rounded-[6px] border border-[#262A33] bg-[#111318] text-[#C85558] cursor-pointer" title="Excluir">
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <button type="button" disabled={saldo <= 0} onClick={() => abrirModalTroca('', item.id)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-[#333844] bg-[#111318] text-xs font-semibold text-[#E7E9ED] disabled:opacity-40 cursor-pointer">
+                                                        <RefreshCw className="w-3.5 h-3.5 text-[#D97D3D]" /> Trocar
+                                                    </button>
                                                 )}
-                                            </p>
-                                            <p className="text-[11px] text-[#7B808F] mt-0.5">
-                                                {mov.motivo}
-                                                {mov.operador_nome && <> · <strong className="text-[#9DA2AE] font-medium">{mov.operador_nome}</strong></>}
-                                                <span className="text-[#565B68]">
-                                                    {' '}· {formatarDataBR(mov.created_at)}
-                                                </span>
-                                            </p>
-                                            {mov.observacao && (
-                                                <p className="text-[11px] text-[#565B68] mt-0.5 italic">{mov.observacao}</p>
-                                            )}
+                                            </div>
                                         </div>
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Desktop — Tabela padronizada */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="w-full text-[13px] text-left">
+                                    <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                        <tr>
+                                            <th className="px-4 py-2.5 font-semibold">Insumo</th>
+                                            <th className="px-4 py-2.5 font-semibold">Setor</th>
+                                            <th className="px-4 py-2.5 font-semibold">Situação</th>
+                                            <th className="px-4 py-2.5 font-semibold">Estoque / Mín.</th>
+                                            <th className="px-4 py-2.5 font-semibold">Consumo (30d)</th>
+                                            <th className="px-4 py-2.5 font-semibold" title="Média de horas de corte na máquina entre uma troca e outra">Duração média</th>
+                                            <th className="px-4 py-2.5 font-semibold">Última troca</th>
+                                            {isAdmin && kpis.temAlgumCusto && (
+                                                <th className="px-4 py-2.5 font-semibold">Custo unit.</th>
+                                            )}
+                                            <th className="px-4 py-2.5 font-semibold text-right">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#262A33]">
+                                        {insumosFiltrados.map((item) => {
+                                            const baixo = precisaPedirEstoque(item);
+                                            const un = unidadeEstoque(item);
+                                            const saldo = qtdEstoque(item);
+                                            const min = alertaEstoque(item);
+                                            const custo = custoUnitarioEstoque(item);
+                                            const equivTexto = equivalenteEmbalagemTexto(item);
+                                            const met = metricasPorItem.get(item.id);
+                                            const saidas30d = met?.saidas30dQtd || 0;
+                                            const mediaItemH = met && met.ciclosComHoras > 0 ? met.horasAcum / met.ciclosComHoras : null;
+                                            const ultTroca = met?.ultimaTroca?.log || null;
+                                            const ultMaq = ultTroca?.maquinaId ? maqPorId.get(ultTroca.maquinaId)?.nome : null;
+
+                                            return (
+                                                <tr
+                                                    key={item.id}
+                                                    className={`hover:bg-[#1F232B]/70 transition-colors ${baixo ? 'bg-[rgba(200,85,88,0.04)]' : ''}`}
+                                                >
+                                                    <td className="px-4 py-2.5">
+                                                        <div className="font-semibold text-[#E7E9ED]">{item.nome}</div>
+                                                        {item.especificacao && (
+                                                            <div className="text-[11px] text-[#7B808F] mt-0.5">{item.especificacao}</div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap">
+                                                        <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${badgeSetorCls(item.setor)}`}>
+                                                            {labelSetorEstoque(item.setor)}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap">
+                                                        {baixo ? (
+                                                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded border border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]">
+                                                                <AlertTriangle className="w-3 h-3" /> Pedir
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded border border-[#4A9D74]/30 bg-[rgba(74,157,116,0.08)] text-[#4A9D74]">
+                                                                <CheckCircle2 className="w-3 h-3" /> OK
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap">
+                                                        <div className={`font-mono font-semibold tabular-nums ${baixo ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
+                                                            {formatarQtdEstoque(saldo, un)} {formatarUnidadeEstoque(un, saldo)}
+                                                        </div>
+                                                        <div className="text-[11px] text-[#7B808F] font-mono">
+                                                            Mín. {formatarQtdEstoque(min, un)} {formatarUnidadeEstoque(un, min)}
+                                                            {equivTexto ? ` · ≈ ${equivTexto}` : ''}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs tabular-nums">
+                                                        {saidas30d > 0 ? (
+                                                            <span className="text-[#E7E9ED]">
+                                                                {formatarQtdEstoque(saidas30d, un)} {formatarUnidadeEstoque(un, saidas30d)}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td
+                                                        className="px-4 py-2.5 whitespace-nowrap font-mono text-xs"
+                                                        title={mediaItemH != null ? 'Média de horas de corte na máquina entre uma troca e outra' : 'Sem ciclos completos de troca com horas de corte registradas'}
+                                                    >
+                                                        {mediaItemH != null ? (
+                                                            <span className="font-semibold text-[#D97D3D]">~{formatarHoras(mediaItemH)} de corte</span>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap">
+                                                        {ultTroca ? (
+                                                            <div>
+                                                                <div className="font-mono text-xs text-[#E7E9ED]">
+                                                                    {String(formatarDataBR(ultTroca.dataInstalacao)).split(',')[0]}
+                                                                </div>
+                                                                {ultMaq && (
+                                                                    <div className="text-[11px] text-[#7B808F] truncate max-w-[160px]">{ultMaq}</div>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-xs text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    {isAdmin && kpis.temAlgumCusto && (
+                                                        <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs text-[#9DA2AE] tabular-nums">
+                                                            {custo != null ? `${formatarMoedaBRL(custo)}/${un}` : <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                    )}
+                                                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-1">
+                                                            {isAdmin ? (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setMovimentacao({ item, tipo: 'entrada' })}
+                                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.08)] hover:bg-[rgba(74,157,116,0.16)] text-[#4A9D74] text-xs font-semibold transition-colors cursor-pointer"
+                                                                        title="Dar entrada (compra, reposição)"
+                                                                    >
+                                                                        <ArrowDownCircle className="w-3.5 h-3.5" />
+                                                                        <span>Entrada</span>
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setMovimentacao({ item, tipo: 'ajuste' })}
+                                                                        className="p-1.5 rounded-[6px] text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] transition-colors cursor-pointer"
+                                                                        title="Ajustar contagem ou lançar saída manual"
+                                                                    >
+                                                                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setItemParaEditar(item)}
+                                                                        className="p-1.5 rounded-[6px] text-[#7B808F] hover:text-[#D97D3D] hover:bg-[#1F232B] transition-colors cursor-pointer"
+                                                                        title="Editar nome, embalagem, custo ou mínimo"
+                                                                    >
+                                                                        <Pencil className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setItemParaDeletar(item.id)}
+                                                                        className="p-1.5 rounded-[6px] text-[#7B808F] hover:text-[#C85558] hover:bg-[#1F232B] transition-colors cursor-pointer"
+                                                                        title="Excluir insumo"
+                                                                    >
+                                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={saldo <= 0}
+                                                                    onClick={() => abrirModalTroca('', item.id)}
+                                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border border-[#333844] bg-[#111318] hover:border-[#D97D3D] text-xs font-semibold text-[#E7E9ED] disabled:opacity-40 cursor-pointer transition-colors"
+                                                                    title="Registrar troca deste insumo na máquina"
+                                                                >
+                                                                    <RefreshCw className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                                                    <span>Trocar</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
+                    )}
                 </section>
-            </div>
+            )}
+
+            {/* ABA 2: TROCAS & DURAÇÃO */}
+            {abaAtiva === 'trocas' && (
+                <div className="space-y-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <InsumosLifeChart setorFilter={setorParaGraficos} compact />
+                        <MachineConsumptionChart periodo="30d" setorFilter={setorParaGraficos} compact />
+                    </div>
+
+                    <section className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
+                        <div className="px-4 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2">
+                            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9DA2AE] flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                Ciclos de troca nas máquinas ({ciclosFiltrados.length})
+                            </h3>
+                            <span className="text-[11px] text-[#7B808F]">Horas de corte por ciclo</span>
+                        </div>
+                        {ciclosFiltrados.length === 0 ? (
+                            <div className="py-10 px-4 text-center text-xs text-[#565B68]">
+                                Nenhuma troca registrada nas máquinas neste filtro.
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-[13px] text-left">
+                                    <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                        <tr>
+                                            <th className="px-4 py-2.5 font-semibold">Insumo</th>
+                                            <th className="px-4 py-2.5 font-semibold">Máquina</th>
+                                            <th className="px-4 py-2.5 font-semibold">Operador</th>
+                                            <th className="px-4 py-2.5 font-semibold">Período</th>
+                                            <th className="px-4 py-2.5 font-semibold">Duração em corte</th>
+                                            <th className="px-4 py-2.5 font-semibold text-right">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#262A33]">
+                                        {ciclosFiltrados.slice(0, 40).map((log) => {
+                                            const isEmUso = !log.dataFim;
+                                            const horasReais = Number(log.horasProduzidasSimuladas ?? log.horas_produzidas ?? 0);
+                                            const maq = maqPorId.get(log.maquinaId);
+                                            const itemVinculado = log.estoqueItemId ? itemPorId.get(log.estoqueItemId) : null;
+                                            const nomeExibido = itemVinculado?.nome || log.itemNome;
+                                            const unCiclo = unidadeEstoque(itemVinculado);
+                                            const qtdCiclo = Number(log.quantidade || 1);
+
+                                            return (
+                                                <tr key={log.id} className="hover:bg-[#1F232B]/70 transition-colors">
+                                                    <td className="px-4 py-2.5">
+                                                        <div className="font-semibold text-[#E7E9ED]">
+                                                            {nomeExibido}
+                                                            {qtdCiclo !== 1 && (
+                                                                <span className="text-[#9DA2AE] font-mono font-normal text-xs">
+                                                                    {' '}({formatarQtdEstoque(qtdCiclo, unCiclo)} {formatarUnidadeEstoque(unCiclo, qtdCiclo)})
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        {log.observacao && (
+                                                            <div className="text-[11px] text-[#7B808F] italic mt-0.5">{log.observacao}</div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap text-xs text-[#E7E9ED]">
+                                                        {maq ? maq.nome : (log.maquinaNome || '—')}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap text-xs text-[#9DA2AE]">
+                                                        {log.operadorNome || '—'}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs text-[#7B808F]">
+                                                        {String(formatarDataBR(log.dataInstalacao)).split(',')[0]}
+                                                        {log.dataFim ? ` → ${String(formatarDataBR(log.dataFim)).split(',')[0]}` : ' → atual'}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs">
+                                                        {!isEmUso ? (
+                                                            <span className="font-semibold text-[#D97D3D]">
+                                                                {horasReais > 0 ? formatarHoras(horasReais) : '0h'}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">Em andamento</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap text-right">
+                                                        {isEmUso ? (
+                                                            <span className="bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border border-[#4A9D74]/30 text-[10px] font-semibold px-2 py-0.5 rounded uppercase">
+                                                                Em uso
+                                                            </span>
+                                                        ) : (
+                                                            <span className="bg-[#1F232B] text-[#7B808F] border border-[#333844] text-[10px] font-semibold px-2 py-0.5 rounded uppercase">
+                                                                Encerrado
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </section>
+                </div>
+            )}
+
+            {/* ABA 3: MOVIMENTAÇÕES (ENTRADAS E SAÍDAS) */}
+            {abaAtiva === 'movimentacoes' && (
+                <section className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
+                    {movimentacoesInsumos.length === 0 ? (
+                        <div className="py-12 px-4 text-center text-xs text-[#565B68]">
+                            Nenhuma movimentação registrada neste filtro.
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-[13px] text-left">
+                                <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                    <tr>
+                                        <th className="px-4 py-2.5 font-semibold">Data</th>
+                                        <th className="px-4 py-2.5 font-semibold">Insumo</th>
+                                        <th className="px-4 py-2.5 font-semibold">Movimento</th>
+                                        <th className="px-4 py-2.5 font-semibold">Estoque após</th>
+                                        <th className="px-4 py-2.5 font-semibold">Motivo / Responsável</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[#262A33]">
+                                    {movimentacoesInsumos.slice(0, 50).map((mov) => {
+                                        const entrada = mov.tipo === 'entrada';
+                                        const itemVinc = itemPorId.get(mov.estoque_item_id);
+                                        const un = unidadeEstoque(itemVinc);
+                                        const nomeAtual = itemVinc?.nome || mov.item_nome;
+
+                                        return (
+                                            <tr key={mov.id} className="hover:bg-[#1F232B]/70 transition-colors">
+                                                <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs text-[#7B808F]">
+                                                    {formatarDataBR(mov.created_at)}
+                                                </td>
+                                                <td className="px-4 py-2.5 font-semibold text-[#E7E9ED]">
+                                                    {nomeAtual}
+                                                </td>
+                                                <td className="px-4 py-2.5 whitespace-nowrap">
+                                                    <span className={`inline-flex items-center gap-1 font-mono text-xs font-semibold ${entrada ? 'text-[#4A9D74]' : 'text-[#C85558]'}`}>
+                                                        {entrada
+                                                            ? <ArrowDownCircle className="w-3.5 h-3.5" />
+                                                            : <ArrowUpCircle className="w-3.5 h-3.5" />}
+                                                        {entrada ? '+' : '−'}{formatarQtdEstoque(mov.quantidade, un)} {formatarUnidadeEstoque(un, mov.quantidade)}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs text-[#9DA2AE] tabular-nums">
+                                                    {mov.quantidade_resultante != null
+                                                        ? `${formatarQtdEstoque(mov.quantidade_resultante, un)} ${formatarUnidadeEstoque(un, mov.quantidade_resultante)}`
+                                                        : '—'}
+                                                </td>
+                                                <td className="px-4 py-2.5 text-xs text-[#9DA2AE]">
+                                                    <span>{mov.motivo}</span>
+                                                    {mov.operador_nome && (
+                                                        <span className="text-[#7B808F]"> · <strong className="text-[#E7E9ED] font-medium">{mov.operador_nome}</strong></span>
+                                                    )}
+                                                    {mov.observacao && (
+                                                        <div className="text-[11px] text-[#565B68] italic mt-0.5">{mov.observacao}</div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
+            )}
 
             {/* Modal: Novo Insumo */}
             <Modal
@@ -1343,6 +1510,7 @@ export default function Estoque() {
                 onConfirm={() => handleConfirmDelete(itemParaDeletar)}
                 itemName={itemNomeDeletar}
                 saldoTexto={itemSaldoDeletar}
+                bloqueioMotivo={itemBloqueioDeletar}
             />
 
             <MovimentarEstoqueModal

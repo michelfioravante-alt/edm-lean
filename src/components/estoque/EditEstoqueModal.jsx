@@ -30,6 +30,8 @@ export default function EditEstoqueModal({
 }) {
     const updateEstoqueItem = useAppStore((s) => s.updateEstoqueItem);
     const estoque = useAppStore((s) => s.estoque);
+    const historicoConsumiveis = useAppStore((s) => s.historicoConsumiveis);
+    const maquinas = useAppStore((s) => s.maquinas);
 
     const [nome, setNome] = useState('');
     const [setor, setSetor] = useState('TODOS');
@@ -79,10 +81,35 @@ export default function EditEstoqueModal({
 
     const unidadeTravada = qtdEstoque(item) > 0 || temMovimentacao;
 
+    const setoresComCicloAberto = useMemo(() => {
+        if (!item || isFerramenta) return [];
+        const abertos = (historicoConsumiveis || []).filter((log) => {
+            if (log.dataFim) return false;
+            const idLog = log.estoqueItemId || log.estoque_item_id;
+            return idLog === item.id;
+        });
+        const setores = new Set();
+        abertos.forEach((log) => {
+            const maq = (maquinas || []).find((m) => m.id === log.maquinaId);
+            if (maq) setores.add(maq.setor || maq.tipo || 'CNC');
+        });
+        return [...setores];
+    }, [item, isFerramenta, historicoConsumiveis, maquinas]);
+
+    const setorIncompativelComCiclo = useMemo(() => {
+        if (!setoresComCicloAberto.length) return false;
+        if (setorEfetivo === 'TODOS') return false;
+        return setoresComCicloAberto.some((s) => s !== setorEfetivo);
+    }, [setoresComCicloAberto, setorEfetivo]);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (duplicadoExato) {
             setErro(`Já existe "${duplicadoExato.nome}" cadastrado neste setor.`);
+            return;
+        }
+        if (setorIncompativelComCiclo) {
+            setErro(`Este insumo está em uso em máquina(s) de ${setoresComCicloAberto.map(labelSetorEstoque).join(', ')}. Mantenha o setor compatível ou use "Todos os setores".`);
             return;
         }
         setErro('');
@@ -152,6 +179,11 @@ export default function EditEstoqueModal({
                                     <option key={s.id} value={s.id}>{s.label || s.curto}</option>
                                 ))}
                             </AppSelect>
+                        )}
+                        {setorIncompativelComCiclo && (
+                            <p className="text-[11px] text-[#C85558] mt-1">
+                                Em uso em máquina de {setoresComCicloAberto.map(labelSetorEstoque).join(', ')} — mantenha o setor compatível ou selecione Todos.
+                            </p>
                         )}
                     </div>
                     <div>

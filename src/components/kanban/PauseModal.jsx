@@ -141,6 +141,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
     const [trocaInsumo, setTrocaInsumo] = useState('');
     const [trocaQtd, setTrocaQtd] = useState('1');
     const [trocaOperador, setTrocaOperador] = useState('');
+    const [baixarEstoqueInsumo, setBaixarEstoqueInsumo] = useState(true);
 
     // Estados compartilhados troca/quebra de ferramenta (modo individual)
     const [ferramentaEstoqueId, setFerramentaEstoqueId] = useState('');
@@ -233,6 +234,7 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
         setTrocaInsumo('');
         setTrocaQtd('1');
         setTrocaOperador('');
+        setBaixarEstoqueInsumo(true);
         setFerramentaEstoqueId('');
         setFerramentaMaquina('');
         setFerramentaOperador('');
@@ -261,32 +263,47 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
         let obsFinal = observacao;
 
         if (!isAlreadyPaused && isMotivoTrocaInsumo) {
-            if (!trocaMaquina || !trocaInsumo || !trocaOperador) {
-                notificarApp('Preencha a máquina, o insumo e o operador para registrar a troca.', 'aviso');
-                return;
+            if (podeSerRetroativa && pausaRetroativa) {
+                if (!horaInicioRetro || !horaFimRetro) {
+                    notificarApp('Informe o horário de início e retorno da parada retroativa.', 'aviso');
+                    return;
+                }
+                if (horaInicioRetro === horaFimRetro) {
+                    notificarApp('Horário de retorno deve ser diferente do início.', 'aviso');
+                    return;
+                }
             }
-            const itemObj = estoque.find((i) => i.id === trocaInsumo);
-            const unItem = unidadeEstoque(itemObj);
-            const qtdBaixa = parseQtdEstoque(trocaQtd, unItem);
-            if (!itemObj || qtdBaixa <= 0 || qtdEstoque(itemObj) < qtdBaixa) {
-                notificarApp('Sem saldo suficiente no estoque para essa troca.', 'aviso');
-                return;
-            }
-            setSalvandoTroca(true);
-            try {
-                await registrarTrocaConsumivel(trocaMaquina, trocaInsumo, trocaOperador, {
-                    quantidade: qtdBaixa,
-                    observacao: observacao || motivo,
-                });
-            } catch (err) {
-                setSalvandoTroca(false);
-                notificarApp(err?.message || 'Não foi possível registrar a troca de insumo.');
-                return;
-            }
-            setSalvandoTroca(false);
 
-            const nomeMaquina = maquinas.find(m => m.id === trocaMaquina)?.nome || 'Máquina';
-            obsFinal = `${motivo}: ${itemObj.nome} (${formatarQtdEstoque(qtdBaixa, unItem)} ${unItem}) na máquina ${nomeMaquina} por ${trocaOperador}. ${observacao}`.trim();
+            if (baixarEstoqueInsumo) {
+                if (!trocaMaquina || !trocaInsumo || !trocaOperador) {
+                    notificarApp('Preencha a máquina, o insumo e o operador para registrar a troca (ou desmarque a baixa de estoque).', 'aviso');
+                    return;
+                }
+                const itemObj = estoque.find((i) => i.id === trocaInsumo);
+                const unItem = unidadeEstoque(itemObj);
+                const qtdBaixa = parseQtdEstoque(trocaQtd, unItem);
+                if (!itemObj || qtdBaixa <= 0 || qtdEstoque(itemObj) < qtdBaixa) {
+                    notificarApp('Sem saldo suficiente no estoque. Desmarque a baixa de estoque se quiser pausar sem movimentar saldo.', 'aviso');
+                    return;
+                }
+                setSalvandoTroca(true);
+                try {
+                    await registrarTrocaConsumivel(trocaMaquina, trocaInsumo, trocaOperador, {
+                        quantidade: qtdBaixa,
+                        observacao: observacao || motivo,
+                    });
+                } catch (err) {
+                    setSalvandoTroca(false);
+                    notificarApp(err?.message || 'Não foi possível registrar a troca de insumo.');
+                    return;
+                }
+                setSalvandoTroca(false);
+
+                const nomeMaquina = maquinas.find(m => m.id === trocaMaquina)?.nome || 'Máquina';
+                obsFinal = `${motivo}: ${itemObj.nome} (${formatarQtdEstoque(qtdBaixa, unItem)} ${unItem}) na máquina ${nomeMaquina} por ${trocaOperador}. ${observacao}`.trim();
+            } else {
+                obsFinal = `${motivo} (sem baixa de estoque). ${observacao}`.trim();
+            }
         } else if (!isAlreadyPaused && motivo === 'Troca de Ferramenta') {
             if (!ferramentaEstoqueId || !ferramentaMaquina || !ferramentaOperador) {
                 notificarApp('Selecione a ferramenta do estoque, a máquina e o operador.', 'aviso');
@@ -828,61 +845,81 @@ export default function PauseModal({ isOpen, onClose, onConfirm, osData }) {
                                     )}
                                 </div>
 
-                                {!maqVinculada && (
-                                    <div>
-                                        <label className={labelCls}>Máquina *</label>
-                                        <AppSelect
-                                            value={trocaMaquina}
-                                            onChange={(e) => {
-                                                const novaMaqId = e.target.value;
-                                                setTrocaMaquina(novaMaqId);
-                                                const m = maquinas.find((x) => x.id === novaMaqId);
-                                                const setorM = m ? normalizarSetorId(m.setor || m.tipo || osSector) : osSector;
-                                                if (trocaInsumo) {
-                                                    const comp = filtrarInsumosParaMaquina(estoque, setorM);
-                                                    if (!comp.some((i) => i.id === trocaInsumo)) setTrocaInsumo('');
-                                                }
-                                            }}
-                                            className={`${inputCls} [color-scheme:dark]`}
-                                            required
-                                        >
-                                            <option value="" disabled>Selecione…</option>
-                                            {filteredMaquinas.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                                        </AppSelect>
+                                <label className="flex items-center gap-2 text-xs text-[#E7E9ED] cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={baixarEstoqueInsumo}
+                                        onChange={(e) => setBaixarEstoqueInsumo(e.target.checked)}
+                                        className="w-3.5 h-3.5 rounded accent-[#D97D3D]"
+                                    />
+                                    <span>Dar baixa no estoque e registrar ciclo na máquina</span>
+                                </label>
+
+                                {baixarEstoqueInsumo && insumosDisponiveis.length === 0 && (
+                                    <div className="text-[11px] text-[#C99A4A] bg-[rgba(201,154,74,0.1)] border border-[#C99A4A]/35 rounded-[7px] px-2.5 py-2 leading-snug">
+                                        Nenhum insumo com saldo disponível neste setor. Desmarque a opção acima para pausar sem movimentar o estoque.
                                     </div>
                                 )}
 
-                                <div className="grid grid-cols-3 gap-2">
-                                    <div className="col-span-2">
-                                        <label className={labelCls}>Insumo *</label>
-                                        <AppSelect value={trocaInsumo} onChange={e => setTrocaInsumo(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
-                                            <option value="" disabled>Selecione…</option>
-                                            {insumosDisponiveis.map(item => (
-                                                <option key={item.id} value={item.id}>{item.nome} ({formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})</option>
-                                            ))}
-                                        </AppSelect>
-                                    </div>
-                                    <div>
-                                        <label className={labelCls}>Qtd. {itemSel ? `(${unSel})` : ''}</label>
-                                        <input
-                                            type="number"
-                                            min={itemSel && unidadePermiteDecimal(unSel) ? '0.001' : '1'}
-                                            step={stepUnidadeEstoque(unSel)}
-                                            value={trocaQtd}
-                                            onChange={(e) => setTrocaQtd(e.target.value)}
-                                            required
-                                            className={`${inputCls} font-mono`}
-                                        />
-                                    </div>
-                                </div>
+                                {baixarEstoqueInsumo && insumosDisponiveis.length > 0 && (
+                                    <>
+                                        {!maqVinculada && (
+                                            <div>
+                                                <label className={labelCls}>Máquina *</label>
+                                                <AppSelect
+                                                    value={trocaMaquina}
+                                                    onChange={(e) => {
+                                                        const novaMaqId = e.target.value;
+                                                        setTrocaMaquina(novaMaqId);
+                                                        const m = maquinas.find((x) => x.id === novaMaqId);
+                                                        const setorM = m ? normalizarSetorId(m.setor || m.tipo || osSector) : osSector;
+                                                        if (trocaInsumo) {
+                                                            const comp = filtrarInsumosParaMaquina(estoque, setorM);
+                                                            if (!comp.some((i) => i.id === trocaInsumo)) setTrocaInsumo('');
+                                                        }
+                                                    }}
+                                                    className={`${inputCls} [color-scheme:dark]`}
+                                                    required
+                                                >
+                                                    <option value="" disabled>Selecione…</option>
+                                                    {filteredMaquinas.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                                                </AppSelect>
+                                            </div>
+                                        )}
 
-                                <div>
-                                    <label className={labelCls}>Operador *</label>
-                                    <AppSelect value={trocaOperador} onChange={e => setTrocaOperador(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
-                                        <option value="" disabled>Quem efetuou a troca…</option>
-                                        {filteredOperadores.map(o => <option key={o.id} value={o.nome}>{o.nome}</option>)}
-                                    </AppSelect>
-                                </div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            <div className="col-span-2">
+                                                <label className={labelCls}>Insumo *</label>
+                                                <AppSelect value={trocaInsumo} onChange={e => setTrocaInsumo(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
+                                                    <option value="" disabled>Selecione…</option>
+                                                    {insumosDisponiveis.map(item => (
+                                                        <option key={item.id} value={item.id}>{item.nome} ({formatarQtdEstoque(qtdEstoque(item), unidadeEstoque(item))} {unidadeEstoque(item)})</option>
+                                                    ))}
+                                                </AppSelect>
+                                            </div>
+                                            <div>
+                                                <label className={labelCls}>Qtd. {itemSel ? `(${unSel})` : ''}</label>
+                                                <input
+                                                    type="number"
+                                                    min={itemSel && unidadePermiteDecimal(unSel) ? '0.001' : '1'}
+                                                    step={stepUnidadeEstoque(unSel)}
+                                                    value={trocaQtd}
+                                                    onChange={(e) => setTrocaQtd(e.target.value)}
+                                                    required
+                                                    className={`${inputCls} font-mono`}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className={labelCls}>Operador *</label>
+                                            <AppSelect value={trocaOperador} onChange={e => setTrocaOperador(e.target.value)} className={`${inputCls} [color-scheme:dark]`} required>
+                                                <option value="" disabled>Quem efetuou a troca…</option>
+                                                {filteredOperadores.map(o => <option key={o.id} value={o.nome}>{o.nome}</option>)}
+                                            </AppSelect>
+                                        </div>
+                                    </>
+                                )}
                             </div>
                             );
                         })()}

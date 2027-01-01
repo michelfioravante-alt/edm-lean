@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import {
     Plus, Trash2, Search, Briefcase, Mail, Phone, Users, AlertTriangle,
@@ -15,7 +15,35 @@ export default function Clientes() {
     const {
         clientes, addCliente, editCliente, removeCliente, fetchClientStats, notificarApp,
         fornecedores, addFornecedor, editFornecedor, removeFornecedor, fetchFornecedores,
+        kanban,
     } = useAppStore();
+
+    // Contagens operacionais em tempo real a partir do Kanban
+    const { osAtivasPorCliente, pecasNoTerceiroPorForn } = useMemo(() => {
+        const porCliente = new Map();
+        const porForn = new Map();
+        const ativas = [
+            ...(kanban?.aFazer || []),
+            ...(kanban?.programacao || []),
+            ...(kanban?.aguardandoSetup || []),
+            ...(kanban?.setup || []),
+            ...(kanban?.emCorte || []),
+            ...(kanban?.afericao || []),
+        ];
+        ativas.forEach((os) => {
+            const cKey = String(os.cliente || '').trim().toLowerCase();
+            if (cKey) porCliente.set(cKey, (porCliente.get(cKey) || 0) + 1);
+        });
+        (kanban?.emCorte || []).forEach((os) => {
+            if (os.setor !== 'EXTERNO') return;
+            if (os.fornecedor_id) {
+                porForn.set(os.fornecedor_id, (porForn.get(os.fornecedor_id) || 0) + 1);
+            }
+            const fKey = String(os.fornecedor_nome || '').trim().toLowerCase();
+            if (fKey) porForn.set(`nome:${fKey}`, (porForn.get(`nome:${fKey}`) || 0) + 1);
+        });
+        return { osAtivasPorCliente: porCliente, pecasNoTerceiroPorForn: porForn };
+    }, [kanban]);
 
     const [abaAtiva, setAbaAtiva] = useState('clientes'); // 'clientes' | 'fornecedores'
     const [modalNovoCliente, setModalNovoCliente] = useState(false);
@@ -122,11 +150,17 @@ export default function Clientes() {
 
     const handleAdd = async (e) => {
         e.preventDefault();
-        if (!nome.trim()) return;
+        const nomeLimpo = nome.trim();
+        if (!nomeLimpo) return;
+        const jaExiste = clientes.some((c) => c.nome.trim().toLowerCase() === nomeLimpo.toLowerCase());
+        if (jaExiste) {
+            notificarApp(`Já existe um cliente cadastrado como "${nomeLimpo}".`, 'aviso');
+            return;
+        }
         setSaving(true);
         try {
             await addCliente({
-                nome: nome.trim(),
+                nome: nomeLimpo,
                 email: email.trim(),
                 telefone: telefone.trim(),
                 contatos: contatos
@@ -180,11 +214,19 @@ export default function Clientes() {
 
     const handleUpdate = async (e) => {
         e.preventDefault();
-        if (!editNome.trim() || !editingCliente) return;
+        const nomeLimpo = editNome.trim();
+        if (!nomeLimpo || !editingCliente) return;
+        const jaExiste = clientes.some(
+            (c) => c.id !== editingCliente.id && c.nome.trim().toLowerCase() === nomeLimpo.toLowerCase(),
+        );
+        if (jaExiste) {
+            notificarApp(`Já existe outro cliente cadastrado como "${nomeLimpo}".`, 'aviso');
+            return;
+        }
         setUpdating(true);
         try {
             await editCliente(editingCliente.id, {
-                nome: editNome.trim(),
+                nome: nomeLimpo,
                 email: editEmail.trim(),
                 telefone: editTelefone.trim(),
                 contatos: editContatos
@@ -340,6 +382,13 @@ export default function Clientes() {
             notificarApp('Informe o nome da empresa fornecedora.', 'aviso');
             return;
         }
+        const jaExisteForn = (fornecedores || []).some(
+            (f) => f.id !== editandoFornecedor?.id && String(f.nome || '').trim().toLowerCase() === n.toLowerCase(),
+        );
+        if (jaExisteForn) {
+            notificarApp(`Já existe um fornecedor cadastrado como "${n}".`, 'aviso');
+            return;
+        }
         const tipoFinal = novoFornecedorTipo === 'outro'
             ? novoFornecedorOutroTipo.trim()
             : novoFornecedorTipo;
@@ -466,224 +515,353 @@ export default function Clientes() {
 
             {abaAtiva === 'fornecedores' ? (
                 <div className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
-                    <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between">
-                        <h3 className="font-semibold text-[#E7E9ED] text-[13px]">Fornecedores cadastrados</h3>
-                        <span className="text-[11px] font-mono text-[#7B808F]">{fornecedoresFiltrados.length}</span>
-                    </div>
                     {fornecedoresFiltrados.length === 0 ? (
-                        <p className="p-6 text-xs text-[#565B68] text-center">
+                        <p className="p-8 text-xs text-[#565B68] text-center">
                             {busca ? 'Nenhum fornecedor encontrado para essa busca.' : 'Nenhum fornecedor externo cadastrado ainda. Clique em "+ Novo Fornecedor" acima.'}
                         </p>
                     ) : (
-                        <div className="divide-y divide-[#262A33]">
-                            {fornecedoresFiltrados.map((f) => {
-                                const totalContatos = (f.contatos || []).length;
-                                return (
-                                    <div
-                                        key={f.id}
-                                        onClick={() => handleOpenFornecedorStats(f)}
-                                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-[#1F232B]/50 transition-colors group cursor-pointer"
-                                    >
-                                        <div className="flex items-start gap-3 min-w-0">
-                                            <div className="w-8 h-8 rounded-[8px] bg-[rgba(201,154,74,0.1)] border border-[#C99A4A]/30 flex items-center justify-center shrink-0 mt-0.5">
-                                                <Truck className="w-3.5 h-3.5 text-[#C99A4A]" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <p className="font-semibold text-[13px] text-[#E7E9ED] group-hover:text-[#D97D3D] transition-colors truncate">{f.nome}</p>
-                                                    <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border border-[#C99A4A]/35 bg-[rgba(201,154,74,0.08)] text-[#C99A4A]">
-                                                        {rotuloTipoServicoExterno(f.tipo)}
-                                                    </span>
-                                                    {totalContatos > 0 && (
-                                                        <span className="text-[10px] font-semibold bg-[rgba(217,125,61,0.1)] text-[#D97D3D] border border-[#D97D3D]/30 px-1.5 py-0.5 rounded">
-                                                            +{totalContatos} contato{totalContatos > 1 ? 's' : ''}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 mt-1 text-[11.5px]">
-                                                    {f.email ? (
-                                                        <a href={`mailto:${f.email}`} onClick={(e) => e.stopPropagation()} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
-                                                            <Mail className="w-3.5 h-3.5 text-[#4A9D74] shrink-0" />
-                                                            <span>{f.email}</span>
-                                                        </a>
-                                                    ) : (
-                                                        <span className="text-[#565B68] italic">Sem e-mail</span>
-                                                    )}
-                                                    {f.telefone ? (
-                                                        <a href={`tel:${f.telefone}`} onClick={(e) => e.stopPropagation()} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
-                                                            <Phone className="w-3.5 h-3.5 text-[#4A9D74] shrink-0" />
-                                                            <span>{f.telefone}</span>
-                                                        </a>
-                                                    ) : (
-                                                        <span className="text-[#565B68] italic">Sem telefone</span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center" onClick={(e) => e.stopPropagation()}>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenFornecedorStats(f)}
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#262A33] bg-[#111318] hover:border-[#4A9D74]/50 text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium cursor-pointer transition-colors"
-                                                title="Ver histórico de envios"
-                                            >
-                                                <Eye className="w-3.5 h-3.5 text-[#4A9D74]" />
-                                                <span>Histórico</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => abrirEditarFornecedor(f)}
-                                                className="p-2 text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] border border-[#262A33] rounded-lg cursor-pointer transition-colors"
-                                                title={`Editar ${f.nome}`}
-                                            >
-                                                <Pencil className="w-4 h-4" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemoveFornecedor(f)}
-                                                className="p-2 text-[#7B808F] hover:text-[#C85558] hover:bg-[#1F232B] border border-[#262A33] rounded-lg cursor-pointer transition-colors"
-                                                title={`Remover ${f.nome}`}
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-            ) : (
-                <div className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
-                        <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between gap-2">
-                            <h3 className="font-semibold text-[#E7E9ED] text-[13px]">
-                                Clientes cadastrados
-                                {busca && (
-                                    <span className="ml-2 text-kanban-amber font-normal text-xs">
-                                        — {clientesFiltrados.length} resultado{clientesFiltrados.length !== 1 ? 's' : ''}
-                                    </span>
-                                )}
-                            </h3>
-                            <span className="text-[11px] font-mono text-[#7B808F]">
-                                {clientesFiltrados.length}
-                            </span>
-                        </div>
-
-                        {clientesFiltrados.length === 0 ? (
-                            <p className="p-6 text-xs text-[#565B68] text-center">
-                                {busca ? 'Nenhum cliente encontrado.' : 'Nenhum cliente cadastrado ainda.'}
-                            </p>
-                        ) : (
-                            <div className="divide-y divide-[#262A33]">
-                                {clientesFiltrados.map(c => {
-                                    const totalContatos = (c.contatos || []).length;
+                        <>
+                            {/* Mobile */}
+                            <div className="md:hidden divide-y divide-[#262A33]">
+                                {fornecedoresFiltrados.map((f) => {
+                                    const totalContatos = (f.contatos || []).length;
+                                    const qtdNoTerceiro = pecasNoTerceiroPorForn.get(f.id)
+                                        || pecasNoTerceiroPorForn.get(`nome:${String(f.nome || '').trim().toLowerCase()}`)
+                                        || 0;
                                     return (
                                         <div
-                                            key={c.id}
-                                            className="px-4 py-3 hover:bg-[#1F232B]/50 transition-colors group cursor-pointer"
-                                            onClick={() => handleOpenStats(c)}
+                                            key={f.id}
+                                            onClick={() => handleOpenFornecedorStats(f)}
+                                            className="p-3.5 space-y-2 hover:bg-[#1F232B]/50 cursor-pointer"
                                         >
-                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                                
-                                                {/* Nome e Indicador */}
-                                                <div className="flex items-start gap-3 min-w-0">
-                                                    <div className="w-8 h-8 rounded-[8px] bg-[rgba(74,157,116,0.1)] border border-[#4A9D74]/30 flex items-center justify-center shrink-0 mt-0.5">
-                                                        <span className="text-[#4A9D74] font-semibold text-xs">
-                                                            {c.nome.charAt(0).toUpperCase()}
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="font-semibold text-sm text-[#E7E9ED] truncate">{f.nome}</div>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border border-[#C99A4A]/35 bg-[rgba(201,154,74,0.08)] text-[#C99A4A]">
+                                                            {rotuloTipoServicoExterno(f.tipo)}
                                                         </span>
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="flex items-center gap-2">
-                                                            <h4 className="font-semibold text-[#E7E9ED] text-[13px] group-hover:text-[#D97D3D] transition-colors truncate">{c.nome}</h4>
-                                                            {totalContatos > 0 && (
-                                                                <span className="text-[10px] font-semibold bg-[rgba(217,125,61,0.1)] text-[#D97D3D] border border-[#D97D3D]/30 px-1.5 py-0.5 rounded">
-                                                                    +{totalContatos} contato{totalContatos > 1 ? 's' : ''}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        
-                                                        {/* Dados de Contato Visíveis no Mobile e Desktop */}
-                                                        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 mt-1 text-[11.5px]">
-                                                            {c.email ? (
-                                                                <a
-                                                                    href={`mailto:${c.email}`}
-                                                                    onClick={e => e.stopPropagation()}
-                                                                    className="text-[#E7E9ED] hover:text-[#D97D3D] transition-colors flex items-center gap-1.5"
-                                                                >
-                                                                    <Mail className="w-3.5 h-3.5 text-[#4A9D74] shrink-0" />
-                                                                    <span>{c.email}</span>
-                                                                </a>
-                                                            ) : (
-                                                                <span className="text-[#565B68] text-xs italic">Sem e-mail</span>
-                                                            )}
-
-                                                            {c.telefone ? (
-                                                                <a
-                                                                    href={`tel:${c.telefone}`}
-                                                                    onClick={e => e.stopPropagation()}
-                                                                    className="text-[#E7E9ED] hover:text-[#D97D3D] transition-colors flex items-center gap-1.5"
-                                                                >
-                                                                    <Phone className="w-3.5 h-3.5 text-[#4A9D74] shrink-0" />
-                                                                    <span>{c.telefone}</span>
-                                                                </a>
-                                                            ) : (
-                                                                <span className="text-[#565B68] text-xs italic">Sem telefone</span>
-                                                            )}
-                                                        </div>
-
-                                                        {/* Exibição rápida de contatos secundários se existirem */}
+                                                        {qtdNoTerceiro > 0 && (
+                                                            <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border border-[#D97D3D]/35 bg-[rgba(217,125,61,0.1)] text-[#D97D3D]">
+                                                                {qtdNoTerceiro} lá agora
+                                                            </span>
+                                                        )}
                                                         {totalContatos > 0 && (
-                                                            <div className="flex flex-wrap gap-1.5 mt-2">
-                                                                {c.contatos.slice(0, 2).map((ct, i) => (
-                                                                    <span key={i} className="text-[11px] bg-[#111318] border border-[#262A33] text-[#7B808F] px-2 py-0.5 rounded">
-                                                                        👤 {ct.nome} {ct.cargo ? `(${ct.cargo})` : ''}: <strong className="text-[#E7E9ED]">{ct.telefone || ct.email}</strong>
-                                                                    </span>
-                                                                ))}
-                                                                {totalContatos > 2 && (
-                                                                    <span className="text-[10px] text-[#565B68] italic">+{totalContatos - 2} mais</span>
-                                                                )}
-                                                            </div>
+                                                            <span className="text-[10px] text-[#7B808F]">+{totalContatos} contato{totalContatos > 1 ? 's' : ''}</span>
                                                         )}
                                                     </div>
                                                 </div>
-
-                                                {/* Botões de Ação */}
-                                                <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#111318]">
-                                                    <span className="text-xs font-bold text-[#D97D3D] hover:underline flex items-center gap-1 sm:hidden">
-                                                        Ver Histórico O.S. <ChevronRight className="w-3.5 h-3.5" />
-                                                    </span>
-                                                    <div className="flex items-center gap-1.5">
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); handleOpenStats(c); }}
-                                                            className="p-2 bg-[#111318] hover:bg-[#1F232B] text-[#7B808F] hover:text-[#4A9D74] rounded-lg border border-[#262A33] transition-all flex items-center gap-1 text-xs font-bold"
-                                                            title="Ver histórico de Kanbans"
-                                                        >
-                                                            <Eye className="w-4 h-4 text-[#4A9D74]" />
-                                                            <span className="hidden sm:inline">Histórico</span>
-                                                        </button>
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); handleOpenEdit(c); }}
-                                                            className="p-2 bg-[#111318] hover:bg-[#1F232B] text-[#7B808F] hover:text-[#D97D3D] rounded-lg border border-[#262A33] transition-all"
-                                                            title="Editar cliente"
-                                                        >
-                                                            <Pencil className="w-4 h-4" />
-                                                        </button>
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); handleRemove(c.id, c.nome); }}
-                                                            className="p-2 bg-[#111318] hover:bg-[#1F232B] text-[#7B808F] hover:text-[#C85558] rounded-lg border border-[#262A33] transition-all"
-                                                            title="Remover cliente"
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
-                                                    </div>
+                                                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                                    <button type="button" onClick={() => abrirEditarFornecedor(f)} className="p-1.5 text-[#7B808F] hover:text-[#D97D3D] rounded-[6px] cursor-pointer" title="Editar">
+                                                        <Pencil className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <button type="button" onClick={() => handleRemoveFornecedor(f)} className="p-1.5 text-[#7B808F] hover:text-[#C85558] rounded-[6px] cursor-pointer" title="Remover">
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
                                                 </div>
-
                                             </div>
+                                            {(f.email || f.telefone) && (
+                                                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#9DA2AE]">
+                                                    {f.email && <span>{f.email}</span>}
+                                                    {f.telefone && <span className="font-mono">{f.telefone}</span>}
+                                                </div>
+                                            )}
                                         </div>
                                     );
                                 })}
                             </div>
-                        )}
+
+                            {/* Desktop — Tabela padronizada */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="w-full text-[13px] text-left">
+                                    <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                        <tr>
+                                            <th className="px-4 py-2.5 font-semibold">Fornecedor</th>
+                                            <th className="px-4 py-2.5 font-semibold">Serviço</th>
+                                            <th className="px-4 py-2.5 font-semibold">E-mail</th>
+                                            <th className="px-4 py-2.5 font-semibold">Telefone</th>
+                                            <th className="px-4 py-2.5 font-semibold">Contatos</th>
+                                            <th className="px-4 py-2.5 font-semibold">No terceiro</th>
+                                            <th className="px-4 py-2.5 font-semibold text-right">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#262A33]">
+                                        {fornecedoresFiltrados.map((f) => {
+                                            const totalContatos = (f.contatos || []).length;
+                                            const primeiroContato = totalContatos > 0 ? f.contatos[0] : null;
+                                            const qtdNoTerceiro = pecasNoTerceiroPorForn.get(f.id)
+                                                || pecasNoTerceiroPorForn.get(`nome:${String(f.nome || '').trim().toLowerCase()}`)
+                                                || 0;
+                                            return (
+                                                <tr
+                                                    key={f.id}
+                                                    onClick={() => handleOpenFornecedorStats(f)}
+                                                    className="hover:bg-[#1F232B]/70 transition-colors cursor-pointer group"
+                                                >
+                                                    <td className="px-4 py-2.5 font-semibold text-[#E7E9ED] group-hover:text-[#D97D3D] transition-colors">
+                                                        {f.nome}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap">
+                                                        <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border border-[#C99A4A]/35 bg-[rgba(201,154,74,0.08)] text-[#C99A4A]">
+                                                            {rotuloTipoServicoExterno(f.tipo)}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                                                        {f.email ? (
+                                                            <a
+                                                                href={`mailto:${f.email}`}
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className="text-[#9DA2AE] hover:text-[#D97D3D] transition-colors"
+                                                            >
+                                                                {f.email}
+                                                            </a>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs">
+                                                        {f.telefone ? (
+                                                            <a
+                                                                href={`tel:${f.telefone}`}
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className="text-[#9DA2AE] hover:text-[#D97D3D] transition-colors"
+                                                            >
+                                                                {f.telefone}
+                                                            </a>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                                                        {totalContatos > 0 ? (
+                                                            <div>
+                                                                <span className="text-[#E7E9ED]">{primeiroContato.nome}</span>
+                                                                {totalContatos > 1 && (
+                                                                    <span className="ml-1.5 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[rgba(217,125,61,0.1)] text-[#D97D3D] border border-[#D97D3D]/30">
+                                                                        +{totalContatos - 1}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs">
+                                                        {qtdNoTerceiro > 0 ? (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded border border-[#D97D3D]/35 bg-[rgba(217,125,61,0.1)] text-[#D97D3D] font-semibold">
+                                                                {qtdNoTerceiro} {qtdNoTerceiro === 1 ? 'peça' : 'peças'}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenFornecedorStats(f)}
+                                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#262A33] bg-[#111318] hover:border-[#4A9D74]/50 text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium cursor-pointer transition-colors"
+                                                                title="Ver histórico de envios"
+                                                            >
+                                                                <Eye className="w-3.5 h-3.5 text-[#4A9D74]" />
+                                                                <span>Histórico</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => abrirEditarFornecedor(f)}
+                                                                className="p-1.5 text-[#7B808F] hover:text-[#D97D3D] hover:bg-[#1F232B] rounded-[6px] cursor-pointer transition-colors"
+                                                                title={`Editar ${f.nome}`}
+                                                            >
+                                                                <Pencil className="w-3.5 h-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveFornecedor(f)}
+                                                                className="p-1.5 text-[#7B808F] hover:text-[#C85558] hover:bg-[#1F232B] rounded-[6px] cursor-pointer transition-colors"
+                                                                title={`Remover ${f.nome}`}
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
+                    )}
+                </div>
+            ) : (
+                <div className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
+                    {clientesFiltrados.length === 0 ? (
+                        <p className="p-8 text-xs text-[#565B68] text-center">
+                            {busca ? 'Nenhum cliente encontrado.' : 'Nenhum cliente cadastrado ainda.'}
+                        </p>
+                    ) : (
+                        <>
+                            {/* Mobile */}
+                            <div className="md:hidden divide-y divide-[#262A33]">
+                                {clientesFiltrados.map((c) => {
+                                    const totalContatos = (c.contatos || []).length;
+                                    const qtdAtivas = osAtivasPorCliente.get(String(c.nome || '').trim().toLowerCase()) || 0;
+                                    return (
+                                        <div
+                                            key={c.id}
+                                            onClick={() => handleOpenStats(c)}
+                                            className="p-3.5 space-y-2 hover:bg-[#1F232B]/50 cursor-pointer"
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="font-semibold text-sm text-[#E7E9ED] truncate">{c.nome}</div>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                        {qtdAtivas > 0 && (
+                                                            <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border border-[#4A9D74]/35 bg-[rgba(74,157,116,0.1)] text-[#4A9D74]">
+                                                                {qtdAtivas} O.S. ativa{qtdAtivas > 1 ? 's' : ''}
+                                                            </span>
+                                                        )}
+                                                        {totalContatos > 0 && (
+                                                            <span className="text-[10px] text-[#7B808F]">+{totalContatos} contato{totalContatos > 1 ? 's' : ''}</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                                    <button type="button" onClick={() => handleOpenEdit(c)} className="p-1.5 text-[#7B808F] hover:text-[#D97D3D] rounded-[6px] cursor-pointer" title="Editar">
+                                                        <Pencil className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <button type="button" onClick={() => handleRemove(c.id, c.nome)} className="p-1.5 text-[#7B808F] hover:text-[#C85558] rounded-[6px] cursor-pointer" title="Remover">
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            {(c.email || c.telefone) && (
+                                                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#9DA2AE]">
+                                                    {c.email && <span>{c.email}</span>}
+                                                    {c.telefone && <span className="font-mono">{c.telefone}</span>}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Desktop — Tabela padronizada */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="w-full text-[13px] text-left">
+                                    <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                        <tr>
+                                            <th className="px-4 py-2.5 font-semibold">Cliente</th>
+                                            <th className="px-4 py-2.5 font-semibold">E-mail</th>
+                                            <th className="px-4 py-2.5 font-semibold">Telefone</th>
+                                            <th className="px-4 py-2.5 font-semibold">Contatos</th>
+                                            <th className="px-4 py-2.5 font-semibold">O.S. ativas</th>
+                                            <th className="px-4 py-2.5 font-semibold text-right">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#262A33]">
+                                        {clientesFiltrados.map((c) => {
+                                            const totalContatos = (c.contatos || []).length;
+                                            const primeiroContato = totalContatos > 0 ? c.contatos[0] : null;
+                                            const qtdAtivas = osAtivasPorCliente.get(String(c.nome || '').trim().toLowerCase()) || 0;
+                                            return (
+                                                <tr
+                                                    key={c.id}
+                                                    onClick={() => handleOpenStats(c)}
+                                                    className="hover:bg-[#1F232B]/70 transition-colors cursor-pointer group"
+                                                >
+                                                    <td className="px-4 py-2.5 font-semibold text-[#E7E9ED] group-hover:text-[#D97D3D] transition-colors">
+                                                        {c.nome}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                                                        {c.email ? (
+                                                            <a
+                                                                href={`mailto:${c.email}`}
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className="text-[#9DA2AE] hover:text-[#D97D3D] transition-colors"
+                                                            >
+                                                                {c.email}
+                                                            </a>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs">
+                                                        {c.telefone ? (
+                                                            <a
+                                                                href={`tel:${c.telefone}`}
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className="text-[#9DA2AE] hover:text-[#D97D3D] transition-colors"
+                                                            >
+                                                                {c.telefone}
+                                                            </a>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                                                        {totalContatos > 0 ? (
+                                                            <div>
+                                                                <span className="text-[#E7E9ED]">{primeiroContato.nome}</span>
+                                                                {primeiroContato.cargo && (
+                                                                    <span className="text-[#7B808F]"> · {primeiroContato.cargo}</span>
+                                                                )}
+                                                                {totalContatos > 1 && (
+                                                                    <span className="ml-1.5 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[rgba(217,125,61,0.1)] text-[#D97D3D] border border-[#D97D3D]/30">
+                                                                        +{totalContatos - 1}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs">
+                                                        {qtdAtivas > 0 ? (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded border border-[#4A9D74]/35 bg-[rgba(74,157,116,0.08)] text-[#4A9D74] font-semibold">
+                                                                {qtdAtivas} ativa{qtdAtivas > 1 ? 's' : ''}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenStats(c)}
+                                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#262A33] bg-[#111318] hover:border-[#4A9D74]/50 text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium cursor-pointer transition-colors"
+                                                                title="Ver histórico de O.S."
+                                                            >
+                                                                <Eye className="w-3.5 h-3.5 text-[#4A9D74]" />
+                                                                <span>Histórico</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenEdit(c)}
+                                                                className="p-1.5 text-[#7B808F] hover:text-[#D97D3D] hover:bg-[#1F232B] rounded-[6px] cursor-pointer transition-colors"
+                                                                title="Editar cliente"
+                                                            >
+                                                                <Pencil className="w-3.5 h-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemove(c.id, c.nome)}
+                                                                className="p-1.5 text-[#7B808F] hover:text-[#C85558] hover:bg-[#1F232B] rounded-[6px] cursor-pointer transition-colors"
+                                                                title="Remover cliente"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
+                    )}
                 </div>
             )}
 
@@ -1221,44 +1399,71 @@ export default function Clientes() {
             </Modal>
 
             {/* Custom Delete Confirmation Modal */}
-            {confirmDelete && (
-                <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] p-4 bg-black/60 backdrop-blur-sm font-sans">
-                    <div className="bg-[#181B22] border border-[#333844] rounded-2xl shadow-2xl p-5 w-full max-w-sm">
-                        <div className="flex items-start gap-3.5 mb-5">
-                            <div className="p-2 bg-[rgba(200,85,88,0.1)] rounded-xl border border-[#C85558]/20 shrink-0">
-                                <AlertTriangle className="w-5 h-5 text-[#C85558]" />
+            {confirmDelete && (() => {
+                const ehForn = confirmDelete.tipo === 'fornecedor';
+                const qtdPend = ehForn
+                    ? (pecasNoTerceiroPorForn.get(confirmDelete.id)
+                        || pecasNoTerceiroPorForn.get(`nome:${String(confirmDelete.nome || '').trim().toLowerCase()}`)
+                        || 0)
+                    : (osAtivasPorCliente.get(String(confirmDelete.nome || '').trim().toLowerCase()) || 0);
+                const bloqueado = ehForn && qtdPend > 0;
+                return (
+                    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] p-4 bg-black/60 backdrop-blur-sm font-sans">
+                        <div className="bg-[#181B22] border border-[#333844] rounded-2xl shadow-2xl p-5 w-full max-w-sm">
+                            <div className="flex items-start gap-3.5 mb-4">
+                                <div className="p-2 bg-[rgba(200,85,88,0.1)] rounded-xl border border-[#C85558]/20 shrink-0">
+                                    <AlertTriangle className="w-5 h-5 text-[#C85558]" />
+                                </div>
+                                <div>
+                                    <h3 className="font-semibold text-[#E7E9ED] text-sm">
+                                        {bloqueado
+                                            ? 'Não é possível excluir fornecedor'
+                                            : (ehForn ? 'Excluir fornecedor' : 'Excluir cliente')}
+                                    </h3>
+                                    <p className="text-[#7B808F] text-xs mt-1 leading-relaxed">
+                                        {bloqueado ? (
+                                            <>
+                                                <span className="font-semibold text-[#E7E9ED]">&quot;{confirmDelete.nome}&quot;</span> ainda tem{' '}
+                                                <strong className="text-[#C85558]">{qtdPend} {qtdPend === 1 ? 'peça' : 'peças'} no terceiro</strong>. Registre o retorno antes de excluir.
+                                            </>
+                                        ) : (
+                                            <>
+                                                Tem certeza que deseja excluir <span className="font-semibold text-[#E7E9ED]">&quot;{confirmDelete.nome}&quot;</span>?
+                                            </>
+                                        )}
+                                    </p>
+                                </div>
                             </div>
-                            <div>
-                                <h3 className="font-semibold text-white text-sm">
-                                    {confirmDelete.tipo === 'fornecedor' ? 'Excluir fornecedor' : 'Excluir cliente'}
-                                </h3>
-                                <p className="text-[#7B808F] text-xs mt-1 leading-relaxed">
-                                    Tem certeza que deseja excluir <span className="font-semibold text-white">&quot;{confirmDelete.nome}&quot;</span>?
-                                </p>
+                            {!bloqueado && !ehForn && qtdPend > 0 && (
+                                <div className="mb-4 px-3 py-2 rounded-lg bg-[rgba(201,154,74,0.1)] border border-[#C99A4A]/35 text-[11.5px] text-[#C99A4A] leading-snug">
+                                    Atenção: há <strong>{qtdPend} O.S. ativa{qtdPend > 1 ? 's' : ''}</strong> para este cliente. O histórico das O.S. será mantido, mas ele sairá do cadastro.
+                                </div>
+                            )}
+                            <div className="flex gap-2 justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmDelete(null)}
+                                    disabled={deleting}
+                                    className="px-3.5 py-2 text-xs font-semibold text-[#7B808F] hover:text-[#E7E9ED] border border-[#333844] hover:border-[#424856] rounded-lg transition-colors cursor-pointer"
+                                >
+                                    {bloqueado ? 'Entendi' : 'Cancelar'}
+                                </button>
+                                {!bloqueado && (
+                                    <button
+                                        type="button"
+                                        onClick={confirmHandleRemove}
+                                        disabled={deleting}
+                                        className="px-4 py-2 text-xs font-semibold bg-[#C85558] hover:bg-red-500 text-white rounded-lg transition-colors disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                        {deleting ? 'Excluindo...' : 'Confirmar exclusão'}
+                                    </button>
+                                )}
                             </div>
-                        </div>
-                        <div className="flex gap-2 justify-end">
-                            <button
-                                type="button"
-                                onClick={() => setConfirmDelete(null)}
-                                disabled={deleting}
-                                className="px-3.5 py-2 text-xs font-semibold text-[#7B808F] hover:text-[#E7E9ED] border border-[#333844] hover:border-[#424856] rounded-lg transition-colors cursor-pointer"
-                            >
-                                Cancelar
-                            </button>
-                            <button
-                                type="button"
-                                onClick={confirmHandleRemove}
-                                disabled={deleting}
-                                className="px-4 py-2 text-xs font-semibold bg-[#C85558] hover:bg-red-500 text-white rounded-lg transition-colors disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
-                            >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                {deleting ? 'Excluindo...' : 'Confirmar exclusão'}
-                            </button>
                         </div>
                     </div>
-                </div>
-            )}
+                );
+            })()}
 
             {/* Modal Histórico & Indicadores do Fornecedor */}
             <Modal
@@ -1292,34 +1497,45 @@ export default function Clientes() {
 
                     return (
                         <div className="space-y-4">
-                            {/* Contatos rápidos para cobrança */}
-                            {temContato && (
-                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3 space-y-2">
-                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                            {/* Faixa compacta de contato (sempre visível para manter padrão com Clientes) */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[8px] bg-[#111318] border border-[#262A33] text-xs">
+                                {temContato ? (
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                                         {viewingFornecedor.email && (
-                                            <a href={`mailto:${viewingFornecedor.email}`} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
-                                                <Mail className="w-3.5 h-3.5 text-[#4A9D74]" /> {viewingFornecedor.email}
+                                            <a href={`mailto:${viewingFornecedor.email}`} className="text-[#9DA2AE] hover:text-[#D97D3D] inline-flex items-center gap-1.5">
+                                                <Mail className="w-3.5 h-3.5 text-[#4A9D74]" />
+                                                <span>{viewingFornecedor.email}</span>
                                             </a>
                                         )}
                                         {viewingFornecedor.telefone && (
-                                            <a href={`tel:${viewingFornecedor.telefone}`} className="text-[#E7E9ED] hover:text-[#D97D3D] flex items-center gap-1.5">
-                                                <Phone className="w-3.5 h-3.5 text-[#4A9D74]" /> {viewingFornecedor.telefone}
+                                            <a href={`tel:${viewingFornecedor.telefone}`} className="text-[#9DA2AE] hover:text-[#D97D3D] font-mono inline-flex items-center gap-1.5">
+                                                <Phone className="w-3.5 h-3.5 text-[#4A9D74]" />
+                                                <span>{viewingFornecedor.telefone}</span>
                                             </a>
                                         )}
+                                        {contatosForn.map((ct, idx) => (
+                                            <span key={ct.id || idx} className="text-[11px] text-[#7B808F] bg-[#181B22] border border-[#262A33] px-2 py-0.5 rounded">
+                                                <strong className="text-[#E7E9ED] font-medium">{ct.nome}</strong>
+                                                {ct.cargo ? ` (${ct.cargo})` : ''}
+                                                {ct.telefone || ct.email ? ` · ${ct.telefone || ct.email}` : ''}
+                                            </span>
+                                        ))}
                                     </div>
-                                    {contatosForn.length > 0 && (
-                                        <div className="flex flex-wrap gap-2 pt-1.5 border-t border-[#262A33]/70">
-                                            {contatosForn.map((ct) => (
-                                                <span key={ct.id || ct.nome} className="text-[11px] bg-[#181B22] border border-[#262A33] rounded px-2 py-0.5 text-[#9DA2AE]">
-                                                    <strong className="text-[#E7E9ED]">{ct.nome}</strong>
-                                                    {ct.cargo ? ` (${ct.cargo})` : ''}
-                                                    {ct.telefone ? ` · ${ct.telefone}` : ct.email ? ` · ${ct.email}` : ''}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
+                                ) : (
+                                    <span className="text-[#565B68]">Sem e-mail ou telefone cadastrado</span>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const alvo = viewingFornecedor;
+                                        setViewingFornecedor(null);
+                                        abrirEditarFornecedor(alvo);
+                                    }}
+                                    className="text-[11px] font-semibold text-[#D97D3D] hover:underline shrink-0 cursor-pointer"
+                                >
+                                    {temContato ? 'Editar' : '+ Adicionar contato'}
+                                </button>
+                            </div>
 
                             {/* KPIs do fornecedor */}
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -1353,29 +1569,31 @@ export default function Clientes() {
                                 </div>
                             </div>
 
-                            {/* Abas de filtro */}
-                            <div className="flex items-center gap-1.5 border-b border-[#262A33] pb-2">
-                                {[
-                                    { id: 'todas', label: `Todas (${fornStatsData.length})` },
-                                    { id: 'ativas', label: `Lá agora (${ativasForn.length})` },
-                                    { id: 'concluidas', label: `Retornaram (${concluidasForn.length})` },
-                                ].map((t) => (
-                                    <button
-                                        key={t.id}
-                                        type="button"
-                                        onClick={() => setFornTabStats(t.id)}
-                                        className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
-                                            fornTabStats === t.id
-                                                ? 'bg-kanban-amber text-[#111318]'
-                                                : 'text-[#7B808F] hover:text-[#E7E9ED] bg-[#111318] border border-[#262A33]'
-                                        }`}
-                                    >
-                                        {t.label}
-                                    </button>
-                                ))}
+                            {/* Abas de filtro (padrão segmentado) */}
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="inline-flex items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px]">
+                                    {[
+                                        { id: 'todas', label: `Todas (${fornStatsData.length})` },
+                                        { id: 'ativas', label: `Lá agora (${ativasForn.length})` },
+                                        { id: 'concluidas', label: `Retornaram (${concluidasForn.length})` },
+                                    ].map((t) => (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            onClick={() => setFornTabStats(t.id)}
+                                            className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
+                                                fornTabStats === t.id
+                                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                            }`}
+                                        >
+                                            {t.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
 
-                            {/* Lista de O.S. */}
+                            {/* Tabela compacta de envios */}
                             {fornStatsLoading ? (
                                 <p className="text-xs text-[#7B808F] text-center py-8">Carregando histórico do fornecedor…</p>
                             ) : listaFiltrada.length === 0 ? (
@@ -1383,46 +1601,64 @@ export default function Clientes() {
                                     Nenhum envio encontrado neste filtro.
                                 </p>
                             ) : (
-                                <div className="divide-y divide-[#262A33] border border-[#262A33] rounded-[8px] bg-[#111318] max-h-[320px] overflow-y-auto">
-                                    {listaFiltrada.map((o) => {
-                                        const dias = o.enviado_em ? diasEntre(o.enviado_em, o.voltou_em) : null;
-                                        const acimaMedia = o.status !== 'Concluído' && dias != null && mediaDias != null && dias > mediaDias + 1;
-                                        return (
-                                            <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
-                                                <div className="min-w-0">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="font-semibold text-[#E7E9ED]">{o.codigo_peca || 'O.S.'}</span>
-                                                        {o.codigo_molde && (
-                                                            <span className="font-mono text-[10px] text-[#9DA2AE] bg-[#181B22] border border-[#262A33] px-1.5 py-0.5 rounded">
-                                                                {o.codigo_molde}
+                                <div className="border border-[#262A33] rounded-[8px] bg-[#111318] overflow-x-auto max-h-[340px] overflow-y-auto">
+                                    <table className="w-full text-xs text-left">
+                                        <thead className="text-[10px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33] sticky top-0">
+                                            <tr>
+                                                <th className="px-3 py-2 font-semibold">Peça</th>
+                                                <th className="px-3 py-2 font-semibold">Cliente</th>
+                                                <th className="px-3 py-2 font-semibold">Saiu</th>
+                                                <th className="px-3 py-2 font-semibold">Voltou</th>
+                                                <th className="px-3 py-2 font-semibold">Tempo</th>
+                                                <th className="px-3 py-2 font-semibold text-right">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#262A33]">
+                                            {listaFiltrada.map((o) => {
+                                                const dias = o.enviado_em ? diasEntre(o.enviado_em, o.voltou_em) : null;
+                                                const acimaMedia = o.status !== 'Concluído' && dias != null && mediaDias != null && dias > mediaDias + 1;
+                                                return (
+                                                    <tr key={o.id} className="hover:bg-[#181B22] transition-colors">
+                                                        <td className="px-3 py-2 whitespace-nowrap">
+                                                            <span className="font-semibold text-[#E7E9ED]">{o.codigo_peca || 'O.S.'}</span>
+                                                            {o.codigo_molde && (
+                                                                <span className="ml-1.5 font-mono text-[10px] text-[#9DA2AE] bg-[#181B22] border border-[#262A33] px-1.5 py-0.5 rounded">
+                                                                    {o.codigo_molde}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-[#9DA2AE] truncate max-w-[160px]">
+                                                            {o.cliente || <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap font-mono text-[#9DA2AE]">
+                                                            {o.enviado_em ? format(new Date(o.enviado_em), 'dd/MM/yyyy') : <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap font-mono text-[#9DA2AE]">
+                                                            {o.voltou_em ? format(new Date(o.voltou_em), 'dd/MM/yyyy') : <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap font-mono">
+                                                            {dias != null ? (
+                                                                <span className={`font-semibold ${acimaMedia ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
+                                                                    {Math.round(dias)}d
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-[#565B68]">—</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap text-right">
+                                                            <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
+                                                                o.status === 'Concluído'
+                                                                    ? 'border-[#4A9D74]/35 bg-[#4A9D74]/10 text-[#4A9D74]'
+                                                                    : 'border-[#C99A4A]/35 bg-[#C99A4A]/10 text-[#C99A4A]'
+                                                            }`}>
+                                                                {labelStatusExterno(o)}
                                                             </span>
-                                                        )}
-                                                        <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border ${
-                                                            o.status === 'Concluído'
-                                                                ? 'border-[#4A9D74]/35 bg-[#4A9D74]/10 text-[#4A9D74]'
-                                                                : 'border-[#C99A4A]/35 bg-[#C99A4A]/10 text-[#C99A4A]'
-                                                        }`}>
-                                                            {labelStatusExterno(o)}
-                                                        </span>
-                                                    </div>
-                                                    <p className="text-[11px] text-[#7B808F] mt-0.5">
-                                                        {o.cliente || 'Cliente não informado'}
-                                                        {o.enviado_em ? ` · saiu ${format(new Date(o.enviado_em), 'dd/MM/yyyy')}` : ''}
-                                                        {o.voltou_em ? ` · voltou ${format(new Date(o.voltou_em), 'dd/MM/yyyy')}` : ''}
-                                                    </p>
-                                                </div>
-                                                {dias != null && (
-                                                    <span className={`font-mono text-xs font-semibold px-2 py-0.5 rounded border ${
-                                                        acimaMedia
-                                                            ? 'border-[#C85558]/40 bg-[#C85558]/10 text-[#C85558]'
-                                                            : 'border-[#262A33] bg-[#181B22] text-[#9DA2AE]'
-                                                    }`}>
-                                                        {Math.round(dias)}d
-                                                    </span>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
                                 </div>
                             )}
                         </div>
@@ -1434,173 +1670,187 @@ export default function Clientes() {
             <Modal
                 isOpen={!!viewingStats}
                 onClose={() => { setViewingStats(null); setStatsData([]); }}
-                title={`Histórico Completo: ${viewingStats?.nome}`}
+                title={viewingStats?.nome || 'Histórico do cliente'}
                 maxWidth="max-w-3xl"
             >
                 {statsLoading ? (
-                    <div className="py-20 flex flex-col items-center gap-4">
-                        <div className="w-10 h-10 border-4 border-[#4A9D74]/20 border-t-[#4A9D74] rounded-full animate-spin"></div>
-                        <p className="text-[#7B808F] text-sm font-medium animate-pulse">Carregando histórico de O.S....</p>
-                    </div>
-                ) : (
-                    <div className="space-y-5 font-sans">
-                        {/* Banner do Cliente */}
-                        <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                            <div>
-                                <h3 className="text-lg font-semibold text-white">{viewingStats?.nome}</h3>
-                                <div className="flex flex-wrap items-center gap-3 mt-1 text-xs font-semibold text-[#7B808F]">
-                                    {viewingStats?.email && <span>{viewingStats.email}</span>}
-                                    {viewingStats?.telefone && <span>{viewingStats.telefone}</span>}
+                    <p className="text-xs text-[#7B808F] text-center py-10">Carregando histórico de O.S.…</p>
+                ) : (() => {
+                    const sum = getStatsSummary();
+                    const listaFiltrada = (statsData || []).filter((os) => {
+                        if (activeTabStats === 'ativas') return os.status !== 'Concluído' && os.status !== 'Excluído';
+                        if (activeTabStats === 'concluidas') return os.status === 'Concluído';
+                        return true;
+                    });
+                    const labelSetorOs = (s) => {
+                        if (s === 'EDM_FIO') return 'EDM Fio';
+                        if (s === 'CONVENCIONAL') return 'Máq. Conv.';
+                        if (s === 'EXTERNO') return 'Externo';
+                        if (s === 'TORNO') return 'Torno';
+                        return 'CNC';
+                    };
+                    const clsSetorOs = (s) => {
+                        if (s === 'EDM_FIO') return 'bg-[rgba(74,157,116,0.1)] border-[#4A9D74]/40 text-[#4A9D74]';
+                        if (s === 'CONVENCIONAL') return 'bg-[rgba(91,141,239,0.12)] border-[#5B8DEF]/40 text-[#8AB4F8]';
+                        if (s === 'EXTERNO') return 'bg-[rgba(201,154,74,0.1)] border-[#C99A4A]/40 text-[#C99A4A]';
+                        return 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]';
+                    };
+
+                    return (
+                        <div className="space-y-4 font-sans">
+                            {/* Faixa compacta de contato (sempre visível para manter padrão com Fornecedores) */}
+                            {(() => {
+                                const temContatoCli = Boolean(viewingStats?.email || viewingStats?.telefone || (viewingStats?.contatos || []).length > 0);
+                                return (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[8px] bg-[#111318] border border-[#262A33] text-xs">
+                                        {temContatoCli ? (
+                                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                                                {viewingStats?.email && (
+                                                    <a href={`mailto:${viewingStats.email}`} className="text-[#9DA2AE] hover:text-[#D97D3D] inline-flex items-center gap-1.5">
+                                                        <Mail className="w-3.5 h-3.5 text-[#4A9D74]" />
+                                                        <span>{viewingStats.email}</span>
+                                                    </a>
+                                                )}
+                                                {viewingStats?.telefone && (
+                                                    <a href={`tel:${viewingStats.telefone}`} className="text-[#9DA2AE] hover:text-[#D97D3D] font-mono inline-flex items-center gap-1.5">
+                                                        <Phone className="w-3.5 h-3.5 text-[#4A9D74]" />
+                                                        <span>{viewingStats.telefone}</span>
+                                                    </a>
+                                                )}
+                                                {Array.isArray(viewingStats?.contatos) && viewingStats.contatos.map((ct, idx) => (
+                                                    <span key={idx} className="text-[11px] text-[#7B808F] bg-[#181B22] border border-[#262A33] px-2 py-0.5 rounded">
+                                                        <strong className="text-[#E7E9ED] font-medium">{ct.nome}</strong>
+                                                        {ct.cargo ? ` (${ct.cargo})` : ''}
+                                                        {ct.telefone || ct.email ? ` · ${ct.telefone || ct.email}` : ''}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <span className="text-[#565B68]">Sem e-mail ou telefone cadastrado</span>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const alvo = viewingStats;
+                                                setViewingStats(null);
+                                                handleOpenEdit(alvo);
+                                            }}
+                                            className="text-[11px] font-semibold text-[#D97D3D] hover:underline shrink-0 cursor-pointer"
+                                        >
+                                            {temContatoCli ? 'Editar' : '+ Adicionar contato'}
+                                        </button>
+                                    </div>
+                                );
+                            })()}
+
+                            {/* KPIs compactos no padrão Fornecedor */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Total de O.S.</p>
+                                    <p className="text-xl font-mono font-semibold mt-1 text-[#E7E9ED]">{sum.total}</p>
+                                </div>
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Últimos 30d</p>
+                                    <p className="text-xl font-mono font-semibold mt-1 text-[#E7E9ED]">{sum.last30Days}</p>
+                                </div>
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Em andamento</p>
+                                    <p className={`text-xl font-mono font-semibold mt-1 ${sum.active > 0 ? 'text-[#D97D3D]' : 'text-[#E7E9ED]'}`}>{sum.active}</p>
+                                </div>
+                                <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3">
+                                    <p className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Concluídas</p>
+                                    <p className="text-xl font-mono font-semibold mt-1 text-[#4A9D74]">{sum.concluded}</p>
                                 </div>
                             </div>
-                            <span className="text-[10px] font-semibold bg-[rgba(74,157,116,0.1)] text-[#4A9D74] px-3 py-1 rounded-full border border-[#4A9D74]/30 uppercase">
-                                Cliente Ativo
-                            </span>
-                        </div>
 
-                        {/* Contatos Cadastrados do Cliente */}
-                        {Array.isArray(viewingStats?.contatos) && viewingStats.contatos.length > 0 && (
-                            <div className="bg-[#111318] border border-[#262A33] rounded-xl p-3.5 space-y-2">
-                                <span className="text-xs font-semibold uppercase text-[#D97D3D] block tracking-wider">
-                                    Contatos Cadastrados ({viewingStats.contatos.length})
-                                </span>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    {viewingStats.contatos.map((ct, idx) => (
-                                        <div key={idx} className="p-2 bg-[#181B22] border border-[#262A33] rounded-lg text-xs space-y-0.5">
-                                            <p className="font-bold text-white">{ct.nome} {ct.cargo && <span className="text-[#7B808F] font-normal">({ct.cargo})</span>}</p>
-                                            {ct.email && <p className="text-[11px] text-[#E7E9ED]">{ct.email}</p>}
-                                            {ct.telefone && <p className="text-[11px] text-[#E7E9ED]">{ct.telefone}</p>}
-                                        </div>
+                            {/* Abas de filtro */}
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="inline-flex items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px]">
+                                    {[
+                                        { id: 'todas', label: `Todas (${statsData.length})` },
+                                        { id: 'ativas', label: `Ativas (${sum.active})` },
+                                        { id: 'concluidas', label: `Concluídas (${sum.concluded})` },
+                                    ].map((t) => (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            onClick={() => setActiveTabStats(t.id)}
+                                            className={`px-2.5 py-1 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
+                                                activeTabStats === t.id
+                                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                            }`}
+                                        >
+                                            {t.label}
+                                        </button>
                                     ))}
                                 </div>
                             </div>
-                        )}
 
-                        {/* Grid de Métricas do Cliente */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <div className="bg-[#111318] border border-[#262A33] p-3.5 rounded-xl">
-                                <FileText className="w-5 h-5 text-[#D97D3D] mb-1 opacity-60" />
-                                <p className="text-2xl font-semibold text-white">{getStatsSummary()?.total || 0}</p>
-                                <p className="text-[10px] font-bold text-[#7B808F] uppercase tracking-wider">Total de O.S.</p>
-                            </div>
-                            <div className="bg-[#111318] border border-[#262A33] p-3.5 rounded-xl border-l-[#4A9D74] border-l-2">
-                                <TrendingUp className="w-5 h-5 text-[#4A9D74] mb-1 opacity-60" />
-                                <p className="text-2xl font-semibold text-white">{getStatsSummary()?.last30Days || 0}</p>
-                                <p className="text-[10px] font-bold text-[#7B808F] uppercase tracking-wider">Últimos 30 Dias</p>
-                            </div>
-                            <div className="bg-[#111318] border border-[#262A33] p-3.5 rounded-xl">
-                                <Clock className="w-5 h-5 text-[#9DA2AE] mb-1 opacity-60" />
-                                <p className="text-2xl font-semibold text-[#9DA2AE]">{getStatsSummary()?.active || 0}</p>
-                                <p className="text-[10px] font-bold text-[#7B808F] uppercase tracking-wider">Em Andamento</p>
-                            </div>
-                            <div className="bg-[#111318] border border-[#262A33] p-3.5 rounded-xl">
-                                <CheckCircle2 className="w-5 h-5 text-[#4A9D74] mb-1 opacity-60" />
-                                <p className="text-2xl font-semibold text-[#4A9D74]">{getStatsSummary()?.concluded || 0}</p>
-                                <p className="text-[10px] font-bold text-[#7B808F] uppercase tracking-wider">Concluídas</p>
-                            </div>
+                            {/* Tabela compacta de O.S. */}
+                            {listaFiltrada.length === 0 ? (
+                                <p className="text-xs text-[#565B68] text-center py-8 border border-dashed border-[#262A33] rounded-[8px]">
+                                    Nenhuma O.S. encontrada neste filtro.
+                                </p>
+                            ) : (
+                                <div className="border border-[#262A33] rounded-[8px] bg-[#111318] overflow-x-auto max-h-[340px] overflow-y-auto">
+                                    <table className="w-full text-xs text-left">
+                                        <thead className="text-[10px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33] sticky top-0">
+                                            <tr>
+                                                <th className="px-3 py-2 font-semibold">Peça</th>
+                                                <th className="px-3 py-2 font-semibold">Setor</th>
+                                                <th className="px-3 py-2 font-semibold">Máquina</th>
+                                                <th className="px-3 py-2 font-semibold">Prazo</th>
+                                                <th className="px-3 py-2 font-semibold text-right">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#262A33]">
+                                            {listaFiltrada.map((os) => {
+                                                const setorName = os.setor || 'CNC';
+                                                const statusColor = os.status === 'Concluído'
+                                                    ? 'bg-[rgba(74,157,116,0.1)] border-[#4A9D74]/40 text-[#4A9D74]'
+                                                    : os.status === 'Em Usinagem' || os.status === 'Em Corte'
+                                                    ? 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
+                                                    : os.status === 'Set-up' || os.status === 'Setup'
+                                                    ? 'bg-[rgba(217,125,61,0.12)] border-[#D97D3D]/40 text-[#D97D3D]'
+                                                    : 'bg-[#181B22] border-[#333844] text-[#9DA2AE]';
+
+                                                return (
+                                                    <tr key={os.id} className="hover:bg-[#181B22] transition-colors">
+                                                        <td className="px-3 py-2">
+                                                            <span className="font-semibold text-[#E7E9ED]">{os.codigo_peca || 'S/N'}</span>
+                                                            {os.quantidade > 1 && (
+                                                                <span className="ml-1.5 text-[10.5px] font-mono text-[#7B808F]">
+                                                                    {os.quantidade_concluida || 0}/{os.quantidade}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap">
+                                                            <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border ${clsSetorOs(setorName)}`}>
+                                                                {labelSetorOs(setorName)}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap text-[#9DA2AE]">
+                                                            {os.maquina_nome || <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap font-mono text-[#9DA2AE]">
+                                                            {os.prazo_entrega ? format(new Date(os.prazo_entrega), 'dd/MM/yyyy') : <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap text-right">
+                                                            <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${statusColor}`}>
+                                                                {os.status}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                         </div>
-
-                        {/* Filtros de Abas do Histórico de Kanbans */}
-                        <div className="flex items-center justify-between border-b border-[#262A33] pb-2 pt-2">
-                            <h4 className="font-semibold text-sm text-white uppercase tracking-wider">
-                                Ordens de Serviço (Kanbans)
-                            </h4>
-                            <div className="flex items-center gap-1 bg-[#111318] p-1 rounded-lg border border-[#262A33] text-xs">
-                                <button
-                                    onClick={() => setActiveTabStats('todas')}
-                                    className={`px-3 py-1 rounded font-bold transition-colors ${activeTabStats === 'todas' ? 'bg-amber-500 text-[#111318] font-semibold' : 'text-[#7B808F] hover:text-[#E7E9ED]'}`}
-                                >
-                                    Todas ({statsData.length})
-                                </button>
-                                <button
-                                    onClick={() => setActiveTabStats('ativas')}
-                                    className={`px-3 py-1 rounded font-bold transition-colors ${activeTabStats === 'ativas' ? 'bg-amber-500 text-[#111318] font-semibold' : 'text-[#7B808F] hover:text-[#E7E9ED]'}`}
-                                >
-                                    Ativas ({getStatsSummary().active})
-                                </button>
-                                <button
-                                    onClick={() => setActiveTabStats('concluidas')}
-                                    className={`px-3 py-1 rounded font-bold transition-colors ${activeTabStats === 'concluidas' ? 'bg-amber-500 text-[#111318] font-semibold' : 'text-[#7B808F] hover:text-[#E7E9ED]'}`}
-                                >
-                                    Concluídas ({getStatsSummary().concluded})
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Lista do Histórico de Kanbans */}
-                        {statsData.length === 0 ? (
-                            <p className="text-xs font-bold text-[#565B68] border border-dashed border-[#262A33] p-8 rounded-xl text-center">
-                                Nenhum Kanban / O.S. localizado para este cliente.
-                            </p>
-                        ) : (
-                            <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                                {statsData
-                                    .filter(os => {
-                                        if (activeTabStats === 'ativas') return os.status !== 'Concluído' && os.status !== 'Excluído';
-                                        if (activeTabStats === 'concluidas') return os.status === 'Concluído';
-                                        return true;
-                                    })
-                                    .map(os => {
-                                        const setorName = os.setor || 'CNC';
-                                        const statusColor = os.status === 'Concluído'
-                                            ? 'bg-[rgba(74,157,116,0.1)] border-[#4A9D74]/40 text-[#4A9D74]'
-                                            : os.status === 'Em Usinagem'
-                                            ? 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
-                                            : os.status === 'Set-up' || os.status === 'Setup'
-                                            ? 'bg-amber-950 border-amber-500/50 text-[#D97D3D]'
-                                            : 'bg-[#181B22] border-[#333844] text-[#E7E9ED]';
-
-                                        return (
-                                            <div key={os.id} className="p-3.5 bg-[#111318] border border-[#262A33] rounded-xl space-y-2 hover:border-[#333844] transition-colors">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
-                                                            setorName === 'EDM_FIO'
-                                                                ? 'bg-[rgba(74,157,116,0.1)] border-[#4A9D74]/40 text-[#4A9D74]'
-                                                                : setorName === 'TORNO'
-                                                                ? 'bg-amber-950/80 border-amber-500/50 text-[#D97D3D]'
-                                                                : 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
-                                                        }`}>
-                                                            {setorName === 'EDM_FIO' ? 'EDM Fio' : setorName === 'TORNO' ? 'Torno' : 'CNC'}
-                                                        </span>
-                                                        <span className="font-semibold text-white text-sm">{os.codigo_peca || 'Sem código'}</span>
-                                                        {os.quantidade > 1 && (
-                                                            <span className="text-xs text-[#7B808F] font-semibold">({os.quantidade_concluida || 0}/{os.quantidade} unid)</span>
-                                                        )}
-                                                    </div>
-
-                                                    <span className={`text-[11px] font-semibold uppercase px-2.5 py-0.5 rounded-full border ${statusColor}`}>
-                                                        {os.status}
-                                                    </span>
-                                                </div>
-
-                                                <div className="flex flex-wrap items-center justify-between text-xs text-[#7B808F] pt-1 border-t border-[#262A33] gap-2">
-                                                    <div>
-                                                        <span>Máquina: <strong className="text-[#E7E9ED]">{os.maquina_nome || 'Não atribuída'}</strong></span>
-                                                    </div>
-                                                    <div className="flex items-center gap-3 text-[11px]">
-                                                        <span>Criado: <strong className="text-[#E7E9ED]">{os.created_at ? format(new Date(os.created_at), 'dd/MM/yyyy') : '-'}</strong></span>
-                                                        {os.prazo_entrega && (
-                                                            <span>Prazo: <strong className="text-[#D97D3D]">{format(new Date(os.prazo_entrega), 'dd/MM/yyyy')}</strong></span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                            </div>
-                        )}
-
-                        <div className="pt-3 border-t border-[#262A33] flex justify-end">
-                            <button
-                                onClick={() => { setViewingStats(null); setStatsData([]); }}
-                                className="px-5 py-2 text-sm font-bold bg-[#1F232B] hover:bg-[#333844] text-white rounded-lg transition-colors border border-[#333844]"
-                            >
-                                Fechar Histórico
-                            </button>
-                        </div>
-                    </div>
-                )}
+                    );
+                })()}
             </Modal>
         </div>
     );

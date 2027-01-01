@@ -41,7 +41,7 @@ async function calcularHorasCorteIntervalo(empresaId, maquinaNome, inicioIso, fi
             .select('status, tempos_fases, historico_pausas, timestamp_entrada_emcorte, timestamp_entrada_afericao, timestamp_entrada_concluido, updated_at, is_pausado, data_pausa')
             .eq('empresa_id', empresaId)
             .eq('maquina_nome', maquinaNome)
-            .in('status', ['Concluído', 'Inspeção', 'Em Usinagem', 'Aferição', 'Em Corte'])
+            .in('status', ['Concluído', 'Inspeção', 'Em Usinagem', 'Aferição', 'Em Corte', 'Refugo'])
             .gte('updated_at', inicioIso);
         if (error || !Array.isArray(data)) return 0;
 

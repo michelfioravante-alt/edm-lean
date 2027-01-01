@@ -38,11 +38,14 @@ export function rotuloTipoServicoExterno(tipo) {
     if (!raw) return '—';
     const lower = raw.toLowerCase();
     if (lower === 'outro') return 'Outro';
+    if (lower === 'retifica' || lower === 'retífica') return 'Retífica';
+    if (lower === 'polimento') return 'Polimento';
+    if (lower === 'banho' || lower === 'revestimento') return 'Revestimento';
     const id = normalizarTipoServicoExterno(raw);
     if (id !== 'outro') {
         return TIPOS_SERVICO_EXTERNO.find((t) => t.id === id)?.label || raw;
     }
-    return raw;
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
 export function slugEtapaPersonalizada(label) {
