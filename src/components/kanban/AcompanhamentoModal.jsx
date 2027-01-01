@@ -9,6 +9,7 @@ import FolhaProcessoModal from './FolhaProcessoModal';
 import { useFolhaImagemSrc } from '../../services/osPrints';
 import { ferramentasMaquinaService } from '../../services/ferramentasMaquinaService';
 import { historicoQuebrasEstoqueService } from '../../services/historicoQuebrasEstoqueService';
+import { eventosProducaoService, TIPOS_EVENTO_PRODUCAO } from '../../services/eventosProducaoService';
 import { format } from 'date-fns';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -68,6 +69,7 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
     const [newTotal, setNewTotal] = useState(activeData.quantidade || 1);
     const [ferramentasOs, setFerramentasOs] = useState([]);
     const [quebrasOs, setQuebrasOs] = useState([]);
+    const [eventosOs, setEventosOs] = useState([]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -80,10 +82,12 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
         Promise.all([
             ferramentasMaquinaService.fetchPorOs(activeData.id).catch(() => []),
             historicoQuebrasEstoqueService.fetchPorOs(activeData.id).catch(() => []),
-        ]).then(([ferrs, quebrs]) => {
+            eventosProducaoService.fetchPorOs(activeData.id).catch(() => []),
+        ]).then(([ferrs, quebrs, evs]) => {
             if (!ativo) return;
             setFerramentasOs(ferrs || []);
             setQuebrasOs(quebrs || []);
+            setEventosOs(evs || []);
         });
         return () => { ativo = false; };
     }, [isOpen, activeData?.id, activeData?.status, activeData?.is_pausado]);
@@ -142,6 +146,64 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
 
     const magazinePrevisto = activeData.setor !== 'EDM_FIO' ? (activeData.nx_import?.ferramentas || []) : [];
     const totalFerramentasTab = ferramentasOs.length + quebrasOs.length + magazinePrevisto.length;
+
+    // Linha do tempo da peça: usa eventos_producao reais + fallback com timestamps da própria O.S. para registros antigos
+    const movimentacoesOs = (() => {
+        const lista = [];
+        if (activeData.created_at) {
+            lista.push({
+                id: 'criacao',
+                created_at: activeData.created_at,
+                label: 'O.S. criada',
+                cls: 'text-[#9DA2AE] border-[#333844] bg-[#1F232B]',
+                operador_nome: activeData.programador || activeData.programador_nome || null,
+                maquina_nome: null,
+                detalhe: activeData.codigo_molde ? `Molde ${activeData.codigo_molde}` : null,
+            });
+        }
+        if (eventosOs.length > 0) {
+            eventosOs.forEach((ev) => {
+                const meta = TIPOS_EVENTO_PRODUCAO[ev.tipo] || {
+                    label: ev.tipo,
+                    cls: 'text-[#9DA2AE] border-[#333844] bg-[#1F232B]',
+                };
+                lista.push({
+                    id: ev.id,
+                    created_at: ev.created_at,
+                    label: meta.label,
+                    cls: meta.cls,
+                    operador_nome: ev.operador_nome,
+                    maquina_nome: ev.maquina_nome,
+                    detalhe: ev.detalhe,
+                });
+            });
+        } else {
+            const fallbackFases = [
+                { ts: activeData.timestamp_entrada_setup, tipo: 'inicio_setup' },
+                { ts: activeData.timestamp_entrada_emcorte, tipo: 'inicio_corte' },
+                { ts: activeData.timestamp_entrada_afericao, tipo: 'inicio_afericao' },
+                {
+                    ts: activeData.timestamp_entrada_concluido,
+                    tipo: 'conclusao',
+                    detalhe: activeData.resultado_afericao || null,
+                },
+            ];
+            fallbackFases.forEach((f, idx) => {
+                if (!f.ts) return;
+                const meta = TIPOS_EVENTO_PRODUCAO[f.tipo];
+                lista.push({
+                    id: `fb-${idx}`,
+                    created_at: f.ts,
+                    label: meta.label,
+                    cls: meta.cls,
+                    operador_nome: activeData.operador_atual || activeData.operador || null,
+                    maquina_nome: activeData.maquina_nome || null,
+                    detalhe: f.detalhe || null,
+                });
+            });
+        }
+        return lista.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    })();
 
     const formatarHMS = (horasDecimal) => {
         if (!horasDecimal || horasDecimal <= 0) return '00:00';
@@ -265,6 +327,20 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                             }`}
                         >
                             Resumo
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setAba('movimentacoes')}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
+                                aba === 'movimentacoes' ? 'bg-[#D97D3D] text-[#111318]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                            }`}
+                        >
+                            Movimentações
+                            <span className={`font-mono text-[10px] px-1 rounded ${
+                                aba === 'movimentacoes' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'
+                            }`}>
+                                {movimentacoesOs.length}
+                            </span>
                         </button>
                         <button
                             type="button"
@@ -560,6 +636,57 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                                     </div>
                                 )}
                             </div>
+                        </div>
+                    )}
+
+                    {/* ==================== ABA: MOVIMENTAÇÕES (QUEM E QUE HORAS) ==================== */}
+                    {aba === 'movimentacoes' && (
+                        <div className="rounded-[9px] border border-[#262A33] bg-[#111318] overflow-hidden">
+                            {movimentacoesOs.length === 0 ? (
+                                <p className="p-6 text-center text-xs text-[#7B808F]">
+                                    Nenhuma movimentação registrada para esta O.S.
+                                </p>
+                            ) : (
+                                <div className="overflow-y-auto max-h-[320px]">
+                                    <table className="w-full text-xs text-left table-fixed">
+                                        <thead className="text-[10px] uppercase bg-[#181B22] text-[#565B68] border-b border-[#262A33]">
+                                            <tr>
+                                                <th className="px-2.5 py-2 font-semibold w-[96px]">Data / Hora</th>
+                                                <th className="px-2.5 py-2 font-semibold w-[132px]">Evento</th>
+                                                <th className="px-2.5 py-2 font-semibold w-[22%]">Operador</th>
+                                                <th className="px-2.5 py-2 font-semibold w-[24%]">Máquina</th>
+                                                <th className="px-2.5 py-2 font-semibold">Detalhe</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#262A33] text-[#E7E9ED]">
+                                            {movimentacoesOs.map((m) => {
+                                                const d = new Date(m.created_at);
+                                                return (
+                                                    <tr key={m.id}>
+                                                        <td className="px-2.5 py-2 font-mono text-[11.5px] text-[#9DA2AE] whitespace-nowrap">
+                                                            {isNaN(d) ? '—' : format(d, 'dd/MM HH:mm')}
+                                                        </td>
+                                                        <td className="px-2.5 py-2 whitespace-nowrap">
+                                                            <span className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${m.cls}`}>
+                                                                {m.label}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-2.5 py-2 text-[#E7E9ED] font-medium truncate" title={m.operador_nome || undefined}>
+                                                            {m.operador_nome || <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                        <td className="px-2.5 py-2 text-[#9DA2AE] truncate" title={m.maquina_nome || undefined}>
+                                                            {m.maquina_nome || <span className="text-[#565B68]">—</span>}
+                                                        </td>
+                                                        <td className="px-2.5 py-2 text-[#7B808F] truncate" title={m.detalhe || undefined}>
+                                                            {m.detalhe || '—'}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                         </div>
                     )}
 

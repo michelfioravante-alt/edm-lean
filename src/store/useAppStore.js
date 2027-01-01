@@ -16,6 +16,7 @@ import { historicoQuebrasEstoqueService } from '../services/historicoQuebrasEsto
 import { movimentacoesEstoqueService } from '../services/movimentacoesEstoqueService';
 import { ferramentasMaquinaService } from '../services/ferramentasMaquinaService';
 import { ferramentalService } from '../services/ferramentalService';
+import { eventosProducaoService } from '../services/eventosProducaoService';
 import { supabase } from '../services/supabase';
 import { useAuthStore } from './useAuthStore';
 import { statusToColKey, colKeyToStatus } from '../constants/cncProcess';
@@ -357,6 +358,25 @@ export const useAppStore = create((set, get) => ({
             });
             useAppStore.getState().aplicarOsDoBanco(colKey, updatedOsBanco);
             agendarSalvarSnapshot(empresaId, get);
+
+            const osAtual = updatedOsBanco || (get().kanban[colKey] || []).find((o) => o.id === osId) || {};
+            eventosProducaoService.registrar({
+                osId,
+                codigoPeca: osAtual.codigo_peca || codPeca || null,
+                codigoMolde: osAtual.codigo_molde || null,
+                cliente: osAtual.cliente || null,
+                setor: osAtual.setor || null,
+                maquinaNome: osAtual.maquina_nome || null,
+                operadorNome: pauseData.operador || osAtual.operador_atual || null,
+                tipo: pauseData.isPausado
+                    ? (pauseData.tipo === 'quebraFerramenta' ? 'quebra_ferramenta' : 'pausa')
+                    : 'retomada',
+                faseOrigem: colKey,
+                faseDestino: colKey,
+                detalhe: pauseData.isPausado
+                    ? ([pauseData.motivoPausa, pauseData.observacaoPausa].filter(Boolean).join(' — ') || null)
+                    : null,
+            });
         } catch (e) {
             if (ehErroDeRede(e)) {
                 enfileirarRetro();
@@ -1632,6 +1652,36 @@ export const useAppStore = create((set, get) => ({
                 },
             }));
             agendarSalvarSnapshot(empresaId, get);
+
+            // Grava linha do tempo por operador/máquina/O.S. (best-effort, não bloqueia o Kanban)
+            const tipoMov = destCol === 'setup'
+                ? 'inicio_setup'
+                : destCol === 'emCorte'
+                    ? 'inicio_corte'
+                    : destCol === 'afericao'
+                        ? 'inicio_afericao'
+                        : destCol === 'concluido'
+                            ? 'conclusao'
+                            : 'retorno_fila';
+            const osRef = { ...(oldState[sourceCol]?.find((o) => o.id === osId) || {}), ...(updatedOsBanco || {}), ...(updatedOsParams || {}) };
+            const detalheMov = destCol === 'concluido'
+                ? [osRef.resultado_afericao, osRef.motivo_refugo].filter(Boolean).join(' — ') || null
+                : (destCol === 'emCorte' && osRef.corte_noturno)
+                    ? 'Corte noturno'
+                    : (osRef.observacao_tt || null);
+            eventosProducaoService.registrar({
+                osId,
+                codigoPeca: osRef.codigo_peca || codPeca || null,
+                codigoMolde: osRef.codigo_molde || null,
+                cliente: osRef.cliente || null,
+                setor: osRef.setor || null,
+                maquinaNome: osRef.maquina_nome || null,
+                operadorNome: osRef.operador_atual || osRef.operador || null,
+                tipo: tipoMov,
+                faseOrigem: sourceCol,
+                faseDestino: destCol,
+                detalhe: detalheMov,
+            });
         } catch (err) {
             if (ehErroDeRede(err)) {
                 // "Falso online" (Wi-Fi ligado mas sem internet): preserva o card movido e enfileira!
@@ -1782,6 +1832,25 @@ export const useAppStore = create((set, get) => ({
                 : await osService.retomar(osId);
             useAppStore.getState().aplicarOsDoBanco(colKey, updatedOsBanco);
             agendarSalvarSnapshot(empresaId, get);
+
+            const osAtual = updatedOsBanco || (get().kanban[colKey] || []).find((o) => o.id === osId) || {};
+            eventosProducaoService.registrar({
+                osId,
+                codigoPeca: osAtual.codigo_peca || codPeca || null,
+                codigoMolde: osAtual.codigo_molde || null,
+                cliente: osAtual.cliente || null,
+                setor: osAtual.setor || null,
+                maquinaNome: osAtual.maquina_nome || null,
+                operadorNome: pauseData.operador || osAtual.operador_atual || null,
+                tipo: pauseData.isPausado
+                    ? (pauseData.tipo === 'quebraFerramenta' ? 'quebra_ferramenta' : 'pausa')
+                    : 'retomada',
+                faseOrigem: colKey,
+                faseDestino: colKey,
+                detalhe: pauseData.isPausado
+                    ? ([pauseData.motivoPausa, pauseData.observacaoPausa].filter(Boolean).join(' — ') || null)
+                    : null,
+            });
         } catch (e) {
             if (ehErroDeRede(e)) {
                 aplicarPausaLocalEEnfileirar();

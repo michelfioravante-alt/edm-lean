@@ -36,7 +36,7 @@ export default function Registros() {
     const role = useAuthStore((s) => s.role);
     const activeSector = useAppStore((s) => s.activeSector);
     const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('todas'); // 'todas' | 'ativas' | 'concluidas' | 'pausadas' | 'canceladas'
+    const [statusFilter, setStatusFilter] = useState('todas'); // 'todas' | 'concluidas' | 'refugo' | 'canceladas'
     const [selectedOs, setSelectedOs] = useState(null);
     const [showFilters, setShowFilters] = useState(false);
     const [operadorFilter, setOperadorFilter] = useState('');
