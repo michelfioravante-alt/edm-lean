@@ -1,8 +1,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
-    FolderKanban, Plus, CheckCircle2, Package, ChevronRight, Send, BarChart3,
-    LayoutGrid, List, PauseCircle, ExternalLink, Clock, Cpu, Zap, Wrench, Truck,
-    Search, Trash2, Archive, RotateCcw,
+    FolderKanban, Plus, CheckCircle2, Package, ChevronLeft, ChevronRight, Send, BarChart3,
+    PauseCircle, ExternalLink, Clock, Cpu, Zap, Wrench, Truck,
+    Search, Trash2, Archive, RotateCcw, AlertTriangle, X,
 } from 'lucide-react';
 import RelatorioMoldeModal from '../components/moldes/RelatorioMoldeModal';
 import { useAppStore } from '../store/useAppStore';
@@ -10,10 +10,12 @@ import { useAuthStore } from '../store/useAuthStore';
 import {
     agruparCarteira, labelSetor, statusEhConcluido, kanbanEmFila,
     kanbanPrecisaProgramar, progressoKanban, progressoMolde, todosKanbans,
+    horasKanban,
 } from '../constants/osWorkflow';
 import { nomesClienteAutocomplete } from '../constants/roles';
 import { useFolhaImagemSrc } from '../services/osPrints';
 import { osService } from '../services/osService';
+import { formatarHoras } from '../utils/formatters';
 import NovaOSForm from '../components/kanban/NovaOSForm';
 import AcompanhamentoModal from '../components/kanban/AcompanhamentoModal';
 import Modal from '../components/common/Modal';
@@ -27,12 +29,11 @@ const SETORES_ENVIO = [
     { id: 'EXTERNO', label: 'Serviço fora' },
 ];
 
-const COLUNAS_QUADRO_MOLDE = [
-    { id: 'aFazer', titulo: 'Fila / A fazer', dot: 'bg-[#7B808F]', match: (os) => kanbanEmFila(os) || (!statusEhConcluido(os) && (!os.status || os.status === 'A fazer')) },
-    { id: 'setup', titulo: 'Set-up', dot: 'bg-[#C99A4A]', match: (os) => !kanbanEmFila(os) && os.status === 'Set-up' },
-    { id: 'emCorte', titulo: 'Em execução', dot: 'bg-[#5C9CE6]', match: (os) => !kanbanEmFila(os) && os.status === 'Em Usinagem' },
-    { id: 'afericao', titulo: 'Inspeção', dot: 'bg-[#A78BFA]', match: (os) => !kanbanEmFila(os) && os.status === 'Inspeção' },
-    { id: 'concluido', titulo: 'Concluído', dot: 'bg-[#4A9D74]', match: (os) => statusEhConcluido(os) },
+const FILTROS_MOLDES = [
+    { id: 'ativos', label: 'Ativos' },
+    { id: 'atrasando', label: 'Atrasando' },
+    { id: 'prontos', label: 'Prontos p/ entrega' },
+    { id: 'entregues', label: 'Entregues' },
 ];
 
 function Miniatura({ value, vazio = null }) {
@@ -49,6 +50,42 @@ function badgeSetor(setor) {
 
 function codigoPeca(os) {
     return os.codigo_peca || '—';
+}
+
+function infoPrazoMolde(prazoStr, concluidoOuEntregue = false) {
+    if (!prazoStr) return null;
+    const raw = String(prazoStr).slice(0, 10);
+    const parts = raw.split('-');
+    if (parts.length !== 3) return { dataFmt: raw, atrasado: false, venceHoje: false, diasAtraso: 0, label: '', cls: 'text-[#7B808F]' };
+    const [y, m, d] = parts.map(Number);
+    const dataFmt = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+    if (concluidoOuEntregue) {
+        return { dataFmt, atrasado: false, venceHoje: false, diasAtraso: 0, label: '', cls: 'text-[#7B808F]' };
+    }
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    const alvo = new Date(y, m - 1, d);
+    alvo.setHours(0, 0, 0, 0);
+    const diff = Math.round((alvo - hoje) / 86400000);
+    if (diff < 0) {
+        const diasAtraso = Math.abs(diff);
+        return { dataFmt, atrasado: true, venceHoje: false, diasAtraso, label: `+${diasAtraso}d`, cls: 'text-[#C85558] font-semibold' };
+    }
+    if (diff === 0) {
+        return { dataFmt, atrasado: false, venceHoje: true, diasAtraso: 0, label: 'Hoje', cls: 'text-[#C99A4A] font-semibold' };
+    }
+    if (diff <= 3) {
+        return { dataFmt, atrasado: false, venceHoje: false, diasAtraso: 0, label: `${diff}d`, cls: 'text-[#C99A4A]' };
+    }
+    return { dataFmt, atrasado: false, venceHoje: false, diasAtraso: 0, label: '', cls: 'text-[#9DA2AE]' };
+}
+
+function horasReaisMolde(kanbans = []) {
+    return (kanbans || []).reduce((acc, k) => {
+        if ((k.setor || 'CNC') === 'EXTERNO') return acc;
+        const h = horasKanban(k, { incluirAoVivo: true });
+        return acc + Number(h?.reais || 0);
+    }, 0);
 }
 
 function ConfirmEnviarSetorModal({
@@ -135,22 +172,29 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
         onClose();
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (!codigo.trim() || salvando) return;
+    const salvarMolde = async (abrirOsDepois = false) => {
+        const codLimpo = codigo.trim().toUpperCase();
+        const cliLimpo = cliente.trim();
+        if (!codLimpo) {
+            notificarApp('Informe o código do molde.', 'aviso');
+            return;
+        }
+        if (!cliLimpo) {
+            notificarApp('Informe o cliente do molde.', 'aviso');
+            return;
+        }
+        if (salvando) return;
         setSalvando(true);
         try {
-            if (cliente.trim()) {
-                await garantirCliente(cliente.trim());
-            }
+            await garantirCliente(cliLimpo);
             const novo = await addMolde({
-                codigo: codigo.trim().toUpperCase(),
-                cliente: cliente.trim(),
+                codigo: codLimpo,
+                cliente: cliLimpo,
                 prazoEntrega,
                 descricao: descricao.trim(),
             });
             handleClose();
-            onCreated?.(novo);
+            onCreated?.(novo, { abrirOsDepois });
         } catch (err) {
             notificarApp(err?.message || 'Não foi possível cadastrar o molde.');
         } finally {
@@ -158,25 +202,31 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
         }
     };
 
-    const inputCls = 'w-full px-3 py-2 border border-[#262A33] bg-[#111318] rounded-[7px] text-[#E7E9ED] text-sm placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]';
-    const labelCls = 'block text-[10px] font-semibold text-[#565B68] uppercase tracking-wider mb-1';
+    const inputCls = 'w-full px-3 py-2 border border-[#333844] bg-[#111318] rounded-[7px] text-[#E7E9ED] text-[13px] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]';
+    const labelCls = 'block text-[10.5px] font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5';
 
     return (
-        <Modal isOpen={isOpen} onClose={handleClose} title="Novo Molde / Grupo de O.S." maxWidth="max-w-lg" noScroll>
-            <form onSubmit={handleSubmit} className="space-y-3.5">
-                <p className="text-xs text-[#9DA2AE]">
-                    Cadastre o código do molde ou número da O.S. Depois, qualquer O.S. criada com esse código aparece automaticamente no quadro dele.
+        <Modal isOpen={isOpen} onClose={handleClose} title="Novo Molde" maxWidth="max-w-lg" noScroll>
+            <form
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    salvarMolde(false);
+                }}
+                className="space-y-3.5"
+            >
+                <p className="text-xs text-[#7B808F]">
+                    Cadastre o molde e, se quiser, já abra o formulário completo de O.S. vinculado a ele na sequência.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <label className={labelCls}>Código do Molde / Nº O.S. *</label>
+                        <label className={labelCls}>Código do Molde *</label>
                         <input
                             autoFocus
                             value={codigo}
                             onChange={(e) => setCodigo(e.target.value)}
                             required
-                            placeholder="Ex: KINNER ou OS-1042"
+                            placeholder="Ex: M-1042 ou KINNER"
                             className={`${inputCls} uppercase`}
                         />
                     </div>
@@ -207,10 +257,22 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes })
                     </div>
                 </div>
 
-                <div className="flex justify-end gap-2.5 pt-2 border-t border-[#262A33]">
-                    <Button type="button" variant="outline" onClick={handleClose}>Cancelar</Button>
-                    <Button type="submit" variant="primary" disabled={salvando || !codigo.trim()}>
-                        {salvando ? 'Salvando…' : 'Cadastrar Molde'}
+                <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#262A33]">
+                    <Button type="button" variant="secondary" size="sm" onClick={handleClose}>
+                        Cancelar
+                    </Button>
+                    <Button type="submit" variant="outline" size="sm" disabled={salvando}>
+                        {salvando ? 'Salvando…' : 'Só cadastrar Molde'}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={salvando}
+                        onClick={() => salvarMolde(true)}
+                    >
+                        <Plus className="w-3.5 h-3.5 mr-1 inline" />
+                        {salvando ? 'Salvando…' : 'Cadastrar e criar O.S.'}
                     </Button>
                 </div>
             </form>
@@ -235,12 +297,11 @@ export default function Moldes({ onNavigate }) {
     const notificarApp = useAppStore((s) => s.notificarApp);
     const nomeEmpresa = useAuthStore((s) => s.nomeEmpresa);
 
-    const [novaOsNoMolde, setNovaOsNoMolde] = useState(null); // { molde, cliente } | 'livre' | null
+    const [novaOsNoMolde, setNovaOsNoMolde] = useState(null); // { molde, cliente } | null
     const [novoMoldeOpen, setNovoMoldeOpen] = useState(false);
     const [busca, setBusca] = useState('');
-    const [abaStatus, setAbaStatus] = useState('ativos'); // 'ativos' | 'entregues'
-    const [visao, setVisao] = useState('quadro'); // 'quadro' | 'lista'
-    const [selecionado, setSelecionado] = useState(null);
+    const [filtro, setFiltro] = useState('ativos'); // 'ativos' | 'atrasando' | 'prontos' | 'entregues'
+    const [moldeAbertoId, setMoldeAbertoId] = useState(null); // null = lista principal | 'molde::COD' = detalhe em largura total
     const [idsMarcados, setIdsMarcados] = useState(() => new Set());
     const [enviando, setEnviando] = useState(false);
     const [selectedOs, setSelectedOs] = useState(null);
@@ -263,7 +324,7 @@ export default function Moldes({ onNavigate }) {
         [clientes, nomeEmpresa],
     );
 
-    // Mescla kanban ao vivo (prioridade) + histórico completo de moldes do banco (sem limite de 48h)
+    // Mescla kanban ao vivo (prioridade) + histórico completo de moldes do banco
     const kanbanCompletoMoldes = useMemo(() => {
         const vivos = todosKanbans(kanban);
         const idsVivos = new Set(vivos.map((o) => o.id));
@@ -328,19 +389,54 @@ export default function Moldes({ onNavigate }) {
             }
         });
 
-        return Array.from(porCodigo.values()).sort((a, b) => {
-            const ta = a.criadoEm ? new Date(a.criadoEm).getTime() : 0;
-            const tb = b.criadoEm ? new Date(b.criadoEm).getTime() : 0;
-            return tb - ta;
+        return Array.from(porCodigo.values())
+            .map((g) => {
+                const prog = progressoMolde(g.kanbans || []);
+                const tudoPronto = prog.total > 0 && prog.done === prog.total;
+                const entregue = g.moldeStatus === 'entregue';
+                const prazoInfo = infoPrazoMolde(g.prazo, entregue || tudoPronto);
+                const horasReais = horasReaisMolde(g.kanbans || []);
+                const pausadas = (g.kanbans || []).filter((k) => k.is_pausado && !statusEhConcluido(k)).length;
+                const emTerceiro = (g.kanbans || []).filter((k) => (k.setor || '') === 'EXTERNO' && !statusEhConcluido(k)).length;
+                return {
+                    ...g,
+                    progresso: prog,
+                    tudoPronto,
+                    entregue,
+                    prazoInfo,
+                    horasReais,
+                    pausadas,
+                    emTerceiro,
+                };
+            })
+            .sort((a, b) => {
+                const ta = a.criadoEm ? new Date(a.criadoEm).getTime() : 0;
+                const tb = b.criadoEm ? new Date(b.criadoEm).getTime() : 0;
+                return tb - ta;
+            });
+    }, [kanbanCompletoMoldes, moldesDb, config]);
+
+    const contagens = useMemo(() => {
+        const c = { ativos: 0, atrasando: 0, prontos: 0, entregues: 0 };
+        grupos.forEach((g) => {
+            if (g.entregue) {
+                c.entregues += 1;
+            } else {
+                c.ativos += 1;
+                if (g.prazoInfo?.atrasado || g.prazoInfo?.venceHoje) c.atrasando += 1;
+                if (g.tudoPronto) c.prontos += 1;
+            }
         });
-    }, [kanban, moldesDb, config]);
+        return c;
+    }, [grupos]);
 
     const gruposFiltrados = useMemo(() => {
         const q = busca.trim().toUpperCase();
-        return grupos.filter((g) => {
-            const isEntregue = g.moldeStatus === 'entregue';
-            if (abaStatus === 'ativos' && isEntregue) return false;
-            if (abaStatus === 'entregues' && !isEntregue) return false;
+        const lista = grupos.filter((g) => {
+            if (filtro === 'ativos' && g.entregue) return false;
+            if (filtro === 'atrasando' && (g.entregue || !(g.prazoInfo?.atrasado || g.prazoInfo?.venceHoje))) return false;
+            if (filtro === 'prontos' && (g.entregue || !g.tudoPronto)) return false;
+            if (filtro === 'entregues' && !g.entregue) return false;
             if (!q) return true;
             return (
                 g.codigo.includes(q)
@@ -348,41 +444,28 @@ export default function Moldes({ onNavigate }) {
                 || String(g.descricao || '').toUpperCase().includes(q)
             );
         });
-    }, [grupos, busca, abaStatus]);
+        if (filtro === 'atrasando') {
+            return [...lista].sort((a, b) => (b.prazoInfo?.diasAtraso || 0) - (a.prazoInfo?.diasAtraso || 0));
+        }
+        return lista;
+    }, [grupos, busca, filtro]);
 
-    const contagemAtivos = useMemo(() => grupos.filter((g) => g.moldeStatus !== 'entregue').length, [grupos]);
-    const contagemEntregues = useMemo(() => grupos.filter((g) => g.moldeStatus === 'entregue').length, [grupos]);
-
+    // Deep-link vindo de outra tela (ex: Início ou Kanban)
     useEffect(() => {
         if (!moldeDeepLinkCodigo || !grupos.length) return;
         const cod = String(moldeDeepLinkCodigo).trim().toUpperCase();
         const alvo = grupos.find((g) => g.codigo === cod);
         if (alvo) {
-            setAbaStatus(alvo.moldeStatus === 'entregue' ? 'entregues' : 'ativos');
+            setFiltro(alvo.entregue ? 'entregues' : 'ativos');
             setBusca('');
-            setSelecionado(alvo.grupoId);
+            setMoldeAbertoId(alvo.grupoId);
         }
         setMoldeDeepLinkCodigo(null);
     }, [moldeDeepLinkCodigo, grupos, setMoldeDeepLinkCodigo]);
 
-    useEffect(() => {
-        if (!gruposFiltrados.length) {
-            setSelecionado(null);
-            return;
-        }
-        if (!selecionado || !gruposFiltrados.some((g) => g.grupoId === selecionado)) {
-            setSelecionado(gruposFiltrados[0].grupoId);
-        }
-    }, [gruposFiltrados, selecionado]);
-
     const detalhe = useMemo(
-        () => grupos.find((g) => g.grupoId === selecionado) || null,
-        [grupos, selecionado],
-    );
-
-    const progDetalhe = useMemo(
-        () => progressoMolde(detalhe?.kanbans || []),
-        [detalhe],
+        () => (moldeAbertoId ? grupos.find((g) => g.grupoId === moldeAbertoId) || null : null),
+        [grupos, moldeAbertoId],
     );
 
     const selecionadasNaFila = useMemo(() => {
@@ -427,9 +510,7 @@ export default function Moldes({ onNavigate }) {
             setIdsMarcados(new Set());
             setConfirmEnvio(null);
             setActiveSector(setor === 'EXTERNO' ? 'TODOS' : setor);
-            const nomes = pecas.length === 1
-                ? codigoPeca(pecas[0])
-                : `${pecas.length} peças`;
+            const nomes = pecas.length === 1 ? codigoPeca(pecas[0]) : `${pecas.length} peças`;
             showToast(`${nomes} enviada(s) para ${labelSetor(setor)}. Confira no Kanban do setor.`);
         } catch (e) {
             notificarApp(e?.message || 'Falha ao enviar.');
@@ -442,6 +523,7 @@ export default function Moldes({ onNavigate }) {
         if (!detalhe?.moldeDbId || detalhe.kanbans.length > 0) return;
         try {
             await removeMolde(detalhe.moldeDbId);
+            setMoldeAbertoId(null);
             showToast(`Molde ${detalhe.codigo} removido.`);
         } catch (e) {
             notificarApp(e?.message || 'Falha ao remover molde.');
@@ -467,7 +549,7 @@ export default function Moldes({ onNavigate }) {
             if (detalhe.kanbans.length > 0) {
                 await marcarEntregueGrupo(detalhe.kanbans, entregar);
             }
-            setAbaStatus(entregar ? 'entregues' : 'ativos');
+            setFiltro(entregar ? 'entregues' : 'ativos');
             showToast(entregar ? `Molde ${detalhe.codigo} encerrado e marcado como entregue.` : `Molde ${detalhe.codigo} reaberto para Ativos.`);
         } catch (e) {
             notificarApp(e?.message || 'Falha ao atualizar status do molde.');
@@ -476,553 +558,586 @@ export default function Moldes({ onNavigate }) {
         }
     };
 
+    const statusBadgePeca = (os) => {
+        if (statusEhConcluido(os)) {
+            return (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border border-[#4A9D74]/35">
+                    <CheckCircle2 className="w-3 h-3" /> Concluído
+                </span>
+            );
+        }
+        if (os.is_pausado) {
+            return (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(200,85,88,0.12)] text-[#C85558] border border-[#C85558]/35">
+                    <PauseCircle className="w-3 h-3" /> Pausado
+                </span>
+            );
+        }
+        if (kanbanEmFila(os)) {
+            return (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[#1F232B] text-[#9DA2AE] border border-[#333844]">
+                    Na fila do molde
+                </span>
+            );
+        }
+        const st = os.status || 'A fazer';
+        if (st === 'Em Usinagem') {
+            return (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(92,156,230,0.12)] text-[#5C9CE6] border border-[#5C9CE6]/35">
+                    Em execução
+                </span>
+            );
+        }
+        if (st === 'Set-up') {
+            return (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(201,154,74,0.12)] text-[#C99A4A] border border-[#C99A4A]/35">
+                    Set-up
+                </span>
+            );
+        }
+        if (st === 'Inspeção') {
+            return (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(167,139,250,0.12)] text-[#A78BFA] border border-[#A78BFA]/35">
+                    Inspeção
+                </span>
+            );
+        }
+        return (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[#1F232B] text-[#E7E9ED] border border-[#333844]">
+                {st}
+            </span>
+        );
+    };
+
     return (
-        <div className="flex flex-col gap-4 pb-6 w-full">
-            {/* Cabeçalho */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 bg-[#181B22] p-5 rounded-[10px] border border-[#262A33]">
-                <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-[rgba(217,125,61,0.1)] rounded-[8px] border border-[#D97D3D]/20 text-[#D97D3D] shrink-0">
-                        <FolderKanban className="w-5 h-5" />
-                    </div>
-                    <div>
-                        <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Moldes & Grupos de O.S.</h2>
-                        <p className="text-[#7B808F] mt-0.5 text-xs max-w-2xl">
-                            Cadastre um molde aqui ou agrupe direto ao abrir uma <strong className="text-[#E7E9ED]">Nova O.S.</strong> — clique em um molde para ver o quadro completo dos seus kanbans e a % de conclusão.
-                        </p>
-                    </div>
+        <div className="flex flex-col gap-4 pb-8 w-full">
+            {toast ? (
+                <div className="rounded-[8px] border border-[#4A9D74]/40 bg-[#4A9D74]/10 px-4 py-2 text-[12px] text-[#E7E9ED]">
+                    {toast}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setNovoMoldeOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] text-[#E7E9ED] hover:bg-[#1F232B] text-xs font-semibold cursor-pointer"
-                    >
-                        <FolderKanban className="w-3.5 h-3.5 text-[#D97D3D]" />
-                        Novo Molde
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setNovaOsNoMolde(detalhe ? { molde: detalhe.codigo, cliente: detalhe.cliente || '' } : 'livre')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] text-[#111318] text-xs font-semibold cursor-pointer"
-                    >
-                        <Plus className="w-4 h-4" />
-                        Nova O.S.
-                    </button>
-                </div>
-            </div>
+            ) : null}
 
-            {!grupos.length ? (
-                <div className="rounded-[10px] border border-dashed border-[#333844] bg-[#181B22] px-6 py-14 text-center">
-                    <Package className="w-8 h-8 text-[#D97D3D] mx-auto mb-3" />
-                    <p className="text-sm text-[#E7E9ED] font-medium">Nenhum molde cadastrado ainda</p>
-                    <p className="text-[12px] text-[#7B808F] mt-2 max-w-md mx-auto leading-relaxed">
-                        Cadastre seu primeiro molde (ex.: <strong className="text-[#E7E9ED]">KINNER</strong> ou <strong className="text-[#E7E9ED]">OS-1042</strong>) e ele já aparece automaticamente como opção na hora de criar qualquer <strong className="text-[#E7E9ED]">Nova O.S.</strong>
-                    </p>
-                    <div className="mt-4 flex flex-wrap justify-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setNovoMoldeOpen(true)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[7px] bg-[#D97D3D] text-[#111318] text-xs font-semibold cursor-pointer"
-                        >
-                            <Plus className="w-4 h-4" />
-                            Cadastrar primeiro molde
-                        </button>
-                    </div>
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 xl:grid-cols-[290px_minmax(0,1fr)] gap-4 items-start">
-                    {toast ? (
-                        <div className="xl:col-span-2 rounded-[8px] border border-[#4A9D74]/40 bg-[#4A9D74]/10 px-4 py-2 text-[12px] text-[#E7E9ED]">
-                            {toast}
-                        </div>
-                    ) : null}
-
-                    {/* Lista de Moldes / Grupos */}
-                    <div className="space-y-2.5">
-                        <div className="grid grid-cols-2 gap-1 p-1 rounded-[8px] border border-[#262A33] bg-[#181B22]">
+            {/* ==================== VISÃO 2: DETALHE DO MOLDE EM LARGURA TOTAL ==================== */}
+            {detalhe ? (
+                <>
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+                        <div className="min-w-0">
                             <button
                                 type="button"
-                                onClick={() => setAbaStatus('ativos')}
-                                className={`py-1.5 rounded-[6px] text-[11px] font-semibold cursor-pointer transition-colors ${
-                                    abaStatus === 'ativos' ? 'bg-[#1F232B] text-[#E7E9ED]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                                }`}
+                                onClick={() => { setMoldeAbertoId(null); setIdsMarcados(new Set()); }}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#7B808F] hover:text-[#E7E9ED] mb-1.5 cursor-pointer"
                             >
-                                Ativos ({contagemAtivos})
+                                <ChevronLeft className="w-3.5 h-3.5" /> Voltar para Moldes
                             </button>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">
+                                    {detalhe.codigo}
+                                </h1>
+                                <span className={`font-mono text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                                    detalhe.entregue
+                                        ? 'border-[#4A9D74]/40 bg-[#4A9D74]/12 text-[#4A9D74]'
+                                        : detalhe.tudoPronto
+                                            ? 'border-[#4A9D74]/40 bg-[#4A9D74]/12 text-[#4A9D74]'
+                                            : 'border-[#D97D3D]/40 bg-[#D97D3D]/12 text-[#D97D3D]'
+                                }`}>
+                                    {detalhe.entregue ? 'Entregue' : `${detalhe.progresso.pct}% completo`}
+                                </span>
+                                {detalhe.prazoInfo && (
+                                    <span className={`font-mono text-[11px] ${detalhe.prazoInfo.cls}`}>
+                                        Prazo {detalhe.prazoInfo.dataFmt}{detalhe.prazoInfo.label ? ` (${detalhe.prazoInfo.label})` : ''}
+                                    </span>
+                                )}
+                            </div>
+                            <p className="text-xs text-[#7B808F] mt-1">
+                                {detalhe.cliente || 'Cliente não informado'}
+                                {detalhe.descricao ? ` · ${detalhe.descricao}` : ''}
+                                {' · '}
+                                {detalhe.progresso.done}/{detalhe.progresso.total} {detalhe.progresso.total === 1 ? 'peça concluída' : 'peças concluídas'}
+                                {detalhe.horasReais > 0 ? ` · ${formatarHoras(detalhe.horasReais)} apontadas` : ''}
+                            </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                             <button
                                 type="button"
-                                onClick={() => setAbaStatus('entregues')}
-                                className={`py-1.5 rounded-[6px] text-[11px] font-semibold cursor-pointer transition-colors ${
-                                    abaStatus === 'entregues' ? 'bg-[#1F232B] text-[#4A9D74]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                                }`}
+                                onClick={() => setRelatorioMoldeOpen(true)}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#E7E9ED] cursor-pointer"
                             >
-                                Entregues ({contagemEntregues})
+                                <BarChart3 className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                Horas & Custos
                             </button>
-                        </div>
-
-                        <div className="relative">
-                            <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2" />
-                            <input
-                                type="text"
-                                value={busca}
-                                onChange={(e) => setBusca(e.target.value)}
-                                placeholder="Buscar molde ou cliente…"
-                                className="w-full pl-8 pr-3 py-2 rounded-[8px] border border-[#262A33] bg-[#181B22] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]"
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            {gruposFiltrados.map((g) => {
-                                const prog = g.progresso || progressoMolde(g.kanbans);
-                                const ativo = selecionado === g.grupoId;
-                                const thumb = g.kanbans.find((k) => k.folha_imagem)?.folha_imagem;
-                                const corBarra = prog.pct === 100 && prog.total > 0 ? 'bg-[#4A9D74]' : 'bg-[#D97D3D]';
-                                return (
-                                    <button
-                                        key={g.grupoId}
-                                        type="button"
-                                        onClick={() => {
-                                            setSelecionado(g.grupoId);
-                                            setIdsMarcados(new Set());
-                                        }}
-                                        className={`w-full text-left rounded-[10px] border p-3.5 transition-colors cursor-pointer ${
-                                            ativo ? 'border-[#D97D3D] bg-[#D97D3D]/10' : 'border-[#262A33] bg-[#181B22] hover:border-[#333844]'
-                                        }`}
-                                    >
-                                        <div className="flex gap-3 items-start">
-                                            <div className="w-11 h-10 rounded-md border border-[#262A33] bg-[#111318] overflow-hidden shrink-0 flex items-center justify-center">
-                                                <Miniatura
-                                                    value={thumb}
-                                                    vazio={<FolderKanban className="w-4 h-4 text-[#D97D3D]/70" />}
-                                                />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <p className="font-['Space_Grotesk'] text-sm font-semibold text-[#E7E9ED] truncate">
-                                                        {g.codigo}
-                                                    </p>
-                                                    <span className={`font-mono text-xs font-bold shrink-0 ${prog.pct === 100 && prog.total > 0 ? 'text-[#4A9D74]' : 'text-[#D97D3D]'}`}>
-                                                        {prog.pct}%
-                                                    </span>
-                                                </div>
-                                                <p className="text-[11px] text-[#7B808F] truncate mt-0.5">
-                                                    {g.cliente || 'Cliente não informado'} · {prog.total} {prog.total === 1 ? 'kanban' : 'kanbans'}
-                                                </p>
-
-                                                <div className="mt-2 h-1.5 w-full rounded-full bg-[#111318] overflow-hidden border border-[#262A33]/60">
-                                                    <div
-                                                        className={`h-full rounded-full transition-all duration-300 ${corBarra}`}
-                                                        style={{ width: `${prog.pct}%` }}
-                                                    />
-                                                </div>
-
-                                                <p className="text-[10px] text-[#565B68] mt-1.5">
-                                                    {prog.total === 0
-                                                        ? 'Aguardando primeira O.S.'
-                                                        : `${prog.done}/${prog.total} concluído${prog.done === 1 ? '' : 's'}${
-                                                            (prog.emSetup + prog.emCorte + prog.emInspecao) > 0
-                                                                ? ` · ${prog.emSetup + prog.emCorte + prog.emInspecao} em andamento`
-                                                                : ''
-                                                        }`}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                            {!gruposFiltrados.length && (
-                                <p className="text-xs text-[#7B808F] text-center py-6">Nenhum molde encontrado para “{busca}”.</p>
+                            {detalhe.entregue ? (
+                                <button
+                                    type="button"
+                                    disabled={enviando}
+                                    onClick={() => handleAlternarEntregaMolde(false)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] bg-[#181B22] hover:bg-[#1F232B] text-xs font-semibold text-[#E7E9ED] cursor-pointer disabled:opacity-50"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    Reabrir molde
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    disabled={enviando}
+                                    onClick={() => handleAlternarEntregaMolde(true)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#4A9D74]/40 bg-[#4A9D74]/10 hover:bg-[#4A9D74]/20 text-xs font-semibold text-[#4A9D74] cursor-pointer disabled:opacity-50"
+                                >
+                                    <Archive className="w-3.5 h-3.5" />
+                                    Entregar molde
+                                </button>
+                            )}
+                            {detalhe.moldeDbId && detalhe.kanbans.length === 0 && (
+                                <button
+                                    type="button"
+                                    onClick={handleExcluirMoldeVazio}
+                                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[7px] border border-[#C85558]/40 text-xs font-semibold text-[#C85558] hover:bg-[#C85558]/10 cursor-pointer"
+                                    title="Excluir molde sem peças"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                            {!detalhe.entregue && (
+                                <button
+                                    type="button"
+                                    onClick={() => setNovaOsNoMolde({ molde: detalhe.codigo, cliente: detalhe.cliente || '' })}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer"
+                                >
+                                    <Plus className="w-4 h-4" />
+                                    Adicionar peça
+                                </button>
                             )}
                         </div>
                     </div>
 
-                    {/* Quadro do Molde selecionado */}
-                    <div className="rounded-[10px] border border-[#262A33] bg-[#181B22] min-h-[380px] flex flex-col overflow-hidden">
-                        {!detalhe ? (
-                            <p className="p-6 text-sm text-[#7B808F]">Selecione um molde à esquerda para abrir seu quadro.</p>
+                    {/* Barra de progresso + resumo por etapa */}
+                    <div className="rounded-[10px] border border-[#262A33] bg-[#181B22] p-4 space-y-2.5">
+                        <div className="h-2 w-full rounded-full bg-[#111318] overflow-hidden border border-[#262A33]">
+                            <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                    detalhe.progresso.pct === 100 && detalhe.progresso.total > 0 ? 'bg-[#4A9D74]' : 'bg-[#D97D3D]'
+                                }`}
+                                style={{ width: `${detalhe.progresso.pct}%` }}
+                            />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7B808F]">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <span>Na fila: <strong className="font-mono text-[#E7E9ED]">{detalhe.progresso.aFazer}</strong></span>
+                                <span>Set-up: <strong className="font-mono text-[#C99A4A]">{detalhe.progresso.emSetup}</strong></span>
+                                <span>Em execução: <strong className="font-mono text-[#5C9CE6]">{detalhe.progresso.emCorte}</strong></span>
+                                <span>Inspeção: <strong className="font-mono text-[#A78BFA]">{detalhe.progresso.emInspecao}</strong></span>
+                                <span>Concluídas: <strong className="font-mono text-[#4A9D74]">{detalhe.progresso.done}</strong></span>
+                            </div>
+                            {detalhe.pausadas > 0 && (
+                                <span className="text-[#C85558] font-semibold inline-flex items-center gap-1">
+                                    <PauseCircle className="w-3.5 h-3.5" /> {detalhe.pausadas} pausada{detalhe.pausadas > 1 ? 's' : ''}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Ação em lote para peças na fila */}
+                    {selecionadasNaFila.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#D97D3D]/40 bg-[#D97D3D]/10 px-4 py-2.5 text-xs text-[#E7E9ED]">
+                            <span><strong>{selecionadasNaFila.length}</strong> peça(s) selecionada(s) na fila do molde</span>
+                            <button
+                                type="button"
+                                disabled={enviando}
+                                onClick={() => abrirConfirmacao(selecionadasNaFila, selecionadasNaFila[0]?.setor || 'CNC')}
+                                className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#D97D3D] px-3 py-1.5 text-xs font-semibold text-[#111318] cursor-pointer disabled:opacity-50"
+                            >
+                                <Send className="w-3.5 h-3.5" />
+                                Enviar para setor
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Tabela de peças do molde */}
+                    <div className="border border-[#262A33] rounded-[10px] overflow-hidden bg-[#181B22]">
+                        {detalhe.kanbans.length === 0 ? (
+                            <div className="p-10 text-center">
+                                <p className="text-sm text-[#E7E9ED] font-medium">Nenhuma peça cadastrada neste molde ainda</p>
+                                <p className="text-xs text-[#7B808F] mt-1">
+                                    Clique em <strong>+ Adicionar peça</strong> acima para criar a primeira O.S. deste molde.
+                                </p>
+                            </div>
                         ) : (
                             <>
-                                {/* Header do Molde + Barra de evolução geral */}
-                                <div className="p-4 border-b border-[#262A33] space-y-3">
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div>
-                                            <div className="flex items-center gap-2.5 flex-wrap">
-                                                <h3 className="font-['Space_Grotesk'] text-base font-semibold text-[#E7E9ED]">
-                                                    {detalhe.codigo}
-                                                </h3>
-                                                <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded-[5px] border ${
-                                                    progDetalhe.pct === 100 && progDetalhe.total > 0
-                                                        ? 'border-[#4A9D74]/40 bg-[#4A9D74]/15 text-[#4A9D74]'
-                                                        : 'border-[#D97D3D]/40 bg-[#D97D3D]/15 text-[#D97D3D]'
-                                                }`}>
-                                                    {progDetalhe.pct}% completo
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-[#7B808F] mt-0.5">
-                                                {detalhe.cliente || 'Cliente não informado'}
-                                                {detalhe.descricao ? ` · ${detalhe.descricao}` : ''}
-                                                {' '}· {progDetalhe.done} de {progDetalhe.total} kanbans concluídos
-                                            </p>
-                                        </div>
-
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            {detalhe.kanbans.length > 0 && (
-                                                <>
-                                                    <div className="inline-flex rounded-[6px] border border-[#333844] bg-[#111318] p-0.5">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setVisao('quadro')}
-                                                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] text-[11px] font-medium cursor-pointer ${
-                                                                visao === 'quadro' ? 'bg-[#1F232B] text-[#E7E9ED]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                                                            }`}
-                                                        >
-                                                            <LayoutGrid className="w-3.5 h-3.5" />
-                                                            Quadro
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setVisao('lista')}
-                                                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] text-[11px] font-medium cursor-pointer ${
-                                                                visao === 'lista' ? 'bg-[#1F232B] text-[#E7E9ED]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                                                            }`}
-                                                        >
-                                                            <List className="w-3.5 h-3.5" />
-                                                            Lista
-                                                        </button>
-                                                    </div>
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setRelatorioMoldeOpen(true)}
-                                                        className="inline-flex items-center gap-1.5 rounded-md border border-[#333844] px-2.5 py-1.5 text-[11px] font-medium text-[#E7E9ED] hover:bg-[#1F232B] cursor-pointer"
-                                                    >
-                                                        <BarChart3 className="w-3.5 h-3.5 text-[#D97D3D]" />
-                                                        Horas
-                                                    </button>
-                                                </>
-                                            )}
-
-                                            {detalhe.moldeDbId && detalhe.kanbans.length === 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={handleExcluirMoldeVazio}
-                                                    className="inline-flex items-center gap-1 rounded-md border border-[#333844] px-2.5 py-1.5 text-[11px] font-medium text-[#7B808F] hover:text-[#C85558] hover:border-[#C85558]/40 cursor-pointer"
-                                                    title="Excluir molde sem O.S."
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                    Excluir
-                                                </button>
-                                            )}
-
-                                            {detalhe.moldeStatus === 'entregue' ? (
-                                                <button
-                                                    type="button"
-                                                    disabled={enviando}
-                                                    onClick={() => handleAlternarEntregaMolde(false)}
-                                                    className="inline-flex items-center gap-1 rounded-md border border-[#333844] px-2.5 py-1.5 text-[11px] font-medium text-[#E7E9ED] hover:bg-[#1F232B] cursor-pointer disabled:opacity-50"
-                                                >
-                                                    <RotateCcw className="w-3.5 h-3.5" />
-                                                    Reabrir
-                                                </button>
-                                            ) : (
-                                                <>
-                                                    {detalhe.kanbans.length > 0 && (
-                                                        <button
-                                                            type="button"
-                                                            disabled={enviando}
-                                                            onClick={() => handleAlternarEntregaMolde(true)}
-                                                            className="inline-flex items-center gap-1 rounded-md border border-[#4A9D74]/40 bg-[#4A9D74]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#4A9D74] hover:bg-[#4A9D74]/20 cursor-pointer disabled:opacity-50"
-                                                            title="Marcar molde como entregue / encerrado"
-                                                        >
-                                                            <Archive className="w-3.5 h-3.5" />
-                                                            Entregar molde
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setNovaOsNoMolde({
-                                                            molde: detalhe.codigo,
-                                                            cliente: detalhe.cliente || '',
-                                                        })}
-                                                        className="inline-flex items-center gap-1 rounded-md bg-[#D97D3D] px-2.5 py-1.5 text-[11px] font-semibold text-[#111318] cursor-pointer"
-                                                    >
-                                                        <Plus className="w-3.5 h-3.5" />
-                                                        Adicionar O.S.
-                                                    </button>
-                                                </>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* Barra de progresso + contadores por fase */}
-                                    <div className="space-y-1.5">
-                                        <div className="h-2 w-full rounded-full bg-[#111318] overflow-hidden border border-[#262A33]">
-                                            <div
-                                                className={`h-full rounded-full transition-all duration-300 ${progDetalhe.pct === 100 && progDetalhe.total > 0 ? 'bg-[#4A9D74]' : 'bg-[#D97D3D]'}`}
-                                                style={{ width: `${progDetalhe.pct}%` }}
-                                            />
-                                        </div>
-                                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10.5px] text-[#7B808F]">
-                                            {progDetalhe.naFila > 0 && <span>Na fila: <strong className="text-[#E7E9ED]">{progDetalhe.naFila}</strong></span>}
-                                            <span>A fazer: <strong className="text-[#E7E9ED]">{progDetalhe.aFazer}</strong></span>
-                                            <span>Set-up: <strong className="text-[#C99A4A]">{progDetalhe.emSetup}</strong></span>
-                                            <span>Em execução: <strong className="text-[#5C9CE6]">{progDetalhe.emCorte}</strong></span>
-                                            <span>Inspeção: <strong className="text-[#A78BFA]">{progDetalhe.emInspecao}</strong></span>
-                                            <span>Concluído: <strong className="text-[#4A9D74]">{progDetalhe.done}</strong></span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {detalhe.kanbans.length === 0 ? (
-                                    <div className="p-10 text-center flex-1 flex flex-col items-center justify-center">
-                                        <FolderKanban className="w-7 h-7 text-[#D97D3D]/70 mb-2.5" />
-                                        <p className="text-sm font-medium text-[#E7E9ED]">Molde {detalhe.codigo} pronto para receber O.S.</p>
-                                        <p className="text-xs text-[#7B808F] mt-1 max-w-sm">
-                                            Adicione os kanbans (CNC, Eletrofio, Convencional ou Externo) para acompanhar a evolução percentual aqui.
-                                        </p>
-                                        <button
-                                            type="button"
-                                            onClick={() => setNovaOsNoMolde({
-                                                molde: detalhe.codigo,
-                                                cliente: detalhe.cliente || '',
-                                            })}
-                                            className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[7px] bg-[#D97D3D] text-[#111318] text-xs font-semibold cursor-pointer"
-                                        >
-                                            <Plus className="w-4 h-4" />
-                                            Adicionar primeira O.S.
-                                        </button>
-                                    </div>
-                                ) : (
-                                <>
-                                {progDetalhe.naFila > 0 && (
-                                    <div className="px-4 py-2 border-b border-[#262A33] bg-[rgba(217,125,61,0.08)] flex flex-wrap items-center justify-between gap-2">
-                                        <span className="text-[11px] text-[#E7E9ED]">
-                                            <strong className="text-[#D97D3D]">{progDetalhe.naFila}</strong> {progDetalhe.naFila === 1 ? 'peça está' : 'peças estão'} na fila aguardando liberação para o Kanban.
-                                        </span>
-                                        <button
-                                            type="button"
-                                            disabled={enviando}
-                                            onClick={() => {
-                                                const fila = detalhe.kanbans.filter(kanbanEmFila);
-                                                abrirConfirmacao(fila, fila[0]?.setor || 'CNC');
-                                            }}
-                                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-md bg-[#D97D3D] text-[#111318] font-semibold cursor-pointer disabled:opacity-50"
-                                        >
-                                            <Send className="w-3 h-3" />
-                                            Liberar fila ({progDetalhe.naFila})
-                                        </button>
-                                    </div>
-                                )}
-
-                                {visao === 'quadro' ? (
-                                    <div className="p-3 overflow-x-clip md:overflow-x-auto custom-scrollbar">
-                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5 md:min-w-[720px]">
-                                            {COLUNAS_QUADRO_MOLDE.map((col) => {
-                                                const cards = detalhe.kanbans.filter(col.match);
-                                                return (
-                                                    <div key={col.id} className="rounded-[8px] border border-[#262A33] bg-[#111318] flex flex-col min-h-0 md:min-h-[260px]">
-                                                        <div className="px-2.5 py-2 border-b border-[#262A33] flex items-center justify-between">
-                                                            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#E7E9ED]">
-                                                                <span className={`w-2 h-2 rounded-full ${col.dot}`} />
-                                                                {col.titulo}
+                                {/* Mobile */}
+                                <div className="md:hidden divide-y divide-[#262A33]">
+                                    {detalhe.kanbans.map((os) => {
+                                        const done = statusEhConcluido(os);
+                                        const naFila = kanbanEmFila(os);
+                                        const pctOs = progressoKanban(os);
+                                        const setorSug = os.setor || 'CNC';
+                                        const { icon: IconSetor, cls: clsSetor } = badgeSetor(setorSug);
+                                        return (
+                                            <div key={os.id} onClick={() => setSelectedOs(os)} className="p-3.5 space-y-2 hover:bg-[#1F232B]/70 cursor-pointer">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="font-mono font-semibold text-sm text-[#E7E9ED] truncate">{codigoPeca(os)}</div>
+                                                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold ${clsSetor}`}>
+                                                                <IconSetor className="w-3 h-3" /> {labelSetor(setorSug)}
                                                             </span>
-                                                            <span className="font-mono text-[10px] text-[#7B808F] bg-[#181B22] px-1.5 py-0.5 rounded">
-                                                                {cards.length}
-                                                            </span>
-                                                        </div>
-
-                                                        <div className="p-2 space-y-2 flex-1">
-                                                            {cards.map((os) => {
-                                                                const pctOs = progressoKanban(os);
-                                                                const naFila = kanbanEmFila(os);
-                                                                const precisaProg = !naFila && kanbanPrecisaProgramar(os);
-                                                                const badge = badgeSetor(os.setor);
-                                                                const SetorIcon = badge.icon;
-                                                                return (
-                                                                    <div
-                                                                        key={os.id}
-                                                                        onClick={() => setSelectedOs(os)}
-                                                                        className="rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#D97D3D]/60 p-2.5 space-y-2 cursor-pointer transition-colors"
-                                                                    >
-                                                                        <div className="flex items-start justify-between gap-1.5">
-                                                                            <p className="text-xs font-semibold text-[#E7E9ED] leading-snug break-words">
-                                                                                {codigoPeca(os)}
-                                                                            </p>
-                                                                            <span className="font-mono text-[10px] text-[#9DA2AE] shrink-0">
-                                                                                {pctOs}%
-                                                                            </span>
-                                                                        </div>
-
-                                                                        <div className="flex flex-wrap items-center gap-1">
-                                                                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-semibold ${badge.cls}`}>
-                                                                                <SetorIcon className="w-2.5 h-2.5" />
-                                                                                {labelSetor(os.setor)}
-                                                                            </span>
-                                                                            {naFila && (
-                                                                                <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-[#D97D3D]/15 text-[#D97D3D] font-semibold">
-                                                                                    Na fila
-                                                                                </span>
-                                                                            )}
-                                                                            {precisaProg && (
-                                                                                <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-[#C99A4A]/15 text-[#C99A4A] font-semibold">
-                                                                                    Programar
-                                                                                </span>
-                                                                            )}
-                                                                            {os.is_pausado && (
-                                                                                <span className="inline-flex items-center gap-0.5 text-[9.5px] px-1.5 py-0.5 rounded bg-[#C85558]/15 text-[#C85558] font-semibold">
-                                                                                    <PauseCircle className="w-2.5 h-2.5" />
-                                                                                    Pausado
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-
-                                                                        {(os.maquina_nome || os.operador_atual) && (
-                                                                            <p className="text-[10px] text-[#7B808F] truncate flex items-center gap-1">
-                                                                                <Clock className="w-2.5 h-2.5 shrink-0" />
-                                                                                {[os.maquina_nome, os.operador_atual].filter(Boolean).join(' · ')}
-                                                                            </p>
-                                                                        )}
-
-                                                                        <div className="pt-1.5 border-t border-[#262A33]/70 flex items-center justify-between gap-1">
-                                                                            {naFila ? (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={(e) => {
-                                                                                        e.stopPropagation();
-                                                                                        abrirConfirmacao([os], os.setor || 'CNC');
-                                                                                    }}
-                                                                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
-                                                                                >
-                                                                                    <Send className="w-2.5 h-2.5" />
-                                                                                    Liberar
-                                                                                </button>
-                                                                            ) : (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={(e) => {
-                                                                                        e.stopPropagation();
-                                                                                        irParaKanban(os);
-                                                                                        onNavigate?.('kanban');
-                                                                                    }}
-                                                                                    className="inline-flex items-center gap-1 text-[10px] text-[#9DA2AE] hover:text-[#D97D3D] cursor-pointer"
-                                                                                >
-                                                                                    <ExternalLink className="w-2.5 h-2.5" />
-                                                                                    Ver no Kanban
-                                                                                </button>
-                                                                            )}
-                                                                            {os.quantidade > 1 && (
-                                                                                <span className="font-mono text-[9.5px] text-[#565B68]">
-                                                                                    {os.quantidade_concluida || 0}/{os.quantidade} pç
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                            {!cards.length && (
-                                                                <p className="text-[10.5px] text-[#565B68] text-center py-6">—</p>
+                                                            {kanbanPrecisaProgramar(os) && (
+                                                                <span className="px-1.5 py-0.5 rounded border border-[#C99A4A]/40 bg-[#C99A4A]/10 text-[#C99A4A] text-[10px] font-semibold">
+                                                                    Programar
+                                                                </span>
                                                             )}
                                                         </div>
                                                     </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <>
-                                        {selecionadasNaFila.length > 0 && (
-                                            <div className="px-4 py-2.5 border-b border-[#262A33] bg-[#111318] flex flex-wrap items-center gap-2">
-                                                <span className="text-[11px] text-[#9DA2AE]">{selecionadasNaFila.length} na fila selecionada(s)</span>
-                                                <button
-                                                    type="button"
-                                                    disabled={enviando}
-                                                    onClick={() => abrirConfirmacao(
-                                                        selecionadasNaFila,
-                                                        selecionadasNaFila[0]?.setor || 'CNC',
-                                                    )}
-                                                    className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-md bg-[#D97D3D] text-[#111318] font-semibold disabled:opacity-50 cursor-pointer"
-                                                >
-                                                    <Send className="w-3 h-3" />
-                                                    Liberar selecionadas…
-                                                </button>
-                                                <button type="button" onClick={() => setIdsMarcados(new Set())} className="text-[11px] text-[#7B808F] cursor-pointer">
-                                                    Limpar seleção
-                                                </button>
+                                                    <div className="shrink-0">{statusBadgePeca(os)}</div>
+                                                </div>
+                                                <div className="flex items-center justify-between text-xs text-[#9DA2AE]">
+                                                    <span className="truncate">{[os.maquina_nome, os.operador_atual].filter(Boolean).join(' · ') || 'Sem máquina alocada'}</span>
+                                                    <span className="font-mono text-[#E7E9ED] shrink-0">{pctOs}%</span>
+                                                </div>
+                                                <div className="flex items-center justify-end gap-2 pt-1">
+                                                    {naFila ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => { e.stopPropagation(); abrirConfirmacao([os], setorSug); }}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#D97D3D]/50 bg-[#D97D3D]/15 text-[#D97D3D] text-[11px] font-semibold cursor-pointer"
+                                                        >
+                                                            <Send className="w-3 h-3" /> Liberar
+                                                        </button>
+                                                    ) : !done ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => { e.stopPropagation(); irParaKanban(os); onNavigate?.('kanban'); }}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#262A33] text-[#9DA2AE] hover:text-[#D97D3D] text-[11px] font-medium cursor-pointer"
+                                                        >
+                                                            <ExternalLink className="w-3 h-3" /> Kanban
+                                                        </button>
+                                                    ) : null}
+                                                </div>
                                             </div>
-                                        )}
+                                        );
+                                    })}
+                                </div>
 
-                                        <ul className="divide-y divide-[#262A33] overflow-y-auto max-h-[55vh]">
+                                {/* Desktop */}
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full text-[13px] text-left">
+                                        <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B]">
+                                            <tr>
+                                                <th className="px-3.5 py-2.5 font-semibold w-8"></th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Peça</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Setor</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Máquina / Operador</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Status</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Progresso</th>
+                                                <th className="px-3.5 py-2.5 font-semibold text-right">Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#262A33]">
                                             {detalhe.kanbans.map((os) => {
                                                 const done = statusEhConcluido(os);
                                                 const naFila = kanbanEmFila(os);
                                                 const marcado = idsMarcados.has(os.id);
                                                 const pctOs = progressoKanban(os);
                                                 const setorSug = os.setor || 'CNC';
+                                                const { icon: IconSetor, cls: clsSetor } = badgeSetor(setorSug);
+                                                const precisaCam = kanbanPrecisaProgramar(os);
                                                 return (
-                                                    <li key={os.id} className="flex items-center gap-2.5 px-4 py-2.5 hover:bg-[#1F232B]">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={marcado}
-                                                            onChange={() => toggleMarca(os.id)}
-                                                            className="accent-[#D97D3D] shrink-0"
-                                                        />
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setSelectedOs(os)}
-                                                            className="w-14 h-9 rounded border border-[#262A33] overflow-hidden bg-[#111318] shrink-0 flex items-center justify-center cursor-pointer"
-                                                        >
-                                                            <Miniatura value={os.folha_imagem} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 cursor-pointer"
-                                                            onClick={() => setSelectedOs(os)}
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <p className="text-sm text-[#E7E9ED] truncate font-medium">{codigoPeca(os)}</p>
-                                                                <p className="text-[11px] text-[#7B808F] truncate">
-                                                                    {labelSetor(setorSug)} · {naFila ? 'Na fila' : (os.status || 'A fazer')}
-                                                                </p>
+                                                    <tr
+                                                        key={os.id}
+                                                        onClick={() => setSelectedOs(os)}
+                                                        className="hover:bg-[#1F232B]/70 transition-colors cursor-pointer group"
+                                                    >
+                                                        <td className="px-3.5 py-2.5" onClick={(e) => e.stopPropagation()}>
+                                                            {naFila ? (
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={marcado}
+                                                                    onChange={() => toggleMarca(os.id)}
+                                                                    className="accent-[#D97D3D] cursor-pointer"
+                                                                />
+                                                            ) : null}
+                                                        </td>
+                                                        <td className="px-3.5 py-2.5">
+                                                            <div className="flex items-center gap-2.5">
+                                                                {os.folha_imagem ? (
+                                                                    <div className="w-10 h-7 rounded border border-[#262A33] overflow-hidden bg-[#111318] shrink-0 flex items-center justify-center">
+                                                                        <Miniatura value={os.folha_imagem} />
+                                                                    </div>
+                                                                ) : null}
+                                                                <span className="font-mono font-medium text-[#E7E9ED] group-hover:text-kanban-amber transition-colors">
+                                                                    {codigoPeca(os)}
+                                                                </span>
                                                             </div>
-                                                            <span className="font-mono text-xs text-[#9DA2AE] shrink-0">{pctOs}%</span>
-                                                            <ChevronRight className="w-4 h-4 text-[#565B68] shrink-0" />
-                                                        </button>
-                                                        {done ? (
-                                                            <CheckCircle2 className="w-4 h-4 text-[#4A9D74] shrink-0" />
-                                                        ) : naFila ? (
-                                                            <button
-                                                                type="button"
-                                                                disabled={enviando}
-                                                                onClick={() => abrirConfirmacao([os], setorSug)}
-                                                                className="inline-flex items-center gap-0.5 shrink-0 rounded-md border border-[#D97D3D]/50 bg-[#D97D3D]/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#D97D3D] hover:bg-[#D97D3D]/25 disabled:opacity-50 cursor-pointer"
-                                                            >
-                                                                <Send className="w-3 h-3" />
-                                                                Liberar
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    irParaKanban(os);
-                                                                    onNavigate?.('kanban');
-                                                                }}
-                                                                className="text-[10px] uppercase tracking-wider text-[#9DA2AE] shrink-0 hover:text-[#D97D3D] px-1 cursor-pointer"
-                                                            >
-                                                                Kanban
-                                                            </button>
-                                                        )}
-                                                    </li>
+                                                        </td>
+                                                        <td className="px-3.5 py-2.5">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10.5px] font-semibold ${clsSetor}`}>
+                                                                    <IconSetor className="w-3 h-3" /> {labelSetor(setorSug)}
+                                                                </span>
+                                                                {precisaCam && (
+                                                                    <span className="px-1.5 py-0.5 rounded border border-[#C99A4A]/40 bg-[#C99A4A]/10 text-[#C99A4A] text-[10px] font-semibold">
+                                                                        Programar
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-3.5 py-2.5 text-[#9DA2AE]">
+                                                            {[os.maquina_nome, os.operador_atual].filter(Boolean).join(' · ') || '—'}
+                                                        </td>
+                                                        <td className="px-3.5 py-2.5">
+                                                            {statusBadgePeca(os)}
+                                                        </td>
+                                                        <td className="px-3.5 py-2.5">
+                                                            <div className="flex items-center gap-2 w-28">
+                                                                <div className="flex-1 h-1.5 rounded-full bg-[#111318] border border-[#262A33] overflow-hidden">
+                                                                    <div
+                                                                        className={`h-full rounded-full ${pctOs === 100 ? 'bg-[#4A9D74]' : 'bg-[#D97D3D]'}`}
+                                                                        style={{ width: `${pctOs}%` }}
+                                                                    />
+                                                                </div>
+                                                                <span className="font-mono text-[11px] text-[#9DA2AE] w-8 text-right">{pctOs}%</span>
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-3.5 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                                                            {naFila ? (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={enviando}
+                                                                    onClick={() => abrirConfirmacao([os], setorSug)}
+                                                                    className="inline-flex items-center gap-1 rounded-[6px] border border-[#D97D3D]/50 bg-[#D97D3D]/15 px-2.5 py-1 text-[11px] font-semibold text-[#D97D3D] hover:bg-[#D97D3D]/25 disabled:opacity-50 cursor-pointer"
+                                                                >
+                                                                    <Send className="w-3 h-3" /> Liberar
+                                                                </button>
+                                                            ) : !done ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => { irParaKanban(os); onNavigate?.('kanban'); }}
+                                                                    className="inline-flex items-center gap-1 rounded-[6px] border border-[#262A33] bg-[#111318] hover:border-[#D97D3D]/50 px-2.5 py-1 text-[11px] font-medium text-[#9DA2AE] hover:text-[#D97D3D] cursor-pointer"
+                                                                >
+                                                                    <ExternalLink className="w-3 h-3" /> Ver no Kanban
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-[11px] text-[#565B68]">Concluída</span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
                                                 );
                                             })}
-                                        </ul>
-                                    </>
-                                )}
-                                </>
-                                )}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </>
                         )}
                     </div>
-                </div>
+                </>
+            ) : (
+                /* ==================== VISÃO 1: LISTA PRINCIPAL DE MOLDES ==================== */
+                <>
+                    {/* Cabeçalho enxuto no mesmo padrão de Ordens de Serviço */}
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+                        <div>
+                            <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Moldes</h1>
+                            <p className="text-xs text-[#7B808F] mt-1">
+                                {contagens.ativos} ativo{contagens.ativos !== 1 ? 's' : ''} · {contagens.entregues} entregue{contagens.entregues !== 1 ? 's' : ''} — clique no molde para gerenciar suas peças.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setNovoMoldeOpen(true)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer self-start sm:self-auto"
+                        >
+                            <Plus className="w-4 h-4" /> Novo Molde
+                        </button>
+                    </div>
+
+                    {/* Filtros rápidos + busca */}
+                    <div className="flex flex-col gap-2.5">
+                        <div className="flex flex-wrap gap-1.5">
+                            {FILTROS_MOLDES.map((f) => {
+                                const count = contagens[f.id] ?? 0;
+                                const ativo = filtro === f.id;
+                                return (
+                                    <button
+                                        key={f.id}
+                                        type="button"
+                                        onClick={() => setFiltro(f.id)}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer transition-colors ${
+                                            ativo
+                                                ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
+                                                : 'border-[#262A33] text-[#7B808F] bg-[#181B22] hover:text-[#E7E9ED]'
+                                        }`}
+                                    >
+                                        <span>{f.label}</span>
+                                        <span className={`font-mono text-[10px] px-1 rounded ${
+                                            ativo ? 'bg-[#D97D3D]/20 text-[#D97D3D]' : 'bg-[#111318] text-[#565B68]'
+                                        }`}>
+                                            {count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className="relative max-w-md">
+                            <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                                type="search"
+                                value={busca}
+                                onChange={(e) => setBusca(e.target.value)}
+                                placeholder="Buscar molde, cliente ou descrição…"
+                                className="w-full pl-8 pr-3 py-1.5 border border-[#262A33] bg-[#111318] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:border-[#D97D3D] outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Tabela principal de Moldes */}
+                    <div className="border border-[#262A33] rounded-[10px] overflow-hidden bg-[#181B22]">
+                        {gruposFiltrados.length === 0 ? (
+                            <div className="p-8 text-center">
+                                <p className="text-sm text-[#7B808F]">
+                                    {grupos.length === 0
+                                        ? 'Nenhum molde cadastrado ainda. Clique em "+ Novo Molde" acima.'
+                                        : 'Nenhum molde neste filtro.'}
+                                </p>
+                            </div>
+                        ) : (
+                            <>
+                                {/* Mobile */}
+                                <div className="md:hidden divide-y divide-[#262A33]">
+                                    {gruposFiltrados.map((g) => (
+                                        <button
+                                            key={g.grupoId}
+                                            type="button"
+                                            onClick={() => { setMoldeAbertoId(g.grupoId); setIdsMarcados(new Set()); }}
+                                            className={`w-full text-left p-3.5 space-y-2 cursor-pointer hover:bg-[#1F232B]/70 ${g.prazoInfo?.atrasado ? 'bg-[rgba(200,85,88,0.05)]' : ''}`}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="font-['Space_Grotesk'] font-semibold text-sm text-[#E7E9ED] truncate">{g.codigo}</div>
+                                                    <div className="text-[11px] text-[#7B808F] truncate">
+                                                        {g.cliente || '—'}{g.descricao ? ` · ${g.descricao}` : ''}
+                                                    </div>
+                                                </div>
+                                                <span className={`font-mono text-xs font-bold shrink-0 ${g.progresso.pct === 100 && g.progresso.total > 0 ? 'text-[#4A9D74]' : 'text-[#D97D3D]'}`}>
+                                                    {g.progresso.pct}%
+                                                </span>
+                                            </div>
+                                            <div className="h-1.5 rounded-full bg-[#111318] border border-[#262A33] overflow-hidden">
+                                                <div
+                                                    className={`h-full rounded-full ${g.progresso.pct === 100 && g.progresso.total > 0 ? 'bg-[#4A9D74]' : 'bg-[#D97D3D]'}`}
+                                                    style={{ width: `${g.progresso.pct}%` }}
+                                                />
+                                            </div>
+                                            <div className="flex items-center justify-between text-[11px] text-[#9DA2AE]">
+                                                <span>{g.progresso.done}/{g.progresso.total} peças</span>
+                                                <span className="font-mono">{g.horasReais > 0 ? formatarHoras(g.horasReais) : '—'}</span>
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {/* Desktop */}
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full text-[13px] text-left">
+                                        <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B]">
+                                            <tr>
+                                                <th className="px-3.5 py-2.5 font-semibold">Molde</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Cliente</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Prazo</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Peças</th>
+                                                <th className="px-3.5 py-2.5 font-semibold">Progresso</th>
+                                                <th className="px-3.5 py-2.5 font-semibold text-right">Horas</th>
+                                                <th className="px-3.5 py-2.5 font-semibold text-right">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#262A33]">
+                                            {gruposFiltrados.map((g) => (
+                                                <tr
+                                                    key={g.grupoId}
+                                                    onClick={() => { setMoldeAbertoId(g.grupoId); setIdsMarcados(new Set()); }}
+                                                    className={`hover:bg-[#1F232B]/70 transition-colors cursor-pointer group ${g.prazoInfo?.atrasado ? 'bg-[rgba(200,85,88,0.05)]' : ''}`}
+                                                >
+                                                    <td className="px-3.5 py-2.5">
+                                                        <div className="font-['Space_Grotesk'] font-semibold text-[#E7E9ED] group-hover:text-kanban-amber transition-colors">
+                                                            {g.codigo}
+                                                        </div>
+                                                        {g.descricao && (
+                                                            <div className="text-[11px] text-[#7B808F] truncate max-w-xs">{g.descricao}</div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3.5 py-2.5 text-[#9DA2AE] whitespace-nowrap">
+                                                        {g.cliente || '—'}
+                                                    </td>
+                                                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                                        {g.prazoInfo ? (
+                                                            <div className="flex items-center gap-1.5 font-mono text-[12px]">
+                                                                <span className={g.prazoInfo.cls}>{g.prazoInfo.dataFmt}</span>
+                                                                {g.prazoInfo.label && (
+                                                                    <span className={`text-[10.5px] ${g.prazoInfo.cls}`}>{g.prazoInfo.label}</span>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[#565B68]">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3.5 py-2.5">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="font-mono text-[12px] text-[#E7E9ED]">
+                                                                {g.progresso.done}/{g.progresso.total}
+                                                            </span>
+                                                            {g.pausadas > 0 && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-[rgba(200,85,88,0.12)] border border-[#C85558]/35 text-[#C85558] text-[10px] font-semibold">
+                                                                    {g.pausadas} pausada{g.pausadas > 1 ? 's' : ''}
+                                                                </span>
+                                                            )}
+                                                            {g.emTerceiro > 0 && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-[rgba(201,154,74,0.12)] border border-[#C99A4A]/35 text-[#C99A4A] text-[10px] font-semibold">
+                                                                    {g.emTerceiro} externo
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3.5 py-2.5">
+                                                        <div className="flex items-center gap-2 w-32">
+                                                            <div className="flex-1 h-1.5 rounded-full bg-[#111318] border border-[#262A33] overflow-hidden">
+                                                                <div
+                                                                    className={`h-full rounded-full ${g.progresso.pct === 100 && g.progresso.total > 0 ? 'bg-[#4A9D74]' : 'bg-[#D97D3D]'}`}
+                                                                    style={{ width: `${g.progresso.pct}%` }}
+                                                                />
+                                                            </div>
+                                                            <span className="font-mono text-[11px] text-[#9DA2AE] w-8 text-right">{g.progresso.pct}%</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3.5 py-2.5 text-right font-mono text-[12px] text-[#9DA2AE] whitespace-nowrap">
+                                                        {g.horasReais > 0 ? formatarHoras(g.horasReais) : '—'}
+                                                    </td>
+                                                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                                        {g.entregue ? (
+                                                            <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border border-[#4A9D74]/35">
+                                                                Entregue
+                                                            </span>
+                                                        ) : g.tudoPronto ? (
+                                                            <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border border-[#4A9D74]/35">
+                                                                Pronto p/ entrega
+                                                            </span>
+                                                        ) : g.progresso.total === 0 ? (
+                                                            <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[#1F232B] text-[#7B808F] border border-[#333844]">
+                                                                Sem peças
+                                                            </span>
+                                                        ) : (
+                                                            <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[rgba(217,125,61,0.12)] text-[#D97D3D] border border-[#D97D3D]/35">
+                                                                Em produção
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </>
             )}
 
             <ConfirmEnviarSetorModal
@@ -1035,20 +1150,23 @@ export default function Moldes({ onNavigate }) {
                 enviando={enviando}
             />
 
-            {/* Cadastro rápido de Molde (sem rolagem) */}
             <CadastroRapidoMoldeModal
                 isOpen={novoMoldeOpen}
                 onClose={() => setNovoMoldeOpen(false)}
                 nomesClientes={nomesClientes}
-                onCreated={(novo) => {
+                onCreated={(novo, opts) => {
                     if (novo?.codigo) {
-                        setSelecionado(`molde::${String(novo.codigo).trim().toUpperCase()}`);
-                        showToast(`Molde ${novo.codigo} cadastrado! Já está disponível em Nova O.S.`);
+                        const cod = String(novo.codigo).trim().toUpperCase();
+                        setMoldeAbertoId(`molde::${cod}`);
+                        if (opts?.abrirOsDepois) {
+                            setNovaOsNoMolde({ molde: cod, cliente: novo.cliente || '' });
+                        } else {
+                            showToast(`Molde ${cod} cadastrado! Agora você pode adicionar as peças dele.`);
+                        }
                     }
                 }}
             />
 
-            {/* Nova O.S. (livre ou já vinculada ao molde selecionado) */}
             <NovaOSForm
                 isOpen={!!novaOsNoMolde}
                 onClose={() => setNovaOsNoMolde(null)}
@@ -1057,7 +1175,7 @@ export default function Moldes({ onNavigate }) {
                 initialCliente={typeof novaOsNoMolde === 'object' ? novaOsNoMolde?.cliente : undefined}
                 onCreated={(criados) => {
                     const cod = String(criados?.[0]?.codigo_molde || '').trim().toUpperCase();
-                    if (cod) setSelecionado(`molde::${cod}`);
+                    if (cod) setMoldeAbertoId(`molde::${cod}`);
                 }}
             />
 

@@ -86,21 +86,18 @@ export default function Registros() {
 
     const mesesDisponiveis = useMemo(() => gerarMeses(), []);
 
-    // Junta todas as O.S. (kanban ao vivo + histórico completo do banco + excluídas), sem duplicar
+    // Apenas O.S. encerradas (concluídas + histórico concluído do banco + canceladas), sem duplicar e sem ativas
     const todasAsOS = useMemo(() => {
-        const vivos = [
-            ...(kanban?.aFazer || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.aFazer })),
-            ...(kanban?.setup || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.setup })),
-            ...(kanban?.emCorte || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.emCorte })),
-            ...(kanban?.afericao || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.afericao })),
-            ...(kanban?.concluido || []).map(os => ({ ...os, statusLocal: COLUMN_LABELS.concluido })),
-        ];
-        const idsVivos = new Set(vivos.map((os) => os.id));
+        const concluidasVivas = (kanban?.concluido || []).map((os) => ({
+            ...os,
+            statusLocal: COLUMN_LABELS.concluido,
+        }));
+        const idsVivos = new Set(concluidasVivas.map((os) => os.id));
         const antigos = (historicoMensal || [])
-            .filter((os) => !idsVivos.has(os.id))
-            .map((os) => ({ ...os, statusLocal: os.status || COLUMN_LABELS.concluido }));
-        const exc = (excluidos || []).map(os => ({ ...os, statusLocal: 'Excluído' }));
-        return [...vivos, ...antigos, ...exc];
+            .filter((os) => !idsVivos.has(os.id) && os.status === COLUMN_LABELS.concluido)
+            .map((os) => ({ ...os, statusLocal: COLUMN_LABELS.concluido }));
+        const exc = (excluidos || []).map((os) => ({ ...os, statusLocal: 'Excluído' }));
+        return [...concluidasVivas, ...antigos, ...exc];
     }, [kanban, historicoMensal, excluidos]);
 
     const osDoPerfil = useMemo(() => filtrarPorSetorDoPerfil(todasAsOS, role, activeSector), [todasAsOS, role, activeSector]);
@@ -120,29 +117,24 @@ export default function Registros() {
 
     const hasActiveFilters = operadorFilter || maquinaFilter || mesFilter || searchTerm || statusFilter !== 'todas';
 
-    // Contagens por status (sobre a base do perfil)
+    // Contagens por status (apenas encerradas: concluídas/aprovadas, refugo e canceladas)
     const contagensStatus = useMemo(() => {
-        let ativas = 0;
         let concluidas = 0;
-        let pausadas = 0;
+        let refugo = 0;
         let canceladas = 0;
         osDoPerfil.forEach((os) => {
             if (os.statusLocal === 'Excluído') canceladas += 1;
-            else if (os.statusLocal === 'Concluído') concluidas += 1;
-            else {
-                ativas += 1;
-                if (os.is_pausado) pausadas += 1;
-            }
+            else if (os.resultado_afericao === 'Refugo') refugo += 1;
+            else concluidas += 1;
         });
-        return { todas: osDoPerfil.length, ativas, concluidas, pausadas, canceladas };
+        return { todas: osDoPerfil.length, concluidas, refugo, canceladas };
     }, [osDoPerfil]);
 
     // Filtra
     const filteredOS = useMemo(() => {
         const result = osDoPerfil.filter(os => {
-            if (statusFilter === 'ativas' && (os.statusLocal === 'Excluído' || os.statusLocal === 'Concluído')) return false;
-            if (statusFilter === 'concluidas' && os.statusLocal !== 'Concluído') return false;
-            if (statusFilter === 'pausadas' && !os.is_pausado) return false;
+            if (statusFilter === 'concluidas' && (os.statusLocal === 'Excluído' || os.resultado_afericao === 'Refugo')) return false;
+            if (statusFilter === 'refugo' && (os.statusLocal === 'Excluído' || os.resultado_afericao !== 'Refugo')) return false;
             if (statusFilter === 'canceladas' && os.statusLocal !== 'Excluído') return false;
 
             const maquina = os.maquina_nome || '';
@@ -227,9 +219,8 @@ export default function Registros() {
 
     const FILTROS_STATUS = [
         { id: 'todas', label: 'Todas' },
-        { id: 'ativas', label: 'Em andamento' },
         { id: 'concluidas', label: 'Concluídas' },
-        { id: 'pausadas', label: 'Pausadas' },
+        { id: 'refugo', label: 'Refugo' },
         { id: 'canceladas', label: 'Canceladas' },
     ];
 
@@ -243,8 +234,8 @@ export default function Registros() {
                     <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Histórico de O.S.</h1>
                     <p className="text-xs text-[#7B808F] mt-1">
                         {role === 'admin'
-                            ? 'Todas as O.S. da fábrica (ativas, concluídas e canceladas).'
-                            : `Somente o setor ${activeSector === 'EDM_FIO' ? 'eletrofio' : activeSector === 'CONVENCIONAL' ? 'convencional' : 'CNC'}. O histórico completo fica com o gestor.`}
+                            ? 'O.S. encerradas da fábrica (concluídas, refugos e canceladas).'
+                            : `O.S. encerradas do setor ${activeSector === 'EDM_FIO' ? 'eletrofio' : activeSector === 'CONVENCIONAL' ? 'convencional' : 'CNC'}. O histórico completo fica com o gestor.`}
                     </p>
                 </div>
                 <div className="text-xs font-mono text-[#7B808F] flex items-center gap-2">

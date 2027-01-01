@@ -70,7 +70,7 @@ export default function MoldeCombobox({
                         }
                     }}
                     placeholder={placeholder}
-                    className={`${inputCls} uppercase pr-12`}
+                    className={`${inputCls} pr-12`}
                     autoComplete="off"
                 />
                 <div className="absolute right-1.5 flex items-center gap-0.5">
@@ -101,8 +101,8 @@ export default function MoldeCombobox({
             </div>
 
             {open && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-[250] rounded-[8px] border border-[#333844] bg-[#181B22] shadow-2xl overflow-hidden">
-                    <div className="max-h-52 overflow-y-auto custom-scrollbar divide-y divide-[#262A33]/70">
+                <div className="absolute right-0 sm:left-0 top-full mt-1 z-[250] w-[300px] sm:w-[340px] max-w-[85vw] rounded-[8px] border border-[#333844] bg-[#181B22] shadow-2xl overflow-hidden">
+                    <div className="max-h-60 overflow-y-auto custom-scrollbar divide-y divide-[#262A33]/70">
                         {filtrados.map((m) => {
                             const selecionado = termo === String(m.codigo || '').toUpperCase();
                             return (

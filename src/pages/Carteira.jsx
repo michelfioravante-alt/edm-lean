@@ -11,6 +11,7 @@ import {
     labelStatusExterno,
     kanbanPrecisaProgramar,
     custoHoraKanban,
+    horasKanban,
     colKeyDoKanban,
     rankingFornecedoresExternos,
     diasEntre,
@@ -20,7 +21,7 @@ import {
 import { osService } from '../services/osService';
 import RoteiroFluxo from '../components/kanban/RoteiroFluxo';
 import EnviarExternoModal from '../components/kanban/EnviarExternoModal';
-import { formatarMoedaBRL } from '../utils/formatters';
+import { formatarMoedaBRL, formatarHoras } from '../utils/formatters';
 
 const FILTROS = [
     { id: 'todas', label: 'Todas' },
@@ -145,6 +146,18 @@ function ondeEstaTexto(row) {
     return partes.join(' · ');
 }
 
+function horasRow(row) {
+    const lista = (row?.kanbans || []).filter((k) => (k.setor || 'CNC') !== 'EXTERNO');
+    let reais = 0;
+    let estimadas = 0;
+    lista.forEach((k) => {
+        const h = horasKanban(k, { incluirAoVivo: true });
+        reais += Number(h?.reais || 0);
+        estimadas += Number(h?.estimadas || 0);
+    });
+    return { reais, estimadas };
+}
+
 function detalheCustoRow(row, configComMaquinas) {
     const lista = (row?.kanbans || []).filter((k) => (k.setor || 'CNC') !== 'EXTERNO');
     if (!lista.length) {
@@ -251,7 +264,7 @@ export default function Carteira({ onNavigate }) {
     }, [kanban, filtro, entreguesBanco]);
 
     const carteira = useMemo(
-        () => agruparCarteira(kanbanComEntregues, { ...(config || {}), maquinas }),
+        () => agruparCarteira(kanbanComEntregues, { ...(config || {}), maquinas }).filter((r) => !r.isMolde),
         [kanbanComEntregues, config, maquinas],
     );
 
@@ -393,7 +406,7 @@ export default function Carteira({ onNavigate }) {
                 <div>
                     <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Ordens de Serviço</h1>
                     <p className="text-xs text-[#7B808F] mt-1">
-                        Acompanha todas as ordens de serviço ativas, prontas para retirada e entregues.
+                        Ordens de serviço de peças avulsas — ativas, prontas para retirada e entregues. Moldes ficam na aba <strong className="text-[#9DA2AE]">Moldes</strong>.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -591,12 +604,27 @@ export default function Carteira({ onNavigate }) {
                                                 </div>
                                             )}
                                             <div className="flex items-center justify-between text-xs pt-0.5">
-                                                <span className={`font-mono ${Number(row.orcado) > 0 && row.custoHora > Number(row.orcado) ? 'text-[#C85558] font-semibold' : 'text-[#D97D3D]'}`}>
-                                                    {formatarMoedaBRL(row.custoHora)}
-                                                </span>
-                                                {Number(row.orcado) > 0 && (
-                                                    <span className="text-[#565B68] font-mono">Orç. {formatarMoedaBRL(row.orcado)}</span>
-                                                )}
+                                                {(() => {
+                                                    const hrs = horasRow(row);
+                                                    const temOrc = Number(row.orcado) > 0;
+                                                    const temCst = Number(row.custoHora) > 0;
+                                                    const estOrc = temOrc && row.custoHora > Number(row.orcado);
+                                                    const estHrs = !temOrc && hrs.estimadas > 0 && hrs.reais > hrs.estimadas;
+                                                    return (
+                                                        <>
+                                                            <span className={`font-mono ${(estOrc || estHrs) ? 'text-[#C85558] font-semibold' : 'text-[#D97D3D]'}`}>
+                                                                {temCst || temOrc
+                                                                    ? formatarMoedaBRL(row.custoHora)
+                                                                    : (hrs.reais > 0 ? formatarHoras(hrs.reais) : '0h')}
+                                                            </span>
+                                                            {temOrc ? (
+                                                                <span className="text-[#565B68] font-mono">Orç. {formatarMoedaBRL(row.orcado)}</span>
+                                                            ) : hrs.estimadas > 0 ? (
+                                                                <span className="text-[#565B68] font-mono">Prev. {formatarHoras(hrs.estimadas)}</span>
+                                                            ) : null}
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         </button>
                                     );
@@ -613,8 +641,8 @@ export default function Carteira({ onNavigate }) {
                                         <th className="px-3.5 py-2.5 font-semibold">Prazo</th>
                                         <th className="px-3.5 py-2.5 font-semibold">Onde está</th>
                                         <th className="px-3.5 py-2.5 font-semibold">Bloqueios</th>
-                                        <th className="px-3.5 py-2.5 font-semibold text-right">Custo</th>
-                                        <th className="px-3.5 py-2.5 font-semibold text-right">Orçado</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Realizado</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Orçado</th>
                                         <th className="w-8 px-2 py-2.5" aria-hidden="true" />
                                     </tr>
                                 </thead>
@@ -622,8 +650,12 @@ export default function Carteira({ onNavigate }) {
                                     {linhas.map((row, idx) => {
                                         const p = infoPrazoRow(row);
                                         const motivos = motivosTravaRow(row);
+                                        const hrs = horasRow(row);
                                         const temOrcado = Number(row.orcado) > 0;
+                                        const temCusto = Number(row.custoHora) > 0;
+                                        const modoHoras = !temOrcado && hrs.estimadas > 0;
                                         const estourouOrcado = temOrcado && row.custoHora > Number(row.orcado);
+                                        const estourouHoras = modoHoras && hrs.reais > hrs.estimadas;
                                         return (
                                             <tr
                                                 key={row.grupoId}
@@ -667,17 +699,20 @@ export default function Carteira({ onNavigate }) {
                                                         <span className="text-[#565B68]">—</span>
                                                     )}
                                                 </td>
-                                                <td className="px-3.5 py-3 align-middle text-right whitespace-nowrap font-mono tabular-nums text-[13px]">
+                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap font-mono tabular-nums text-[13px]">
                                                     {(() => {
                                                         const det = detalheCustoRow(row, { ...(config || {}), maquinas });
+                                                        const exibirHoras = modoHoras || (!temOrcado && !temCusto);
                                                         return (
                                                             <span className="relative inline-flex items-center group/custo">
-                                                                <span className={estourouOrcado ? 'text-[#C85558] font-semibold' : 'text-[#D97D3D] font-medium'}>
-                                                                    {formatarMoedaBRL(row.custoHora)}
+                                                                <span className={(estourouOrcado || estourouHoras) ? 'text-[#C85558] font-semibold' : 'text-[#D97D3D] font-medium'}>
+                                                                    {exibirHoras
+                                                                        ? (hrs.reais > 0 ? formatarHoras(hrs.reais) : <span className="text-[#565B68]">—</span>)
+                                                                        : formatarMoedaBRL(row.custoHora)}
                                                                 </span>
                                                                 <span
                                                                     role="tooltip"
-                                                                    className={`pointer-events-none absolute right-0 z-30 w-max max-w-[230px] rounded-[8px] border border-[#333844] bg-[#1F232B] px-2.5 py-2 text-left font-sans shadow-xl opacity-0 transition-all duration-150 ${
+                                                                    className={`pointer-events-none absolute left-0 z-30 w-max max-w-[230px] rounded-[8px] border border-[#333844] bg-[#1F232B] px-2.5 py-2 text-left font-sans shadow-xl opacity-0 transition-all duration-150 ${
                                                                         idx === 0
                                                                             ? 'top-full mt-2 translate-y-1 group-hover/custo:opacity-100 group-hover/custo:translate-y-0'
                                                                             : 'bottom-full mb-2 -translate-y-1 group-hover/custo:opacity-100 group-hover/custo:translate-y-0'
@@ -691,13 +726,22 @@ export default function Carteira({ onNavigate }) {
                                                                             {l}
                                                                         </span>
                                                                     ))}
+                                                                    {exibirHoras && temCusto && (
+                                                                        <span className="block text-[11px] font-mono text-[#D97D3D] mt-1">
+                                                                            Custo est.: {formatarMoedaBRL(row.custoHora)}
+                                                                        </span>
+                                                                    )}
                                                                 </span>
                                                             </span>
                                                         );
                                                     })()}
                                                 </td>
-                                                <td className="px-3.5 py-3 align-middle text-right whitespace-nowrap font-mono tabular-nums text-[13px] text-[#8F95A3]">
-                                                    {temOrcado ? formatarMoedaBRL(row.orcado) : <span className="text-[#565B68]">—</span>}
+                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap font-mono tabular-nums text-[13px] text-[#8F95A3]">
+                                                    {temOrcado
+                                                        ? formatarMoedaBRL(row.orcado)
+                                                        : hrs.estimadas > 0
+                                                            ? formatarHoras(hrs.estimadas)
+                                                            : <span className="text-[#565B68]">—</span>}
                                                 </td>
                                                 <td className="px-2 py-3 align-middle text-right text-[#565B68] group-hover:text-[#D97D3D] transition-colors">
                                                     <ChevronRight className="w-4 h-4 inline-block" />

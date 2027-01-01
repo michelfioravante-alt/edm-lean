@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Button from '../common/Button';
 import Modal from '../common/Modal';
+import AppSelect from '../common/AppSelect';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { listaEtapasRoteiro, defEtapa, ehEtapaMaquinaConvencional, labelSetor, geraCartaoEtapa, montarRoteiro, slugEtapaPersonalizada, agruparCarteira, progressoMolde } from '../../constants/osWorkflow';
@@ -8,7 +9,7 @@ import MoldeCombobox from '../common/MoldeCombobox';
 import { nomesClienteAutocomplete } from '../../constants/roles';
 import {
     Plus, Trash2, Flag, ArrowRight, X, Calculator, History, Loader2,
-    Cpu, Zap, Wrench, Truck, ArrowLeft, FolderKanban, GitBranch, ImagePlus
+    Cpu, Zap, Wrench, Truck, ArrowLeft, ChevronLeft, ChevronRight, ImagePlus, Clock,
 } from 'lucide-react';
 import { compressImageFile } from '../../utils/folhaProcesso';
 import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
@@ -22,13 +23,59 @@ const novaPeca = (etapaInicial = null) => ({
     quantidade: 1,
 });
 
-function CamposHm({ label, horas, minutos, onHoras, onMinutos, inputCls }) {
+function parseDuracaoTexto(raw) {
+    const s = String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
+    if (!s) return { h: 0, m: 0 };
+    // Formato HH:MM (ex: 1:30, 02:15)
+    const colon = s.match(/^(\d+):(\d{1,2})$/);
+    if (colon) {
+        const h = parseInt(colon[1], 10) || 0;
+        const m = Math.min(59, parseInt(colon[2], 10) || 0);
+        return { h, m };
+    }
+    // Formato XhYm ou Xh ou Ym (ex: 1h30, 2h, 45m, 1h30m)
+    const hm = s.match(/^(?:(\d+)h)?(?:(\d+)(?:m|min)?)?$/);
+    if (hm && (hm[1] !== undefined || hm[2] !== undefined)) {
+        if (s.includes('h')) {
+            return { h: parseInt(hm[1], 10) || 0, m: Math.min(59, parseInt(hm[2], 10) || 0) };
+        }
+        if (s.includes('m')) {
+            const totalMin = parseInt(hm[2], 10) || 0;
+            return { h: Math.floor(totalMin / 60), m: totalMin % 60 };
+        }
+    }
+    // Número decimal ou inteiro em horas (ex: 1,5 ou 2.5 ou 2)
+    const num = parseFloat(s.replace(',', '.'));
+    if (!Number.isNaN(num) && num >= 0) {
+        const h = Math.floor(num);
+        const m = Math.round((num - h) * 60);
+        return m >= 60 ? { h: h + 1, m: 0 } : { h, m };
+    }
+    return { h: 0, m: 0 };
+}
+
+function formatDuracaoTexto(h, m) {
+    const hh = parseInt(h, 10) || 0;
+    const mm = parseInt(m, 10) || 0;
+    if (hh > 0 && mm > 0) return `${hh}h${String(mm).padStart(2, '0')}`;
+    if (hh > 0) return `${hh}h`;
+    if (mm > 0) return `${mm}m`;
+    return '';
+}
+
+function CampoTempo({ label, value, onChange, placeholder, inputCls }) {
     return (
         <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#565B68] mb-1">{label}</p>
-            <div className="flex gap-1.5">
-                <input type="number" min="0" inputMode="numeric" value={horas} onChange={(e) => onHoras(e.target.value)} placeholder="h" className={inputCls} />
-                <input type="number" min="0" max="59" inputMode="numeric" value={minutos} onChange={(e) => onMinutos(e.target.value)} placeholder="min" className={inputCls} />
+            <label className="block text-[10px] font-semibold text-[#565B68] uppercase tracking-wider mb-1">{label}</label>
+            <div className="relative">
+                <Clock className="w-3.5 h-3.5 text-[#565B68] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                    type="text"
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    placeholder={placeholder}
+                    className={`${inputCls} pl-8 font-mono`}
+                />
             </div>
         </div>
     );
@@ -103,24 +150,20 @@ export default function NovaOSForm({
     const [modo, setModo] = useState(varianteEfetiva === 'molde' ? 'molde' : 'avulsa');
     const [processo, setProcesso] = useState(null);
     const [showRoteiroModal, setShowRoteiroModal] = useState(false);
+    const [showCaminhoOpcional, setShowCaminhoOpcional] = useState(false);
+    const [showMarcosInline, setShowMarcosInline] = useState(false);
 
     const [cliente, setCliente] = useState('');
     const [codigoPeca, setCodigoPeca] = useState('');
     const [codigoMolde, setCodigoMolde] = useState('');
     const [prazoEntrega, setPrazoEntrega] = useState('');
     const [valorOrcado, setValorOrcado] = useState('');
-    const [setupCncH, setSetupCncH] = useState('');
-    const [setupCncM, setSetupCncM] = useState('');
-    const [corteCncH, setCorteCncH] = useState('');
-    const [corteCncM, setCorteCncM] = useState('');
-    const [setupEdmH, setSetupEdmH] = useState('');
-    const [setupEdmM, setSetupEdmM] = useState('');
-    const [corteEdmH, setCorteEdmH] = useState('');
-    const [corteEdmM, setCorteEdmM] = useState('');
-    const [setupConvH, setSetupConvH] = useState('');
-    const [setupConvM, setSetupConvM] = useState('');
-    const [corteConvH, setCorteConvH] = useState('');
-    const [corteConvM, setCorteConvM] = useState('');
+    const [setupCncTxt, setSetupCncTxt] = useState('');
+    const [corteCncTxt, setCorteCncTxt] = useState('');
+    const [setupEdmTxt, setSetupEdmTxt] = useState('');
+    const [corteEdmTxt, setCorteEdmTxt] = useState('');
+    const [setupConvTxt, setSetupConvTxt] = useState('');
+    const [corteConvTxt, setCorteConvTxt] = useState('');
     const [quantidade, setQuantidade] = useState(1);
     const [isPrioridade, setIsPrioridade] = useState(false);
     const [pecas, setPecas] = useState([novaPeca()]);
@@ -182,23 +225,23 @@ export default function NovaOSForm({
         setProcesso(proc);
         setPecas((prev) => {
             const atual = prev[0] || novaPeca();
-            const outras = (atual.etapas || []).filter((e) => !PROCESSOS_PRINCIPAIS.includes(e));
+            const outras = (atual.etapas || []).filter(
+                (e) => !PROCESSOS_PRINCIPAIS.includes(e) && !ehEtapaMaquinaConvencional(e),
+            );
             return [{ ...atual, etapas: [proc, ...outras] }];
         });
     }, []);
 
     const aplicarTemposSetor = useCallback((setor, setupHm, corteHm) => {
-        const sh = String(setupHm.horas || '');
-        const sm = String(setupHm.minutos || '');
-        const ch = String(corteHm.horas || '');
-        const cm = String(corteHm.minutos || '');
+        const sTxt = formatDuracaoTexto(setupHm.horas, setupHm.minutos);
+        const cTxt = formatDuracaoTexto(corteHm.horas, corteHm.minutos);
         if (setor === 'EDM_FIO') {
-            setSetupEdmH(sh); setSetupEdmM(sm); setCorteEdmH(ch); setCorteEdmM(cm);
+            setSetupEdmTxt(sTxt); setCorteEdmTxt(cTxt);
             setEdmTempo(null);
         } else if (setor === 'CONVENCIONAL') {
-            setSetupConvH(sh); setSetupConvM(sm); setCorteConvH(ch); setCorteConvM(cm);
+            setSetupConvTxt(sTxt); setCorteConvTxt(cTxt);
         } else if (setor === 'CNC') {
-            setSetupCncH(sh); setSetupCncM(sm); setCorteCncH(ch); setCorteCncM(cm);
+            setSetupCncTxt(sTxt); setCorteCncTxt(cTxt);
         }
     }, []);
 
@@ -240,10 +283,14 @@ export default function NovaOSForm({
         if (initialMolde) setCodigoMolde(String(initialMolde).trim().toUpperCase());
         if (initialCliente) setCliente(String(initialCliente).trim());
         if (nextModo === 'avulsa' && !initialFromHistorico) {
-            setProcesso(null);
+            const procInicial = setorPadrao || 'CNC';
+            setProcesso(procInicial);
+            setPecas([novaPeca(procInicial)]);
             setShowRoteiroModal(false);
+            setShowCaminhoOpcional(false);
+            setShowMarcosInline(false);
         }
-    }, [isOpen, varianteEfetiva, initialFromHistorico, initialMolde, initialCliente]);
+    }, [isOpen, varianteEfetiva, initialFromHistorico, initialMolde, initialCliente, setorPadrao]);
 
     const processarImagemAnexo = useCallback(async (file) => {
         if (!file || !String(file.type || '').startsWith('image/')) return;
@@ -324,9 +371,11 @@ export default function NovaOSForm({
         setCodigoMolde('');
         setPrazoEntrega('');
         setValorOrcado('');
-        setSetupCncH(''); setSetupCncM(''); setCorteCncH(''); setCorteCncM('');
-        setSetupEdmH(''); setSetupEdmM(''); setCorteEdmH(''); setCorteEdmM('');
-        setSetupConvH(''); setSetupConvM(''); setCorteConvH(''); setCorteConvM('');
+        setSetupCncTxt(''); setCorteCncTxt('');
+        setSetupEdmTxt(''); setCorteEdmTxt('');
+        setSetupConvTxt(''); setCorteConvTxt('');
+        setShowCaminhoOpcional(false);
+        setShowMarcosInline(false);
         setQuantidade(1);
         setIsPrioridade(false);
         setPecas([novaPeca()]);
@@ -397,27 +446,33 @@ export default function NovaOSForm({
 
     const temposDoSetor = (setor) => {
         if (setor === 'EDM_FIO') {
+            const s = parseDuracaoTexto(setupEdmTxt);
+            const c = edmTempo ? { h: edmTempo.horas, m: edmTempo.minutos } : parseDuracaoTexto(corteEdmTxt);
             return {
-                tempoEstimadoSetupHoras: parseInt(setupEdmH, 10) || 0,
-                tempoEstimadoSetupMinutos: parseInt(setupEdmM, 10) || 0,
-                tempoEstimadoCorteHoras: edmTempo ? edmTempo.horas : (parseInt(corteEdmH, 10) || 0),
-                tempoEstimadoCorteMinutos: edmTempo ? edmTempo.minutos : (parseInt(corteEdmM, 10) || 0),
+                tempoEstimadoSetupHoras: s.h,
+                tempoEstimadoSetupMinutos: s.m,
+                tempoEstimadoCorteHoras: c.h,
+                tempoEstimadoCorteMinutos: c.m,
             };
         }
         if (setor === 'CONVENCIONAL') {
+            const s = parseDuracaoTexto(setupConvTxt);
+            const c = parseDuracaoTexto(corteConvTxt);
             return {
-                tempoEstimadoSetupHoras: parseInt(setupConvH, 10) || 0,
-                tempoEstimadoSetupMinutos: parseInt(setupConvM, 10) || 0,
-                tempoEstimadoCorteHoras: parseInt(corteConvH, 10) || 0,
-                tempoEstimadoCorteMinutos: parseInt(corteConvM, 10) || 0,
+                tempoEstimadoSetupHoras: s.h,
+                tempoEstimadoSetupMinutos: s.m,
+                tempoEstimadoCorteHoras: c.h,
+                tempoEstimadoCorteMinutos: c.m,
             };
         }
         if (setor === 'CNC') {
+            const s = parseDuracaoTexto(setupCncTxt);
+            const c = parseDuracaoTexto(corteCncTxt);
             return {
-                tempoEstimadoSetupHoras: parseInt(setupCncH, 10) || 0,
-                tempoEstimadoSetupMinutos: parseInt(setupCncM, 10) || 0,
-                tempoEstimadoCorteHoras: parseInt(corteCncH, 10) || 0,
-                tempoEstimadoCorteMinutos: parseInt(corteCncM, 10) || 0,
+                tempoEstimadoSetupHoras: s.h,
+                tempoEstimadoSetupMinutos: s.m,
+                tempoEstimadoCorteHoras: c.h,
+                tempoEstimadoCorteMinutos: c.m,
             };
         }
         return {};
@@ -654,16 +709,59 @@ export default function NovaOSForm({
         </div>
     );
 
+    const moverEtapa = (pecaIdx, ei, delta) => {
+        setPecas((prev) => prev.map((row, i) => {
+            if (i !== pecaIdx) return row;
+            const target = ei + delta;
+            if (target < 0 || target >= row.etapas.length) return row;
+            const next = [...row.etapas];
+            const [moved] = next.splice(ei, 1);
+            next.splice(target, 0, moved);
+            return { ...row, etapas: next };
+        }));
+    };
+
+    const estiloChipEtapa = (etapaId) => {
+        if (etapaId === 'CNC') return { icon: Cpu, cls: 'border-[#5C9CE6]/55 bg-[#5C9CE6]/14 text-[#7BB5F5]' };
+        if (etapaId === 'EDM_FIO') return { icon: Zap, cls: 'border-[#D97D3D]/60 bg-[#D97D3D]/15 text-[#E8955A]' };
+        if (etapaId === 'CONVENCIONAL' || ehEtapaMaquinaConvencional(etapaId)) {
+            return { icon: Wrench, cls: 'border-[#4A9D74]/55 bg-[#4A9D74]/14 text-[#64BA8F]' };
+        }
+        if (etapaId === 'EXTERNO') return { icon: Truck, cls: 'border-[#C99A4A]/55 bg-[#C99A4A]/14 text-[#DFB262]' };
+        return { icon: null, cls: 'border-[#333844] bg-[#1F232B] text-[#9DA2AE]' };
+    };
+
+    const etapasKanbanCatalogo = catalogoEtapas.filter((t) => t.geraCartao !== false);
+    const marcosCatalogo = catalogoEtapas.filter((t) => t.geraCartao === false);
+
+    const adicionarOuSelecionarEtapa = (etapaId) => {
+        if (!isGestor) {
+            selecionarProcesso(etapaId);
+            return;
+        }
+        setPecas((prev) => {
+            const atual = prev[0] || novaPeca();
+            const novas = [...(atual.etapas || []), etapaId];
+            const primeiro = novas.find((e) => PROCESSOS_PRINCIPAIS.includes(e))
+                || (novas.some(ehEtapaMaquinaConvencional) ? 'CONVENCIONAL' : null);
+            setProcesso(primeiro || 'CNC');
+            return [{ ...atual, etapas: novas }];
+        });
+    };
+
     const modalTitle = modo === 'molde'
         ? 'Novo molde'
-        : processo && PROCESSOS_META[processo]
-            ? `Nova O.S. · ${PROCESSOS_META[processo].titulo}`
+        : codigoMolde.trim()
+            ? `Nova O.S. · ${codigoMolde.trim().toUpperCase()}`
             : 'Nova O.S.';
 
-    const metaProcessoAtual = processo ? PROCESSOS_META[processo] : null;
-    const ProcessoIcon = metaProcessoAtual?.icon;
-    const isSelecaoProcesso = modo === 'avulsa' && !processo;
-    const etapasExtraCount = Math.max(0, (pecas[0]?.etapas?.length || 0) - 1);
+    const etapasPeca0 = pecas[0]?.etapas || [];
+
+    const pillsProcessoNonGestor = [
+        { id: 'CNC', label: 'CNC', icon: Cpu, ativoCls: 'border-[#5C9CE6]/70 bg-[#5C9CE6]/18 text-[#7BB5F5]' },
+        { id: 'EDM_FIO', label: 'Eletrofio', icon: Zap, ativoCls: 'border-[#D97D3D]/70 bg-[#D97D3D]/18 text-[#E8955A]' },
+        { id: 'CONVENCIONAL', label: 'Convencional', icon: Wrench, ativoCls: 'border-[#4A9D74]/70 bg-[#4A9D74]/18 text-[#64BA8F]' },
+    ];
 
     return (
         <>
@@ -671,100 +769,10 @@ export default function NovaOSForm({
             isOpen={isOpen}
             onClose={handleClose}
             title={modalTitle}
-            maxWidth={isSelecaoProcesso ? 'max-w-2xl' : modo === 'molde' ? 'max-w-2xl' : 'max-w-3xl'}
+            maxWidth={modo === 'molde' ? 'max-w-2xl' : 'max-w-3xl'}
             noScroll={modo === 'avulsa'}
         >
-            {/* ETAPA 1: Escolha do processo */}
-            {isSelecaoProcesso ? (
-                <div className="space-y-4">
-                    <p className="text-xs text-[#9DA2AE]">
-                        Escolha o processo da O.S. para abrir apenas os campos e ferramentas pertinentes:
-                    </p>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <button
-                            type="button"
-                            onClick={() => selecionarProcesso('CNC')}
-                            className="group text-left p-4 rounded-[10px] border border-[#262A33] bg-[#111318] hover:border-[#5C9CE6]/60 hover:bg-[#181B22] transition-all cursor-pointer flex flex-col gap-2.5"
-                        >
-                            <div className="w-10 h-10 rounded-[8px] border border-[#5C9CE6]/30 bg-[#5C9CE6]/10 text-[#5C9CE6] flex items-center justify-center">
-                                <Cpu className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <div className="text-sm font-semibold text-[#E7E9ED] group-hover:text-white flex items-center justify-between">
-                                    Centro CNC
-                                    <ArrowRight className="w-4 h-4 text-[#565B68] group-hover:text-[#5C9CE6] transition-colors" />
-                                </div>
-                                <p className="text-[11px] text-[#7B808F] mt-1 leading-relaxed">
-                                    Usinagem CNC com programação CAM e tempos previstos.
-                                </p>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => selecionarProcesso('EDM_FIO')}
-                            className="group text-left p-4 rounded-[10px] border border-[#262A33] bg-[#111318] hover:border-[#D97D3D]/70 hover:bg-[#181B22] transition-all cursor-pointer flex flex-col gap-2.5"
-                        >
-                            <div className="w-10 h-10 rounded-[8px] border border-[#D97D3D]/35 bg-[#D97D3D]/10 text-[#D97D3D] flex items-center justify-center">
-                                <Zap className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <div className="text-sm font-semibold text-[#E7E9ED] group-hover:text-white flex items-center justify-between">
-                                    Eletroerosão a Fio
-                                    <ArrowRight className="w-4 h-4 text-[#565B68] group-hover:text-[#D97D3D] transition-colors" />
-                                </div>
-                                <p className="text-[11px] text-[#7B808F] mt-1 leading-relaxed">
-                                    Corte a fio (WEDM) com calculadora de perímetro EDM.
-                                </p>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => selecionarProcesso('CONVENCIONAL')}
-                            className="group text-left p-4 rounded-[10px] border border-[#262A33] bg-[#111318] hover:border-[#4A9D74]/65 hover:bg-[#181B22] transition-all cursor-pointer flex flex-col gap-2.5"
-                        >
-                            <div className="w-10 h-10 rounded-[8px] border border-[#4A9D74]/35 bg-[#4A9D74]/10 text-[#4A9D74] flex items-center justify-center">
-                                <Wrench className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <div className="text-sm font-semibold text-[#E7E9ED] group-hover:text-white flex items-center justify-between">
-                                    Convencional
-                                    <ArrowRight className="w-4 h-4 text-[#565B68] group-hover:text-[#4A9D74] transition-colors" />
-                                </div>
-                                <p className="text-[11px] text-[#7B808F] mt-1 leading-relaxed">
-                                    Fresa, torno, retífica ou furadeira — direto para setup, sem CAM.
-                                </p>
-                            </div>
-                        </button>
-                    </div>
-
-                    {isGestor && (
-                        <div className="pt-2.5 border-t border-[#262A33] flex flex-wrap items-center justify-between gap-2">
-                            <button
-                                type="button"
-                                onClick={() => selecionarProcesso('EXTERNO')}
-                                className="inline-flex items-center gap-1.5 text-xs text-[#9DA2AE] hover:text-[#C99A4A] px-2.5 py-1.5 rounded-[6px] border border-[#262A33] hover:border-[#C99A4A]/40 transition-colors cursor-pointer"
-                            >
-                                <Truck className="w-3.5 h-3.5" />
-                                Serviço externo (terceiro)
-                            </button>
-
-                            {onIrParaMoldes && (
-                                <button
-                                    type="button"
-                                    onClick={() => { handleClose(); onIrParaMoldes(); }}
-                                    className="inline-flex items-center gap-1.5 text-xs text-[#7B808F] hover:text-[#D97D3D] cursor-pointer"
-                                >
-                                    <FolderKanban className="w-3.5 h-3.5" />
-                                    Cadastrar molde (várias peças)
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            ) : modo === 'molde' ? (
+            {modo === 'molde' ? (
             /* FORMULÁRIO DE MOLDE (aba Moldes) */
             <form onSubmit={handleSubmit} className="space-y-3.5">
                 <div className="rounded-[8px] border border-[#D97D3D]/25 bg-[rgba(217,125,61,0.08)] px-3 py-2">
@@ -818,56 +826,46 @@ export default function NovaOSForm({
                 </div>
             </form>
             ) : (
-            /* ETAPA 2: FORMULÁRIO COMPACTO EM 2 COLUNAS — SEM ROLAGEM */
+            /* FORMULÁRIO ÚNICO EM 2 COLUNAS — DADOS PRIMEIRO, CAMINHO OPCIONAL EMBAIXO */
             <form onSubmit={handleSubmit} className="space-y-3.5">
-                {/* Barra superior compacta: Processo selecionado + Prioridade + Trocar */}
-                {metaProcessoAtual && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#262A33] bg-[#111318] px-3 py-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            <span className={`w-7 h-7 rounded-[6px] border flex items-center justify-center shrink-0 ${metaProcessoAtual.accent}`}>
-                                <ProcessoIcon className="w-3.5 h-3.5" />
-                            </span>
-                            <div className="min-w-0">
-                                <p className="text-xs font-semibold text-[#E7E9ED] leading-tight">{metaProcessoAtual.titulo}</p>
-                                <p className="text-[10px] text-[#7B808F] truncate">{metaProcessoAtual.subtitulo}</p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setIsPrioridade((v) => !v)}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border text-[11px] font-semibold cursor-pointer transition-colors ${
-                                    isPrioridade
-                                        ? 'border-[#C85558]/60 bg-[rgba(200,85,88,0.14)] text-[#C85558]'
-                                        : 'border-[#262A33] bg-[#181B22] text-[#7B808F] hover:text-[#E7E9ED]'
-                                }`}
-                                title="Marcar como prioridade no quadro"
-                            >
-                                <Flag className="w-3 h-3" />
-                                {isPrioridade ? 'Prioridade' : 'Normal'}
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setProcesso(null)}
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9DA2AE] hover:text-[#E7E9ED] px-2 py-1 rounded-[6px] hover:bg-[#1F232B] cursor-pointer"
-                            >
-                                <ArrowLeft className="w-3 h-3" />
-                                Trocar
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {/* Grid 2 colunas para caber tudo em 1 tela sem scroll */}
+                {/* Grid 2 colunas: Dados da O.S. + Setor inicial + Tempos à esquerda | Desenho, Obs, Print à direita */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                    {/* COLUNA ESQUERDA: Dados principais + Tempos do processo */}
+                    {/* COLUNA ESQUERDA: Dados principais + Setor inicial + Tempos */}
                     <div className="space-y-3">
+                        {/* Destino no Kanban (largura total da coluna para caber nomes longos de máquinas) */}
+                        <div>
+                            <label className="block text-[10px] font-semibold text-[#D97D3D] uppercase tracking-wider mb-1">
+                                Quadro Kanban *
+                            </label>
+                            <AppSelect
+                                value={processo || 'CNC'}
+                                onChange={(e) => selecionarProcesso(e.target.value)}
+                                sheetTitle="Quadro Kanban (destino)"
+                                className="w-full px-2.5 py-2 border border-[#D97D3D]/50 bg-[#181B22] rounded-[7px] text-[#E7E9ED] text-[13px] font-semibold focus:outline-none focus:border-[#D97D3D]"
+                            >
+                                {etapasKanbanCatalogo
+                                    .filter((t) => isGestor || t.id !== 'EXTERNO')
+                                    .map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.id === 'CNC'
+                                                ? 'Centro CNC'
+                                                : t.id === 'EDM_FIO'
+                                                    ? 'Eletroerosão a Fio'
+                                                    : t.id === 'EXTERNO'
+                                                        ? 'Serviço externo'
+                                                        : t.convencionalMaquina
+                                                            ? `${t.label} (Conv.)`
+                                                            : t.label}
+                                        </option>
+                                    ))}
+                            </AppSelect>
+                        </div>
+
                         <div className="grid grid-cols-2 gap-2.5">
                             <div>
                                 <label className={labelCls}>Cliente *</label>
                                 <input
+                                    autoFocus
                                     list="os-clientes-nomes"
                                     value={cliente}
                                     onChange={(e) => setCliente(e.target.value)}
@@ -885,7 +883,7 @@ export default function NovaOSForm({
                                     value={codigoMolde}
                                     onChange={setCodigoMolde}
                                     opcoes={opcoesMoldes}
-                                    placeholder="Opcional · buscar ou criar"
+                                    placeholder="Opcional…"
                                     inputCls={inputCls}
                                     onSelectMolde={(m) => {
                                         if (m?.cliente && !cliente.trim()) setCliente(m.cliente);
@@ -945,74 +943,61 @@ export default function NovaOSForm({
                                         inputMode="numeric"
                                         value={valorOrcado}
                                         onChange={(e) => setValorOrcado(formatarMoedaDigitacao(e.target.value))}
-                                        placeholder="12.500,00"
+                                        placeholder="0,00"
                                         className={inputCls}
                                     />
                                 </div>
                             )}
                         </div>
 
-                        {/* Bloco específico do processo selecionado */}
+                        {/* Tempos previstos em inputs únicos limpos (Ex: 30m, 1h30, 2,5) */}
                         {(temCnc || temEdm || temConv) ? (
-                            <div className="border border-[#262A33] rounded-[8px] p-2.5 bg-[#111318] space-y-2.5">
-                                <div className="flex items-center justify-between gap-2">
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#565B68]">
-                                        {temEdm && !temCnc && !temConv
-                                            ? 'Tempos · Eletroerosão a Fio'
-                                            : temConv && !temCnc && !temEdm
-                                                ? 'Tempo estimado · Convencional'
-                                                : temCnc && !temEdm && !temConv
-                                                    ? 'Tempos previstos · CNC'
-                                                    : 'Tempos previstos'}
-                                    </p>
-                                    {temEdm && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowEdmCalc(true)}
-                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#D97D3D]/40 bg-[rgba(217,125,61,0.12)] text-[#D97D3D] hover:bg-[rgba(217,125,61,0.2)] text-[10.5px] font-semibold cursor-pointer transition-colors"
-                                        >
-                                            <Calculator className="w-3 h-3" />
-                                            Calculadora EDM
-                                        </button>
-                                    )}
-                                </div>
-
+                            <div className="space-y-2.5 pt-0.5">
                                 {temCnc && (
                                     <div className="grid grid-cols-2 gap-2.5">
-                                        <CamposHm label="Setup CNC" horas={setupCncH} minutos={setupCncM} onHoras={setSetupCncH} onMinutos={setSetupCncM} inputCls={inputCls} />
-                                        <CamposHm label="Usinagem CNC" horas={corteCncH} minutos={corteCncM} onHoras={setCorteCncH} onMinutos={setCorteCncM} inputCls={inputCls} />
+                                        <CampoTempo label="Setup CNC (opc.)" value={setupCncTxt} onChange={setSetupCncTxt} placeholder="Ex: 30m" inputCls={inputCls} />
+                                        <CampoTempo label="Usinagem CNC (opc.)" value={corteCncTxt} onChange={setCorteCncTxt} placeholder="Ex: 2h30" inputCls={inputCls} />
                                     </div>
                                 )}
 
                                 {temEdm && (
-                                    <div className="grid grid-cols-2 gap-2.5">
-                                        <CamposHm label="Setup fio" horas={setupEdmH} minutos={setupEdmM} onHoras={setSetupEdmH} onMinutos={setSetupEdmM} inputCls={inputCls} />
-                                        <CamposHm
-                                            label="Corte a fio"
-                                            horas={edmTempo ? edmTempo.horas : corteEdmH}
-                                            minutos={edmTempo ? edmTempo.minutos : corteEdmM}
-                                            onHoras={(v) => { setEdmTempo(null); setCorteEdmH(v); }}
-                                            onMinutos={(v) => { setEdmTempo(null); setCorteEdmM(v); }}
-                                            inputCls={inputCls}
-                                        />
+                                    <div className="space-y-1.5">
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            <CampoTempo label="Setup fio (opc.)" value={setupEdmTxt} onChange={setSetupEdmTxt} placeholder="Ex: 20m" inputCls={inputCls} />
+                                            <CampoTempo
+                                                label="Corte a fio (opc.)"
+                                                value={edmTempo ? formatDuracaoTexto(edmTempo.horas, edmTempo.minutos) : corteEdmTxt}
+                                                onChange={(v) => { setEdmTempo(null); setCorteEdmTxt(v); }}
+                                                placeholder="Ex: 3h15"
+                                                inputCls={inputCls}
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowEdmCalc(true)}
+                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
+                                        >
+                                            <Calculator className="w-3 h-3" />
+                                            Calcular tempo pelo perímetro (Calculadora EDM)
+                                        </button>
                                     </div>
                                 )}
 
                                 {temConv && (
                                     <div className="grid grid-cols-2 gap-2.5">
-                                        <CamposHm label="Setup" horas={setupConvH} minutos={setupConvM} onHoras={setSetupConvH} onMinutos={setSetupConvM} inputCls={inputCls} />
-                                        <CamposHm label="Usinagem" horas={corteConvH} minutos={corteConvM} onHoras={setCorteConvH} onMinutos={setCorteConvM} inputCls={inputCls} />
+                                        <CampoTempo label="Setup conv. (opc.)" value={setupConvTxt} onChange={setSetupConvTxt} placeholder="Ex: 15m" inputCls={inputCls} />
+                                        <CampoTempo label="Usinagem conv. (opc.)" value={corteConvTxt} onChange={setCorteConvTxt} placeholder="Ex: 1h30" inputCls={inputCls} />
                                     </div>
                                 )}
                             </div>
                         ) : (
-                            <div className="border border-[#262A33] rounded-[8px] px-3 py-2.5 bg-[#111318] text-[11px] text-[#9DA2AE]">
-                                Serviço externo vai direto para <strong className="text-[#E7E9ED]">A enviar</strong> (sem etapa de programação CAM).
-                            </div>
+                            <p className="text-[11px] text-[#7B808F] bg-[#111318] border border-[#262A33] rounded-[7px] px-3 py-2">
+                                Serviço externo entra direto em <strong className="text-[#E7E9ED]">A enviar</strong> (sem etapa de CAM).
+                            </p>
                         )}
                     </div>
 
-                    {/* COLUNA DIREITA: Desenho, Observações, Print e Roteiro */}
+                    {/* COLUNA DIREITA: Desenho, Observações e Print */}
                     <div className="space-y-3">
                         <div>
                             <label className={labelCls}>Caminho / link do desenho</label>
@@ -1024,7 +1009,7 @@ export default function NovaOSForm({
                             <textarea
                                 value={observacoes}
                                 onChange={(e) => setObservacoes(e.target.value)}
-                                rows={3}
+                                rows={4}
                                 placeholder={
                                     processo === 'CONVENCIONAL'
                                         ? 'Material, sobremetal, máquina/ferramenta, tolerâncias…'
@@ -1095,31 +1080,155 @@ export default function NovaOSForm({
                                 )}
                             </div>
                         </div>
-
-                        {isGestor && (
-                            <button
-                                type="button"
-                                onClick={() => setShowRoteiroModal(true)}
-                                className="w-full flex items-center justify-between px-3 py-2 rounded-[7px] border border-[#262A33] bg-[#111318] hover:border-[#333844] text-[11px] font-medium text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer transition-colors"
-                            >
-                                <span className="inline-flex items-center gap-1.5">
-                                    <GitBranch className="w-3.5 h-3.5 text-[#D97D3D]" />
-                                    {etapasExtraCount > 0
-                                        ? `Roteiro: ${(pecas[0]?.etapas || []).map((e) => labelSetor(e, etapasPersonalizadas, maquinas)).join(' → ')}`
-                                        : 'Adicionar mais etapas no roteiro (opcional)'}
-                                </span>
-                                <span className="text-[10px] text-[#D97D3D] font-semibold shrink-0 ml-2">Configurar</span>
-                            </button>
-                        )}
                     </div>
                 </div>
 
+                {/* Caminho / Próximas etapas (OPCIONAL e recolhido por padrão) */}
+                {isGestor && (
+                    <div className="rounded-[8px] border border-[#262A33] bg-[#111318] overflow-hidden">
+                        <button
+                            type="button"
+                            onClick={() => setShowCaminhoOpcional((v) => !v)}
+                            className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#181B22]/60 cursor-pointer transition-colors"
+                        >
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-[11px] font-semibold text-[#9DA2AE]">
+                                    Próximas etapas / caminho da peça (opcional)
+                                </span>
+                                {etapasPeca0.length > 1 && (
+                                    <span className="text-[10.5px] text-[#D97D3D] font-medium truncate">
+                                        · {etapasPeca0.map((e) => labelSetor(e, etapasPersonalizadas, maquinas)).join(' → ')}
+                                    </span>
+                                )}
+                            </div>
+                            <span className="text-[10.5px] font-semibold text-[#D97D3D] shrink-0">
+                                {showCaminhoOpcional ? 'Ocultar' : '+ Configurar'}
+                            </span>
+                        </button>
+
+                        {showCaminhoOpcional && (
+                            <div className="px-3 pb-3 pt-2 border-t border-[#262A33] space-y-2.5">
+                                <p className="text-[11px] text-[#7B808F]">
+                                    Guia informativo para saber se ainda falta alguma etapa antes de encerrar a peça.
+                                </p>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {etapasKanbanCatalogo.map((t) => {
+                                        const { icon: IconT } = estiloChipEtapa(t.id);
+                                        return (
+                                            <button
+                                                key={t.id}
+                                                type="button"
+                                                onClick={() => adicionarOuSelecionarEtapa(t.id)}
+                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#262A33] bg-[#181B22] hover:border-[#D97D3D]/60 text-[11px] font-semibold text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer"
+                                            >
+                                                <Plus className="w-3 h-3 text-[#D97D3D]" />
+                                                {IconT && <IconT className="w-3 h-3 opacity-80" />}
+                                                <span>{t.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowMarcosInline((v) => !v)}
+                                        className={`px-2 py-1 rounded-[6px] border text-[11px] font-medium cursor-pointer ${
+                                            showMarcosInline
+                                                ? 'border-[#C99A4A]/50 bg-[#C99A4A]/12 text-[#C99A4A]'
+                                                : 'border-dashed border-[#333844] text-[#7B808F] hover:text-[#E7E9ED]'
+                                        }`}
+                                    >
+                                        + Marco
+                                    </button>
+                                </div>
+
+                                {showMarcosInline && (
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                        {marcosCatalogo.map((m) => (
+                                            <button
+                                                key={m.id}
+                                                type="button"
+                                                onClick={() => adicionarOuSelecionarEtapa(m.id)}
+                                                className="px-2 py-0.5 rounded-[5px] border border-[#333844] bg-[#181B22] hover:border-[#C99A4A]/60 text-[10.5px] font-medium text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer"
+                                            >
+                                                + {m.label}
+                                            </button>
+                                        ))}
+                                        <div className="flex items-center gap-1 ml-auto">
+                                            <input
+                                                placeholder="Novo marco…"
+                                                value={novaEtapaNome}
+                                                onChange={(e) => setNovaEtapaNome(e.target.value)}
+                                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarEtapaPersonalizada(0); } }}
+                                                className="w-28 px-2 py-0.5 rounded-[5px] border border-[#333844] bg-[#181B22] text-[11px] text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => criarEtapaPersonalizada(0)}
+                                                className="px-2 py-0.5 rounded-[5px] bg-[#D97D3D]/15 border border-[#D97D3D]/40 text-[10.5px] font-semibold text-[#D97D3D] cursor-pointer"
+                                            >
+                                                Ok
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {etapasPeca0.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                        {etapasPeca0.map((etapaId, ei) => {
+                                            const { icon: IconE, cls } = estiloChipEtapa(etapaId);
+                                            const ehMarco = !geraCartaoEtapa(etapaId, etapasPersonalizadas, maquinas);
+                                            return (
+                                                <React.Fragment key={`${etapaId}-${ei}`}>
+                                                    {ei > 0 && <ArrowRight className="w-3.5 h-3.5 text-[#565B68] shrink-0" />}
+                                                    <span className={`inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-[6px] border text-[11px] font-semibold ${cls}`}>
+                                                        <span className="font-mono text-[10px] opacity-70">{ei + 1}.</span>
+                                                        {IconE && <IconE className="w-3 h-3 shrink-0" />}
+                                                        <span>{labelSetor(etapaId, etapasPersonalizadas, maquinas)}</span>
+                                                        {ehMarco && <span className="text-[9.5px] opacity-70 font-normal">marco</span>}
+                                                        {etapasPeca0.length > 1 && ei > 0 && (
+                                                            <button type="button" onClick={() => moverEtapa(0, ei, -1)} className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer" title="Mover antes">
+                                                                <ChevronLeft className="w-3 h-3" />
+                                                            </button>
+                                                        )}
+                                                        {etapasPeca0.length > 1 && ei < etapasPeca0.length - 1 && (
+                                                            <button type="button" onClick={() => moverEtapa(0, ei, 1)} className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer" title="Mover depois">
+                                                                <ChevronRight className="w-3 h-3" />
+                                                            </button>
+                                                        )}
+                                                        <button type="button" onClick={() => removeEtapa(0, ei)} className="p-0.5 opacity-60 hover:opacity-100 hover:text-[#C85558] cursor-pointer" title="Remover">
+                                                            <X className="w-3 h-3" />
+                                                        </button>
+                                                    </span>
+                                                </React.Fragment>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* Rodapé fixo */}
-                <div className="flex justify-end gap-2.5 pt-3 border-t border-[#262A33]">
-                    <Button type="button" variant="outline" onClick={handleClose}>Cancelar</Button>
-                    <Button type="submit" variant="primary" disabled={isSubmitting}>
-                        {isSubmitting ? 'Criando...' : 'Criar O.S.'}
-                    </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#262A33]">
+                    <button
+                        type="button"
+                        onClick={() => setIsPrioridade((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border text-xs font-semibold cursor-pointer transition-colors ${
+                            isPrioridade
+                                ? 'border-[#C85558]/60 bg-[rgba(200,85,88,0.14)] text-[#C85558]'
+                                : 'border-[#262A33] bg-[#111318] text-[#7B808F] hover:text-[#E7E9ED] hover:border-[#333844]'
+                        }`}
+                        title="Destacar como prioridade no Kanban"
+                    >
+                        <Flag className="w-3.5 h-3.5" />
+                        {isPrioridade ? 'Marcada como prioridade' : 'Marcar como prioridade'}
+                    </button>
+                    <div className="flex items-center gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={handleClose}>Cancelar</Button>
+                        <Button type="submit" variant="primary" size="sm" disabled={isSubmitting}>
+                            {isSubmitting ? 'Criando...' : 'Criar O.S.'}
+                        </Button>
+                    </div>
                 </div>
             </form>
             )}
@@ -1137,8 +1246,7 @@ export default function NovaOSForm({
                 initialQuantidade={parseInt(quantidade, 10) || 1}
                 onCalculate={(h, m, qtd) => {
                     setEdmTempo({ horas: h, minutos: m });
-                    setCorteEdmH(String(h));
-                    setCorteEdmM(String(m));
+                    setCorteEdmTxt(formatDuracaoTexto(h, m));
                     if (qtd) setQuantidade(qtd);
                     setShowEdmCalc(false);
                 }}
