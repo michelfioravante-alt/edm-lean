@@ -149,12 +149,17 @@ const Card = ({
     const isOptimistic = !!data._optimistic;
 
     // Próxima e anterior coluna para navegação rápida
-    const ORDER = ['aFazer', 'setup', 'emCorte', 'afericao', 'concluido'];
+    const ORDER = osSetor === 'EXTERNO'
+        ? ['aFazer', 'emCorte', 'concluido']
+        : ['aFazer', 'setup', 'emCorte', 'afericao', 'concluido'];
     const currentIndex = ORDER.indexOf(columnId);
     let prevStage = currentIndex > 0 ? ORDER[currentIndex - 1] : null;
-    const nextStage = currentIndex < ORDER.length - 1 ? ORDER[currentIndex + 1] : null;
+    const nextStage = currentIndex >= 0 && currentIndex < ORDER.length - 1 ? ORDER[currentIndex + 1] : null;
     if (columnId === 'afericao') prevStage = 'setup';
     if (columnId === 'concluido') prevStage = null;
+    const nextLabel = osSetor === 'EXTERNO'
+        ? (columnId === 'aFazer' ? 'Enviar' : 'Receber')
+        : 'Mover';
 
     const handleMoveAction = (e, destCol) => {
         e.stopPropagation();
@@ -552,7 +557,7 @@ const Card = ({
                             onClick={(e) => handleMoveAction(e, nextStage)}
                             className="min-w-0 flex-1 py-1.5 px-1.5 bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] border border-[#D97D3D] rounded-[7px] text-[11px] font-semibold transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
                         >
-                            <span className="truncate">Mover</span>
+                            <span className="truncate">{nextLabel}</span>
                             <ArrowRight className="w-3.5 h-3.5 shrink-0 stroke-[2.2]" />
                         </button>
                     )}

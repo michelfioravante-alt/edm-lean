@@ -21,7 +21,7 @@ export const moldesService = {
         return data || [];
     },
 
-    async create({ codigo, cliente, descricao, prazoEntrega, valorOrcado }) {
+    async create({ codigo, cliente, descricao, prazoEntrega, valorOrcado, horasOrcadas }) {
         const empresaId = getEmpresaId();
         const cod = normalizarCodigo(codigo);
         if (!cod) throw new Error('Informe o código do molde ou Nº da O.S.');
@@ -31,6 +31,9 @@ export const moldesService = {
             : null;
         const valorNum = valorOrcado !== undefined && valorOrcado !== '' && valorOrcado != null
             ? Number(valorOrcado)
+            : null;
+        const horasNum = horasOrcadas !== undefined && horasOrcadas !== '' && horasOrcadas != null
+            ? Number(horasOrcadas)
             : null;
 
         const { data, error } = await supabase
@@ -42,6 +45,7 @@ export const moldesService = {
                 descricao: descricao?.trim() || null,
                 prazo_entrega: prazo,
                 valor_orcado: Number.isFinite(valorNum) && valorNum > 0 ? valorNum : null,
+                horas_orcadas: Number.isFinite(horasNum) && horasNum > 0 ? horasNum : null,
                 status: 'ativo',
             })
             .select()
@@ -100,7 +104,7 @@ export const moldesService = {
         return data;
     },
 
-    async update(id, { codigo, cliente, descricao, prazoEntrega, status, valorOrcado }) {
+    async update(id, { codigo, cliente, descricao, prazoEntrega, status, valorOrcado, horasOrcadas }) {
         const empresaId = getEmpresaId();
         const payload = { updated_at: new Date().toISOString() };
         if (codigo !== undefined) payload.codigo = normalizarCodigo(codigo);
@@ -114,6 +118,10 @@ export const moldesService = {
         if (valorOrcado !== undefined) {
             const vNum = valorOrcado === '' || valorOrcado == null ? null : Number(valorOrcado);
             payload.valor_orcado = Number.isFinite(vNum) && vNum > 0 ? vNum : null;
+        }
+        if (horasOrcadas !== undefined) {
+            const hNum = horasOrcadas === '' || horasOrcadas == null ? null : Number(horasOrcadas);
+            payload.horas_orcadas = Number.isFinite(hNum) && hNum > 0 ? hNum : null;
         }
         if (status !== undefined) payload.status = status;
 

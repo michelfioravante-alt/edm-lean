@@ -26,7 +26,7 @@ import AppSelect from '../components/common/AppSelect';
 const SETORES_ENVIO = [
     { id: 'CNC', label: 'Centro CNC' },
     { id: 'EDM_FIO', label: 'Eletroerosão a Fio' },
-    { id: 'CONVENCIONAL', label: 'Convencional' },
+    { id: 'CONVENCIONAL', label: 'Máquinas Convencionais' },
     { id: 'EXTERNO', label: 'Serviço fora' },
 ];
 
@@ -167,6 +167,7 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, m
     const [prazoEntrega, setPrazoEntrega] = useState('');
     const [descricao, setDescricao] = useState('');
     const [valorOrcado, setValorOrcado] = useState('');
+    const [horasOrcadas, setHorasOrcadas] = useState('');
     const [salvando, setSalvando] = useState(false);
 
     useEffect(() => {
@@ -181,12 +182,18 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, m
                     ? formatarMoedaDigitacao(String(Math.round(Number(moldeParaEditar.valorOrcado) * 100)))
                     : '',
             );
+            setHorasOrcadas(
+                moldeParaEditar.horasOrcadas != null && Number(moldeParaEditar.horasOrcadas) > 0
+                    ? String(moldeParaEditar.horasOrcadas)
+                    : '',
+            );
         } else {
             setCodigo('');
             setCliente('');
             setPrazoEntrega('');
             setDescricao('');
             setValorOrcado('');
+            setHorasOrcadas('');
         }
     }, [isOpen, moldeParaEditar]);
 
@@ -196,6 +203,7 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, m
         setPrazoEntrega('');
         setDescricao('');
         setValorOrcado('');
+        setHorasOrcadas('');
         onClose();
     };
 
@@ -213,6 +221,7 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, m
         if (salvando) return;
         setSalvando(true);
         const valorNum = isAdmin && valorOrcado.trim() ? parseMoedaBr(valorOrcado) : null;
+        const horasNum = horasOrcadas.trim() ? Number(horasOrcadas.replace(',', '.')) : null;
         try {
             await garantirCliente(cliLimpo);
             if (moldeParaEditar) {
@@ -225,6 +234,7 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, m
                     cliente: cliLimpo,
                     prazoEntrega,
                     descricao: descricao.trim(),
+                    horasOrcadas: Number.isFinite(horasNum) && horasNum > 0 ? horasNum : null,
                     ...(isAdmin ? { valorOrcado: valorNum } : {}),
                 });
                 handleClose();
@@ -235,6 +245,7 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, m
                     cliente: cliLimpo,
                     prazoEntrega,
                     descricao: descricao.trim(),
+                    horasOrcadas: Number.isFinite(horasNum) && horasNum > 0 ? horasNum : null,
                     ...(isAdmin ? { valorOrcado: valorNum } : {}),
                 });
                 handleClose();
@@ -294,14 +305,29 @@ function CadastroRapidoMoldeModal({ isOpen, onClose, onCreated, nomesClientes, m
                     </div>
                 </div>
 
-                <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-3`}>
+                <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
                     <div>
                         <label className={labelCls}>Prazo previsto</label>
                         <input type="date" value={prazoEntrega} onChange={(e) => setPrazoEntrega(e.target.value)} className={inputCls} />
                     </div>
+                    <div>
+                        <label className={labelCls}>Horas orçadas (opc.)</label>
+                        <div className="relative">
+                            <input
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                value={horasOrcadas}
+                                onChange={(e) => setHorasOrcadas(e.target.value)}
+                                placeholder="Ex: 120"
+                                className={`${inputCls} font-mono pr-7`}
+                            />
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[#565B68]">h</span>
+                        </div>
+                    </div>
                     {isAdmin && (
                         <div>
-                            <label className={labelCls}>Valor orçado do molde R$ (opc.)</label>
+                            <label className={labelCls}>Valor orçado R$ (opc.)</label>
                             <input
                                 type="text"
                                 inputMode="numeric"
@@ -441,6 +467,7 @@ export default function Moldes({ onNavigate }) {
                     descricao: m.descricao || '',
                     prazo: m.prazo_entrega || existente.prazo,
                     valorOrcado: m.valor_orcado ?? existente.orcado ?? null,
+                    horasOrcadas: m.horas_orcadas ?? null,
                     criadoEm: m.created_at || existente.criadoEm,
                 });
             } else {
@@ -454,6 +481,7 @@ export default function Moldes({ onNavigate }) {
                     descricao: m.descricao || '',
                     prazo: m.prazo_entrega || '',
                     valorOrcado: m.valor_orcado ?? null,
+                    horasOrcadas: m.horas_orcadas ?? null,
                     isMolde: true,
                     head: { codigo_molde: cod, cliente: m.cliente, created_at: m.created_at },
                     kanbans: [],
@@ -729,16 +757,25 @@ export default function Moldes({ onNavigate }) {
                                 {detalhe.descricao ? ` · ${detalhe.descricao}` : ''}
                                 {' · '}
                                 {detalhe.progresso.done}/{detalhe.progresso.total} {detalhe.progresso.total === 1 ? 'peça concluída' : 'peças concluídas'}
-                                {detalhe.horasReais > 0 ? ` · ${formatarHoras(detalhe.horasReais)} apontadas` : ''}
+                                {Number(detalhe.horasOrcadas) > 0 ? (
+                                    <>
+                                        {' · '}
+                                        <span className={detalhe.horasReais > Number(detalhe.horasOrcadas) ? 'text-[#C85558] font-semibold' : 'text-[#9DA2AE]'}>
+                                            {formatarHoras(detalhe.horasReais)} / {formatarHoras(Number(detalhe.horasOrcadas))} orçadas
+                                        </span>
+                                    </>
+                                ) : (
+                                    detalhe.horasReais > 0 ? ` · ${formatarHoras(detalhe.horasReais)} apontadas` : ''
+                                )}
                                 {isAdmin && Number(detalhe.valorOrcado) > 0 ? ` · Orçado: ${formatarMoedaBRL(detalhe.valorOrcado)}` : ''}
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0 self-start lg:self-end">
                             <button
                                 type="button"
                                 onClick={() => setMoldeEditando(detalhe)}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#9DA2AE] hover:text-[#E7E9ED] cursor-pointer whitespace-nowrap"
                             >
                                 <Pencil className="w-3.5 h-3.5" />
                                 Editar
@@ -746,7 +783,7 @@ export default function Moldes({ onNavigate }) {
                             <button
                                 type="button"
                                 onClick={() => setRelatorioMoldeOpen(true)}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#E7E9ED] cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] text-xs font-semibold text-[#E7E9ED] cursor-pointer whitespace-nowrap"
                             >
                                 <BarChart3 className="w-3.5 h-3.5 text-[#D97D3D]" />
                                 Horas & Custos
@@ -756,7 +793,7 @@ export default function Moldes({ onNavigate }) {
                                     type="button"
                                     disabled={enviando}
                                     onClick={() => handleAlternarEntregaMolde(false)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#333844] bg-[#181B22] hover:bg-[#1F232B] text-xs font-semibold text-[#E7E9ED] cursor-pointer disabled:opacity-50"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border border-[#333844] bg-[#181B22] hover:bg-[#1F232B] text-xs font-semibold text-[#E7E9ED] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 >
                                     <RotateCcw className="w-3.5 h-3.5" />
                                     Reabrir molde
@@ -766,7 +803,7 @@ export default function Moldes({ onNavigate }) {
                                     type="button"
                                     disabled={enviando}
                                     onClick={() => handleAlternarEntregaMolde(true)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] border border-[#4A9D74]/40 bg-[#4A9D74]/10 hover:bg-[#4A9D74]/20 text-xs font-semibold text-[#4A9D74] cursor-pointer disabled:opacity-50"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border border-[#4A9D74]/40 bg-[#4A9D74]/10 hover:bg-[#4A9D74]/20 text-xs font-semibold text-[#4A9D74] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 >
                                     <Archive className="w-3.5 h-3.5" />
                                     Entregar molde
@@ -776,7 +813,7 @@ export default function Moldes({ onNavigate }) {
                                 <button
                                     type="button"
                                     onClick={() => setConfirmExcluirMolde(true)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[7px] border border-[#C85558]/40 text-xs font-semibold text-[#C85558] hover:bg-[#C85558]/10 cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[7px] border border-[#C85558]/40 text-xs font-semibold text-[#C85558] hover:bg-[#C85558]/10 cursor-pointer shrink-0"
                                     title="Excluir molde sem peças"
                                 >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -786,9 +823,9 @@ export default function Moldes({ onNavigate }) {
                                 <button
                                     type="button"
                                     onClick={() => setNovaOsNoMolde({ molde: detalhe.codigo, cliente: detalhe.cliente || '' })}
-                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer whitespace-nowrap"
                                 >
-                                    <Plus className="w-4 h-4" />
+                                    <Plus className="w-3.5 h-3.5" />
                                     Adicionar peça
                                 </button>
                             )}
@@ -1114,7 +1151,11 @@ export default function Moldes({ onNavigate }) {
                                             </div>
                                             <div className="flex items-center justify-between text-[11px] text-[#9DA2AE]">
                                                 <span>{g.progresso.done}/{g.progresso.total} peças</span>
-                                                <span className="font-mono">{g.horasReais > 0 ? formatarHoras(g.horasReais) : '—'}</span>
+                                                <span className={`font-mono ${Number(g.horasOrcadas) > 0 && g.horasReais > Number(g.horasOrcadas) ? 'text-[#C85558] font-semibold' : ''}`}>
+                                                    {Number(g.horasOrcadas) > 0
+                                                        ? `${formatarHoras(g.horasReais)} / ${formatarHoras(Number(g.horasOrcadas))}`
+                                                        : (g.horasReais > 0 ? formatarHoras(g.horasReais) : '—')}
+                                                </span>
                                             </div>
                                         </button>
                                     ))}
@@ -1192,8 +1233,17 @@ export default function Moldes({ onNavigate }) {
                                                             <span className="font-mono text-[11px] text-[#9DA2AE] w-8 text-right">{g.progresso.pct}%</span>
                                                         </div>
                                                     </td>
-                                                    <td className="px-3.5 py-2.5 text-right font-mono text-[12px] text-[#9DA2AE] whitespace-nowrap">
-                                                        {g.horasReais > 0 ? formatarHoras(g.horasReais) : '—'}
+                                                    <td className="px-3.5 py-2.5 text-right font-mono text-[12px] whitespace-nowrap">
+                                                        {Number(g.horasOrcadas) > 0 ? (
+                                                            <span className={g.horasReais > Number(g.horasOrcadas) ? 'text-[#C85558] font-semibold' : 'text-[#E7E9ED]'}>
+                                                                {formatarHoras(g.horasReais)}
+                                                                <span className="text-[#565B68]"> / {formatarHoras(Number(g.horasOrcadas))}</span>
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[#9DA2AE]">
+                                                                {g.horasReais > 0 ? formatarHoras(g.horasReais) : '—'}
+                                                            </span>
+                                                        )}
                                                     </td>
                                                     <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                                                         {g.entregue ? (

@@ -167,7 +167,7 @@ export default function FimTurnoMonitor() {
         <>
             {/* Pílula discreta flutuante (visível em qualquer tela quando o modal está fechado) */}
             {!modalAberto && (alertaAtivo || horaExtraAtiva) && (
-                <div className="fixed bottom-20 md:bottom-5 left-4 z-40">
+                <div className="fixed bottom-20 md:bottom-5 right-20 z-40">
                     {horaExtraAtiva ? (
                         <div className="flex items-center gap-2 px-3 py-2 rounded-full border border-[#5C9CE6]/45 bg-[#181B22]/95 shadow-xl text-xs text-[#E7E9ED] backdrop-blur-sm">
                             <Clock className="w-3.5 h-3.5 text-[#5C9CE6] shrink-0" />

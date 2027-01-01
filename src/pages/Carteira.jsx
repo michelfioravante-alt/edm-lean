@@ -37,7 +37,7 @@ const SETORES_CARTEIRA = [
     { id: 'TODOS', label: 'Todos setores' },
     { id: 'CNC', label: 'CNC' },
     { id: 'EDM_FIO', label: 'Fio' },
-    { id: 'CONVENCIONAL', label: 'Convencional' },
+    { id: 'CONVENCIONAL', label: 'Máquinas Convencionais' },
     { id: 'EXTERNO', label: 'Externo' },
 ];
 

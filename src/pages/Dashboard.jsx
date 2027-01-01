@@ -40,7 +40,7 @@ import {
 import ExportarDadosModal from '../components/common/ExportarDadosModal';
 import AppSelect from '../components/common/AppSelect';
 
-const SETOR_LABEL = { CNC: 'CNC', EDM_FIO: 'Eletrofio', CONVENCIONAL: 'Convencional', EXTERNO: 'Externo' };
+const SETOR_LABEL = { CNC: 'CNC', EDM_FIO: 'Eletrofio', CONVENCIONAL: 'Máq. Convencionais', EXTERNO: 'Externo' };
 
 export default function Dashboard() {
     const kanban = useAppStore((s) => s.kanban);
@@ -140,7 +140,7 @@ export default function Dashboard() {
                                 <AppSelect className="w-full bg-[#111318] text-xs text-[#E7E9ED] font-medium outline-none cursor-pointer truncate" value={setorFilter} onChange={(e) => setSetorFilter(e.target.value)}>
                                     <option value="CNC">Centro CNC</option>
                                     <option value="EDM_FIO">Eletrofio</option>
-                                    <option value="CONVENCIONAL">Convencional</option>
+                                    <option value="CONVENCIONAL">Máquinas Convencionais</option>
                                 </AppSelect>
                             </div>
                         ) : (
@@ -150,7 +150,7 @@ export default function Dashboard() {
                                     <option value="TODOS">Toda a fábrica</option>
                                     <option value="CNC">CNC</option>
                                     <option value="EDM_FIO">Eletrofio</option>
-                                    <option value="CONVENCIONAL">Convencional</option>
+                                    <option value="CONVENCIONAL">Máquinas Convencionais</option>
                                     <option value="EXTERNO">Serviço externo</option>
                                 </AppSelect>
                             </div>

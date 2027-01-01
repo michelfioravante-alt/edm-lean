@@ -68,6 +68,12 @@ export default function ConfigSettings({ onNavigate }) {
     const [demoBusy, setDemoBusy] = useState(false);
     const [temDemo, setTemDemo] = useState(false);
     const [confirmacao, setConfirmacao] = useState(null);
+    const [modalNovaMaquina, setModalNovaMaquina] = useState(false);
+    const [modalNovaPessoa, setModalNovaPessoa] = useState(false);
+    const [tipoNovaPessoa, setTipoNovaPessoa] = useState('operador'); // 'operador' | 'programador'
+    const [modalNovoTurno, setModalNovoTurno] = useState(false);
+    const [novoTurnoInicio, setNovoTurnoInicio] = useState('07:30');
+    const [novoTurnoFim, setNovoTurnoFim] = useState('17:30');
 
     useEffect(() => {
         demoSeedService.temDadosDemo().then(setTemDemo).catch(() => {});
@@ -277,6 +283,7 @@ export default function ConfigSettings({ onNavigate }) {
             setNovaMaquinaCap('8');
             setNovaMaquinaNoturno(false);
             setNovaMaquinaEsp('');
+            setModalNovaMaquina(false);
             setToastMsg('Máquina adicionada com sucesso!');
             setTimeout(() => setToastMsg(''), 2500);
         } catch (err) {
@@ -497,111 +504,127 @@ export default function ConfigSettings({ onNavigate }) {
 
     return (
         <div className="max-w-6xl mx-auto space-y-4 pb-10">
-            {/* Header da Página */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+            {/* Header da Página — padrão unificado com botão contextual */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
                 <div>
                     <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED] flex items-center gap-2">
                         <Settings2 className="w-4 h-4 text-kanban-amber" />
                         Configurações da fábrica
                     </h2>
                     <p className="text-[#7B808F] mt-0.5 text-xs">
-                        Parâmetros de custos, máquinas CNC/EDM/Torno, equipe e rotinas de manutenção.
+                        Turnos, etapas do roteiro, máquinas, equipe e rotinas de manutenção.
                     </p>
                 </div>
 
-                {/* Seletor de Abas */}
-                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px]">
-                    {[
-                        { id: 'geral', label: 'Fábrica & Custos', icon: DollarSign },
-                        { id: 'recursos', label: 'Máquinas', icon: Cpu },
-                        { id: 'equipe', label: 'Equipe & Acessos', icon: Users },
-                    ].map(tab => {
-                        const Icon = tab.icon;
-                        const active = activeTab === tab.id;
-                        return (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
-                                    active
-                                        ? 'bg-kanban-amber text-[#111318] font-semibold'
-                                        : 'text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#181B22]'
-                                }`}
-                            >
-                                <Icon className="w-3.5 h-3.5" />
-                                {tab.label}
-                            </button>
-                        );
-                    })}
-                </div>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (activeTab === 'recursos') setModalNovaMaquina(true);
+                        else if (activeTab === 'equipe') setModalNovaPessoa(true);
+                        else setModalNovoTurno(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors self-start sm:self-auto shrink-0"
+                >
+                    <Plus className="w-4 h-4" />
+                    {activeTab === 'recursos'
+                        ? 'Nova máquina'
+                        : activeTab === 'equipe'
+                            ? 'Nova pessoa'
+                            : 'Novo turno'}
+                </button>
             </div>
 
-            {/* ========== ABA 1: GERAL & CUSTOS ========== */}
+            {/* Seletor de Abas logo abaixo do cabeçalho */}
+            <div className="inline-flex items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] flex-wrap">
+                {[
+                    { id: 'geral', label: 'Fábrica & Turnos', icon: Clock },
+                    { id: 'recursos', label: 'Máquinas', icon: Cpu },
+                    { id: 'equipe', label: 'Equipe & Acessos', icon: Users },
+                ].map(tab => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                                active
+                                    ? 'bg-kanban-amber text-[#111318] font-semibold'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#181B22]'
+                            }`}
+                        >
+                            <Icon className="w-3.5 h-3.5" />
+                            {tab.label}
+                        </button>
+                    );
+                })}
+            </div>
+
+            {/* ========== ABA 1: FÁBRICA & TURNOS ========== */}
             {activeTab === 'geral' && (
                 <div className="space-y-4 animate-modal-in">
-                    {/* Custos Hora */}
+                    {/* Turnos */}
                     <div className={cardClasses}>
                         <div className={headerClasses}>
                             <div className="flex items-center gap-2">
-                                <DollarSign className="text-[#4A9D74] w-4 h-4" />
-                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Valor hora por setor (R$/h)</h3>
+                                <Clock className="text-[#D97D3D] w-4 h-4" />
+                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Turnos de trabalho</h3>
                             </div>
-                            <span className="text-[10px] font-mono bg-[rgba(74,157,116,0.1)] text-[#4A9D74] px-2 py-0.5 rounded border border-[#4A9D74]/30 font-semibold">
-                                OPCIONAL
+                            <span className="text-[11px] font-mono text-[#7B808F]">
+                                {turnosLocal.length} turno{turnosLocal.length !== 1 ? 's' : ''}
                             </span>
                         </div>
                         <div className="p-4">
-                            <form onSubmit={handleSalvarCustoHora} className="space-y-4">
-                                <p className="text-xs text-[#7B808F]">
-                                    Valores padrão por setor (opcionais — deixe vazio ou 0 para trabalhar só com horas). Máquinas com custo/h próprio em Máquinas &amp; CAM sobrescrevem este padrão.
-                                </p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
-                                    <div className="bg-[#111318]/70 p-3 rounded-[8px] border border-[#262A33]">
-                                        <label className={titleClasses}>Usinagem CNC (R$/h)</label>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7B808F] font-mono text-xs">R$</span>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                placeholder="0,00"
-                                                value={custoHoraCncLocal}
-                                                onChange={e => setCustoHoraCncLocal(e.target.value)}
-                                                className={`${inputClasses} pl-8 font-mono tabular-nums`}
-                                            />
+                            <form onSubmit={handleSalvarTurnos} className="space-y-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {turnosLocal.map((turno, index) => (
+                                        <div key={turno.id} className="bg-[#111318] p-3 border border-[#262A33] rounded-[8px]">
+                                            <div className="flex items-center justify-between gap-2 mb-2">
+                                                <input
+                                                    type="text"
+                                                    value={turno.nome}
+                                                    onChange={(e) => handleTurnoChange(index, 'nome', e.target.value)}
+                                                    className="font-semibold text-[#E7E9ED] bg-transparent border-b border-transparent hover:border-[#333844] focus:border-kanban-amber focus:outline-none text-xs w-full"
+                                                />
+                                                {turnosLocal.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveTurno(turno.id)}
+                                                        className="text-[#565B68] hover:text-[#C85558] transition-colors p-0.5 cursor-pointer shrink-0"
+                                                        title="Remover Turno"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="time"
+                                                    value={turno.inicio}
+                                                    onChange={(e) => handleTurnoChange(index, 'inicio', e.target.value)}
+                                                    className="w-full px-2 py-1.5 border border-[#262A33] rounded-[6px] text-[#E7E9ED] text-xs font-mono bg-[#181B22] focus:border-kanban-amber outline-none"
+                                                    required
+                                                />
+                                                <span className="text-[#565B68] text-xs">–</span>
+                                                <input
+                                                    type="time"
+                                                    value={turno.fim}
+                                                    onChange={(e) => handleTurnoChange(index, 'fim', e.target.value)}
+                                                    className="w-full px-2 py-1.5 border border-[#262A33] rounded-[6px] text-[#E7E9ED] text-xs font-mono bg-[#181B22] focus:border-kanban-amber outline-none"
+                                                    required
+                                                />
+                                            </div>
                                         </div>
-                                    </div>
-
-                                    <div className="bg-[#111318]/70 p-3 rounded-[8px] border border-[#262A33]">
-                                        <label className={titleClasses}>Eletroerosão a Fio (R$/h)</label>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#4A9D74] font-mono text-xs">R$</span>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                placeholder="0,00"
-                                                value={custoHoraEdmLocal}
-                                                onChange={e => setCustoHoraEdmLocal(e.target.value)}
-                                                className={`${inputClasses} pl-8 font-mono tabular-nums`}
-                                            />
-                                        </div>
-                                    </div>
+                                    ))}
                                 </div>
 
-                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#565B68]">
-                                        <span>Serviço externo não soma hora interna.</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => setActiveTab('recursos')}
-                                            className="text-[#D97D3D] hover:underline font-medium cursor-pointer"
-                                        >
-                                            Definir valor por máquina (ex.: Retífica / Fresadora) →
-                                        </button>
-                                    </div>
-                                    <Button type="submit" variant="primary" size="sm" className="px-4">
-                                        Salvar valor hora
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#262A33]">
+                                    <span className="text-[11px] text-[#565B68]">
+                                        Define quando o cronômetro pausa automaticamente e quando aparece o aviso de fim de turno.
+                                    </span>
+                                    <Button type="submit" variant="primary" size="sm" className="px-3.5">
+                                        Salvar turnos
                                     </Button>
                                 </div>
                             </form>
@@ -649,11 +672,21 @@ export default function ConfigSettings({ onNavigate }) {
                                                     >
                                                         <span>{et.label}</span>
                                                         {et.convencionalMaquina && (
-                                                            <span className="text-[9.5px] uppercase tracking-wider text-[#8AB4F8]">Conv.</span>
+                                                            <span className="text-[9.5px] uppercase tracking-wider text-[#8AB4F8]">Máq. Convencional</span>
                                                         )}
                                                     </span>
                                                 ))}
                                             </div>
+                                            <p className="text-[11px] text-[#7B808F] pt-1">
+                                                Máquinas cadastradas em <strong>Máquinas Convencionais</strong> entram aqui automaticamente.{' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActiveTab('recursos')}
+                                                    className="text-[#D97D3D] hover:underline font-medium cursor-pointer"
+                                                >
+                                                    Gerenciar em Máquinas →
+                                                </button>
+                                            </p>
                                         </div>
 
                                         {/* Coluna 2: Etapas apenas de checklist */}
@@ -728,102 +761,6 @@ export default function ConfigSettings({ onNavigate }) {
                         </div>
                     </div>
 
-                    {/* Turnos */}
-                    <div className={cardClasses}>
-                        <div className={headerClasses}>
-                            <div className="flex items-center gap-3">
-                                <Clock className="text-[#7B808F] w-5 h-5" />
-                                <h3 className="text-sm font-semibold text-white">Dimensionamento de Turnos</h3>
-                            </div>
-                        </div>
-                        <div className="p-4">
-                            <form onSubmit={handleSalvarTurnos} className="space-y-6">
-                                <div className="flex gap-3 items-end bg-[#111318]/80 p-4 border border-[#262A33]/80 rounded-xl">
-                                    <div className="flex-1">
-                                        <label className={titleClasses}>Adicionar Novo Turno</label>
-                                        <input
-                                            type="text"
-                                            value={novoTurnoNome}
-                                            onChange={e => setNovoTurnoNome(e.target.value)}
-                                            onKeyDown={e => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    handleAddTurno(e);
-                                                }
-                                            }}
-                                            placeholder="Ex: Turno da Noite"
-                                            className={inputClasses}
-                                        />
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        onClick={handleAddTurno}
-                                        variant="primary"
-                                        size="sm"
-                                        className="px-3.5 shrink-0"
-                                        disabled={!novoTurnoNome.trim()}
-                                    >
-                                        <Plus className="w-5 h-5" />
-                                    </Button>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    {turnosLocal.map((turno, index) => (
-                                        <div key={turno.id} className="bg-[#111318]/80 p-4 border border-[#262A33]/80 rounded-xl relative group">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <input
-                                                    type="text"
-                                                    value={turno.nome}
-                                                    onChange={(e) => handleTurnoChange(index, 'nome', e.target.value)}
-                                                    className="font-semibold text-white bg-transparent border-b border-transparent hover:border-[#333844] focus:border-kanban-amber focus:outline-none px-1 text-sm w-2/3"
-                                                />
-                                                {turnosLocal.length > 1 && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRemoveTurno(turno.id)}
-                                                        className="text-[#565B68] hover:text-[#C85558] transition-colors p-1"
-                                                        title="Remover Turno"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <div className="flex-1">
-                                                    <label className="block text-[10px] font-semibold text-[#565B68] uppercase tracking-widest mb-1">Início</label>
-                                                    <input
-                                                        type="time"
-                                                        value={turno.inicio}
-                                                        onChange={(e) => handleTurnoChange(index, 'inicio', e.target.value)}
-                                                        className="w-full p-2 border border-[#262A33] rounded-lg text-[#E7E9ED] text-xs font-bold bg-[#181B22] focus:border-kanban-amber outline-none"
-                                                        required
-                                                    />
-                                                </div>
-                                                <span className="text-[#565B68] font-bold mt-4">-</span>
-                                                <div className="flex-1">
-                                                    <label className="block text-[10px] font-semibold text-[#565B68] uppercase tracking-widest mb-1">Fim</label>
-                                                    <input
-                                                        type="time"
-                                                        value={turno.fim}
-                                                        onChange={(e) => handleTurnoChange(index, 'fim', e.target.value)}
-                                                        className="w-full p-2 border border-[#262A33] rounded-lg text-[#E7E9ED] text-xs font-bold bg-[#181B22] focus:border-kanban-amber outline-none"
-                                                        required
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <div className="flex justify-end pt-2">
-                                    <Button type="submit" variant="primary" size="sm">
-                                        Salvar Turnos
-                                    </Button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
                     {/* Dados de demonstração para validar gráficos e telas */}
                     <div className={cardClasses}>
                         <div className={headerClasses}>
@@ -837,7 +774,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 </div>
                             </div>
                         </div>
-                        <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <p className="text-xs text-[#9DA2AE] max-w-2xl leading-relaxed">
                                 Ideal para visualizar todos os indicadores (OTD, Composição do Lead Time, Evolução de produção, Margem, Pausas, Quebras e Máquinas ao vivo) sem afetar seus registros reais. Quando terminar, clique em <strong>Limpar dados [DEMO]</strong> para apagar somente os itens de teste.
                             </p>
@@ -906,104 +843,8 @@ export default function ConfigSettings({ onNavigate }) {
                             </div>
                         </div>
 
-                        <div className="p-4 space-y-4">
-                            <form onSubmit={handleAddMaquina} className="space-y-3 bg-[#111318]/70 p-3.5 border border-[#262A33] rounded-[8px]">
-                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                                    <div className="sm:col-span-7">
-                                        <label className={titleClasses}>Identificação da Máquina *</label>
-                                        <input
-                                            type="text"
-                                            value={novaMaquinaNome}
-                                            onChange={e => setNovaMaquinaNome(e.target.value)}
-                                            placeholder="Ex: ROMI D800, Cut 20, Retífica Plana"
-                                            className={inputClasses}
-                                        />
-                                    </div>
-                                    <div className="sm:col-span-5">
-                                        <label className={titleClasses}>Setor *</label>
-                                        <AppSelect
-                                            value={novaMaquinaSetor}
-                                            onChange={e => {
-                                                const s = e.target.value;
-                                                setNovaMaquinaSetor(s);
-                                                setNovaMaquinaNoturno(s === 'CNC' || s === 'EDM_FIO');
-                                            }}
-                                            className={inputClasses}
-                                        >
-                                            <option value="CNC">Centro CNC</option>
-                                            <option value="EDM_FIO">EDM Fio</option>
-                                            <option value="CONVENCIONAL">Convencional</option>
-                                            <option value="TORNO">Torno CNC</option>
-                                            <option value="LASER">Laser</option>
-                                        </AppSelect>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                    <div>
-                                        <label className={titleClasses}>Custo/h próprio</label>
-                                        <div className="relative">
-                                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7B808F] font-mono text-[11px]">R$</span>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                value={novaMaquinaCusto}
-                                                onChange={e => setNovaMaquinaCusto(e.target.value)}
-                                                placeholder="Padrão setor"
-                                                className={`${inputClasses} pl-8 font-mono tabular-nums`}
-                                            />
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <label className={titleClasses}>Capacidade (h/dia)</label>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            max="24"
-                                            step="0.5"
-                                            value={novaMaquinaCap}
-                                            onChange={e => setNovaMaquinaCap(e.target.value)}
-                                            placeholder="8"
-                                            className={`${inputClasses} font-mono tabular-nums`}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className={titleClasses}>Especificação</label>
-                                        <input
-                                            type="text"
-                                            value={novaMaquinaEsp}
-                                            onChange={e => setNovaMaquinaEsp(e.target.value)}
-                                            placeholder="Ex: 600×400 · BT40"
-                                            className={inputClasses}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-                                    <label className="inline-flex items-center gap-2 text-xs text-[#9DA2AE] cursor-pointer select-none">
-                                        <input
-                                            type="checkbox"
-                                            checked={novaMaquinaNoturno}
-                                            onChange={e => setNovaMaquinaNoturno(e.target.checked)}
-                                            className="w-3.5 h-3.5 rounded accent-[#D97D3D]"
-                                        />
-                                        <span>Pode rodar corte noturno (sem operador)</span>
-                                    </label>
-                                    <Button
-                                        type="submit"
-                                        variant="primary"
-                                        size="sm"
-                                        className="px-3.5 w-full sm:w-auto shrink-0"
-                                    >
-                                        <Plus className="w-3.5 h-3.5 mr-1 inline" /> Adicionar máquina
-                                    </Button>
-                                </div>
-                            </form>
-
-                            <div className="space-y-2.5">
-                                <h4 className="text-xs font-semibold text-[#565B68] uppercase tracking-widest">Máquinas Ativas</h4>
-                                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1 custom-scrollbar">
+                        <div className="p-4 space-y-2.5">
+                            <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1 custom-scrollbar">
                                     {maquinas.map((m) => (
                                         <div key={m.id} className="flex items-start justify-between gap-2 bg-[#111318]/80 px-4 py-3 border border-[#262A33]/80 rounded-xl group hover:border-[#333844] transition-colors">
                                             <div className="min-w-0 flex-1 space-y-1">
@@ -1018,7 +859,7 @@ export default function ConfigSettings({ onNavigate }) {
                                                                     ? 'bg-amber-950/80 border-amber-500/50 text-[#D97D3D]'
                                                                     : 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
                                                     }`}>
-                                                        {m.setor === 'EDM_FIO' ? 'EDM Fio' : m.setor === 'CONVENCIONAL' ? 'Convencional' : m.setor === 'TORNO' ? 'Torno' : m.setor === 'LASER' ? 'Laser' : 'CNC'}
+                                                        {m.setor === 'EDM_FIO' ? 'EDM Fio' : m.setor === 'CONVENCIONAL' ? 'Máq. Convencionais' : m.setor === 'TORNO' ? 'Torno' : m.setor === 'LASER' ? 'Laser' : 'CNC'}
                                                     </span>
                                                     {m.roda_noturno && (
                                                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-[#D97D3D]/35 bg-[#D97D3D]/10 text-[#D97D3D]" title="Opera sem operador no turno noturno">
@@ -1027,10 +868,12 @@ export default function ConfigSettings({ onNavigate }) {
                                                     )}
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#7B808F]">
-                                                    <span className="font-mono">{m.horas_disponiveis_dia ?? 8}h/dia</span>
                                                     <span>
-                                                        {m.custo_hora ? <strong className="text-[#4A9D74] font-mono">R$ {Number(m.custo_hora).toFixed(2)}/h</strong> : 'Tarifa do setor'}
+                                                        {m.custo_hora ? <strong className="text-[#4A9D74] font-mono">R$ {Number(m.custo_hora).toFixed(2)}/h</strong> : 'Só horas'}
                                                     </span>
+                                                    {m.horas_disponiveis_dia && Number(m.horas_disponiveis_dia) !== 8 && (
+                                                        <span className="font-mono">{m.horas_disponiveis_dia}h/dia</span>
+                                                    )}
                                                     {m.especificacao && <span className="text-[#9DA2AE] truncate">{m.especificacao}</span>}
                                                 </div>
                                             </div>
@@ -1063,10 +906,9 @@ export default function ConfigSettings({ onNavigate }) {
                                     ))}
 
                                     {maquinas.length === 0 && (
-                                        <p className="text-xs text-[#565B68] border border-dashed border-[#262A33] rounded-xl py-6 text-center">Nenhuma máquina cadastrada.</p>
+                                        <p className="text-xs text-[#565B68] border border-dashed border-[#262A33] rounded-xl py-6 text-center">Nenhuma máquina cadastrada. Clique em &quot;+ Nova máquina&quot; acima.</p>
                                     )}
                                 </div>
-                            </div>
                         </div>
                     </div>
 
@@ -1237,44 +1079,8 @@ export default function ConfigSettings({ onNavigate }) {
                                 </div>
                             </div>
 
-                            <div className="p-4 space-y-4">
-                                <form onSubmit={handleAddOperador} className="space-y-2.5 bg-[#111318]/70 p-3.5 border border-[#262A33] rounded-[8px]">
-                                    <label className={titleClasses}>Nome e Setor do Operador</label>
-                                    <div className="flex flex-col sm:flex-row gap-2">
-                                        <input
-                                            type="text"
-                                            value={novoOperador}
-                                            onChange={e => setNovoOperador(e.target.value)}
-                                            placeholder="Ex: Pedro Oliveira"
-                                            className={inputClasses}
-                                        />
-                                        <AppSelect
-                                            value={novoOperadorSetor}
-                                            onChange={e => setNovoOperadorSetor(e.target.value)}
-                                            className={inputClasses + " sm:w-44"}
-                                        >
-                                            <option value="TODOS">Toda Fábrica</option>
-                                            <option value="CNC">Centro CNC</option>
-                                            <option value="EDM_FIO">EDM Fio</option>
-                                            <option value="CONVENCIONAL">Convencional</option>
-                                            <option value="TORNO">Torno CNC</option>
-                                        </AppSelect>
-                                        <Button
-                                            type="submit"
-                                            variant="primary"
-                                            size="sm"
-                                            className="px-3.5 shrink-0"
-                                        >
-                                            <Plus className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                </form>
-
-                                <div className="space-y-2">
-                                    <h5 className="text-[10px] font-semibold text-[#565B68] uppercase tracking-widest">
-                                        Operadores Registrados ({operadores.length})
-                                    </h5>
-                                    <div className="max-h-[300px] overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
+                            <div className="p-4 space-y-2">
+                                <div className="max-h-[340px] overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
                                         {operadores.map((op) => (
                                             <div key={op.id} className="flex items-center justify-between bg-[#111318]/80 px-3.5 py-2 border border-[#262A33] rounded-[8px] group hover:border-[#333844] transition-colors">
                                                 <div className="flex items-center gap-2.5">
@@ -1290,7 +1096,7 @@ export default function ConfigSettings({ onNavigate }) {
                                                             ? 'bg-[rgba(123,128,143,0.12)] border-[#7B808F]/40 text-[#9DA2AE]'
                                                             : 'bg-[#1F232B] border-[#333844] text-[#7B808F]'
                                                     }`}>
-                                                        {op.setor === 'EDM_FIO' ? 'EDM Fio' : op.setor === 'CONVENCIONAL' ? 'Convencional' : op.setor === 'TORNO' ? 'Torno' : op.setor === 'CNC' ? 'CNC' : 'Toda Fábrica'}
+                                                        {op.setor === 'EDM_FIO' ? 'EDM Fio' : op.setor === 'CONVENCIONAL' ? 'Máq. Convencionais' : op.setor === 'TORNO' ? 'Torno' : op.setor === 'CNC' ? 'CNC' : 'Toda Fábrica'}
                                                     </span>
                                                 </div>
                                                 <button
@@ -1311,10 +1117,9 @@ export default function ConfigSettings({ onNavigate }) {
                                         ))}
 
                                         {operadores.length === 0 && (
-                                            <p className="text-xs text-[#565B68] italic text-center py-5 border border-dashed border-[#262A33] rounded-[8px]">Nenhum operador cadastrado.</p>
+                                            <p className="text-xs text-[#565B68] italic text-center py-5 border border-dashed border-[#262A33] rounded-[8px]">Nenhum operador cadastrado. Clique em &quot;+ Nova pessoa&quot; acima.</p>
                                         )}
                                     </div>
-                                </div>
                             </div>
                         </div>
 
@@ -1332,38 +1137,8 @@ export default function ConfigSettings({ onNavigate }) {
                                 </div>
                             </div>
 
-                            <div className="p-4 space-y-4">
-                                <form onSubmit={handleAddProgramador} className="space-y-2.5 bg-[#111318]/70 p-3.5 border border-[#262A33] rounded-[8px]">
-                                    <label className={titleClasses}>Nome e Setor do Programador</label>
-                                    <div className="flex flex-col sm:flex-row gap-2">
-                                        <input
-                                            type="text"
-                                            value={novoProgramador}
-                                            onChange={e => setNovoProgramador(e.target.value)}
-                                            placeholder="Ex: Roberto CAM"
-                                            className={inputClasses}
-                                        />
-                                        <AppSelect
-                                            value={novoProgramadorSetor}
-                                            onChange={e => setNovoProgramadorSetor(e.target.value)}
-                                            className={inputClasses + " sm:w-44"}
-                                        >
-                                            <option value="CNC">CNC</option>
-                                            <option value="EDM_FIO">EDM Fio</option>
-                                            <option value="TORNO">Torno</option>
-                                            <option value="TODOS">Toda Fábrica</option>
-                                        </AppSelect>
-                                        <Button type="submit" variant="primary" size="sm" className="px-3.5 shrink-0">
-                                            <Plus className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                </form>
-
-                                <div className="space-y-2">
-                                    <h5 className="text-[10px] font-semibold text-[#565B68] uppercase tracking-widest">
-                                        Programadores Ativos ({programadores.length})
-                                    </h5>
-                                    <div className="max-h-[300px] overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
+                            <div className="p-4 space-y-2">
+                                <div className="max-h-[340px] overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
                                         {programadores.map((prog) => (
                                             <div key={prog.id} className="flex items-center justify-between bg-[#111318]/80 px-3.5 py-2 border border-[#262A33] rounded-[8px] group hover:border-[#333844] transition-colors">
                                                 <div className="flex items-center gap-2.5">
@@ -1398,10 +1173,9 @@ export default function ConfigSettings({ onNavigate }) {
                                         ))}
 
                                         {programadores.length === 0 && (
-                                            <p className="text-xs text-[#565B68] italic text-center py-5 border border-dashed border-[#262A33] rounded-[8px]">Nenhum programador cadastrado.</p>
+                                            <p className="text-xs text-[#565B68] italic text-center py-5 border border-dashed border-[#262A33] rounded-[8px]">Nenhum programador cadastrado. Clique em &quot;+ Nova pessoa&quot; acima.</p>
                                         )}
                                     </div>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -1688,6 +1462,247 @@ export default function ConfigSettings({ onNavigate }) {
                 </div>
             )}
 
+            {/* Modal Nova Máquina */}
+            <Modal
+                isOpen={modalNovaMaquina}
+                onClose={() => setModalNovaMaquina(false)}
+                title="Nova máquina"
+                maxWidth="max-w-lg"
+                noScroll
+            >
+                <form onSubmit={handleAddMaquina} className="space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className={titleClasses}>Identificação da Máquina *</label>
+                            <input
+                                autoFocus
+                                type="text"
+                                required
+                                value={novaMaquinaNome}
+                                onChange={e => setNovaMaquinaNome(e.target.value)}
+                                placeholder="Ex: ROMI D800, Cut 20"
+                                className={inputClasses}
+                            />
+                        </div>
+                        <div>
+                            <label className={titleClasses}>Setor *</label>
+                            <AppSelect
+                                value={novaMaquinaSetor}
+                                onChange={e => {
+                                    const s = e.target.value;
+                                    setNovaMaquinaSetor(s);
+                                    setNovaMaquinaNoturno(s === 'CNC' || s === 'EDM_FIO');
+                                }}
+                                className={inputClasses}
+                            >
+                                <option value="CNC">Centro CNC</option>
+                                <option value="EDM_FIO">EDM Fio</option>
+                                <option value="CONVENCIONAL">Máquinas Convencionais</option>
+                                <option value="TORNO">Torno CNC</option>
+                                <option value="LASER">Laser</option>
+                            </AppSelect>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className={titleClasses}>Valor/hora R$ (opc.)</label>
+                            <div className="relative">
+                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7B808F] font-mono text-[11px]">R$</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={novaMaquinaCusto}
+                                    onChange={e => setNovaMaquinaCusto(e.target.value)}
+                                    placeholder="Vazio = só horas"
+                                    className={`${inputClasses} pl-8 font-mono tabular-nums`}
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className={titleClasses}>Especificação (opc.)</label>
+                            <input
+                                type="text"
+                                value={novaMaquinaEsp}
+                                onChange={e => setNovaMaquinaEsp(e.target.value)}
+                                placeholder="Ex: 600×400 · BT40"
+                                className={inputClasses}
+                            />
+                        </div>
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 text-xs text-[#9DA2AE] cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={novaMaquinaNoturno}
+                            onChange={e => setNovaMaquinaNoturno(e.target.checked)}
+                            className="w-3.5 h-3.5 rounded accent-[#D97D3D]"
+                        />
+                        <span>Pode rodar corte noturno (sem operador)</span>
+                    </label>
+
+                    <div className="flex justify-end gap-2 pt-3 border-t border-[#262A33]">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => setModalNovaMaquina(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" variant="primary" size="sm" disabled={!novaMaquinaNome.trim()}>
+                            Adicionar máquina
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Modal Nova Pessoa (Operador / Programador CAM) */}
+            <Modal
+                isOpen={modalNovaPessoa}
+                onClose={() => setModalNovaPessoa(false)}
+                title="Adicionar pessoa à equipe"
+                maxWidth="max-w-md"
+                noScroll
+            >
+                <form
+                    onSubmit={async (e) => {
+                        if (tipoNovaPessoa === 'operador') {
+                            await handleAddOperador(e);
+                        } else {
+                            await handleAddProgramador(e);
+                        }
+                        setModalNovaPessoa(false);
+                    }}
+                    className="space-y-3.5"
+                >
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-[8px] border border-[#262A33] bg-[#111318]">
+                        <button
+                            type="button"
+                            onClick={() => setTipoNovaPessoa('operador')}
+                            className={`py-1.5 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
+                                tipoNovaPessoa === 'operador' ? 'bg-[#D97D3D] text-[#111318]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                            }`}
+                        >
+                            Operador
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTipoNovaPessoa('programador')}
+                            className={`py-1.5 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
+                                tipoNovaPessoa === 'programador' ? 'bg-[#D97D3D] text-[#111318]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                            }`}
+                        >
+                            Programador CAM
+                        </button>
+                    </div>
+
+                    <div>
+                        <label className={titleClasses}>Nome *</label>
+                        <input
+                            autoFocus
+                            type="text"
+                            required
+                            value={tipoNovaPessoa === 'operador' ? novoOperador : novoProgramador}
+                            onChange={(e) => tipoNovaPessoa === 'operador' ? setNovoOperador(e.target.value) : setNovoProgramador(e.target.value)}
+                            placeholder={tipoNovaPessoa === 'operador' ? 'Ex: Pedro Oliveira' : 'Ex: Roberto CAM'}
+                            className={inputClasses}
+                        />
+                    </div>
+
+                    <div>
+                        <label className={titleClasses}>Setor</label>
+                        {tipoNovaPessoa === 'operador' ? (
+                            <AppSelect value={novoOperadorSetor} onChange={(e) => setNovoOperadorSetor(e.target.value)} className={inputClasses}>
+                                <option value="TODOS">Toda Fábrica</option>
+                                <option value="CNC">Centro CNC</option>
+                                <option value="EDM_FIO">EDM Fio</option>
+                                <option value="CONVENCIONAL">Máquinas Convencionais</option>
+                                <option value="TORNO">Torno CNC</option>
+                            </AppSelect>
+                        ) : (
+                            <AppSelect value={novoProgramadorSetor} onChange={(e) => setNovoProgramadorSetor(e.target.value)} className={inputClasses}>
+                                <option value="CNC">CNC</option>
+                                <option value="EDM_FIO">EDM Fio</option>
+                                <option value="TORNO">Torno</option>
+                                <option value="TODOS">Toda Fábrica</option>
+                            </AppSelect>
+                        )}
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-3 border-t border-[#262A33]">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => setModalNovaPessoa(false)}>
+                            Cancelar
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            disabled={!(tipoNovaPessoa === 'operador' ? novoOperador.trim() : novoProgramador.trim())}
+                        >
+                            {tipoNovaPessoa === 'operador' ? 'Adicionar operador' : 'Adicionar programador'}
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Modal Novo Turno */}
+            <Modal
+                isOpen={modalNovoTurno}
+                onClose={() => setModalNovoTurno(false)}
+                title="Novo turno"
+                maxWidth="max-w-sm"
+                noScroll
+            >
+                <form
+                    onSubmit={async (e) => {
+                        e.preventDefault();
+                        const nome = novoTurnoNome.trim();
+                        if (!nome) return;
+                        const atualizado = [...turnosLocal, { id: `t_${Date.now()}`, nome, inicio: novoTurnoInicio, fim: novoTurnoFim }];
+                        setTurnosLocal(atualizado);
+                        setNovoTurnoNome('');
+                        setModalNovoTurno(false);
+                        try {
+                            await salvarConfiguracoes({ turnos: atualizado });
+                            setToastMsg('Turno adicionado e salvo!');
+                            setTimeout(() => setToastMsg(''), 2500);
+                        } catch (err) {
+                            setToastMsg('Erro ao salvar turno: ' + (err?.message || ''));
+                            setTimeout(() => setToastMsg(''), 3500);
+                        }
+                    }}
+                    className="space-y-3.5"
+                >
+                    <div>
+                        <label className={titleClasses}>Nome do turno *</label>
+                        <input
+                            autoFocus
+                            type="text"
+                            required
+                            value={novoTurnoNome}
+                            onChange={(e) => setNovoTurnoNome(e.target.value)}
+                            placeholder="Ex: 2º Turno"
+                            className={inputClasses}
+                        />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className={titleClasses}>Início</label>
+                            <input type="time" value={novoTurnoInicio} onChange={(e) => setNovoTurnoInicio(e.target.value)} required className={`${inputClasses} font-mono`} />
+                        </div>
+                        <div>
+                            <label className={titleClasses}>Fim</label>
+                            <input type="time" value={novoTurnoFim} onChange={(e) => setNovoTurnoFim(e.target.value)} required className={`${inputClasses} font-mono`} />
+                        </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-3 border-t border-[#262A33]">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => setModalNovoTurno(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" variant="primary" size="sm" disabled={!novoTurnoNome.trim()}>
+                            Adicionar turno
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
             {/* Modal Editar Máquina */}
             <Modal
                 isOpen={!!editMaquina}
@@ -1718,7 +1733,7 @@ export default function ConfigSettings({ onNavigate }) {
                                 >
                                     <option value="CNC">Centro CNC</option>
                                     <option value="EDM_FIO">EDM Fio</option>
-                                    <option value="CONVENCIONAL">Convencional</option>
+                                    <option value="CONVENCIONAL">Máquinas Convencionais</option>
                                     <option value="TORNO">Torno CNC</option>
                                     <option value="LASER">Laser</option>
                                 </AppSelect>
@@ -1739,29 +1754,15 @@ export default function ConfigSettings({ onNavigate }) {
                                 />
                             </div>
                             <div>
-                                <label className={titleClasses}>Capacidade (h/dia)</label>
+                                <label className={titleClasses}>Especificação (opc.)</label>
                                 <input
-                                    type="number"
-                                    min="1"
-                                    max="24"
-                                    step="0.5"
-                                    value={editMaquina.horas_disponiveis_dia}
-                                    onChange={(e) => setEditMaquina({ ...editMaquina, horas_disponiveis_dia: e.target.value })}
-                                    required
+                                    type="text"
+                                    value={editMaquina.especificacao}
+                                    onChange={(e) => setEditMaquina({ ...editMaquina, especificacao: e.target.value })}
+                                    placeholder="Ex: 600×400 · BT40"
                                     className={inputClasses}
                                 />
                             </div>
-                        </div>
-
-                        <div>
-                            <label className={titleClasses}>Especificação / Envelope útil</label>
-                            <input
-                                type="text"
-                                value={editMaquina.especificacao}
-                                onChange={(e) => setEditMaquina({ ...editMaquina, especificacao: e.target.value })}
-                                placeholder="Ex: 600×400×400 · BT40 ou Fio Ø0.25mm"
-                                className={inputClasses}
-                            />
                         </div>
 
                         <label className="flex items-center gap-2 text-xs text-[#E7E9ED] cursor-pointer">

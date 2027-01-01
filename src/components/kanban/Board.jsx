@@ -616,7 +616,7 @@ export default function Board({ onNavigate }) {
     const sectorLabelShort = activeSector === 'EDM_FIO'
         ? 'centro EDM'
         : activeSector === 'CONVENCIONAL'
-            ? 'setor convencional'
+            ? 'máquinas convencionais'
             : activeSector === 'EXTERNO'
                 ? 'logística externa'
                 : activeSector === 'CNC'
@@ -648,7 +648,7 @@ export default function Board({ onNavigate }) {
                         <div className="selector-bar py-1">
                             <button type="button" onClick={() => setActiveSector('EDM_FIO')} className={`sel-btn ${activeSector === 'EDM_FIO' ? 'active' : ''}`}>Eletroerosão (EDM)</button>
                             <button type="button" onClick={() => setActiveSector('CNC')} className={`sel-btn ${activeSector === 'CNC' ? 'active' : ''}`}>Centro CNC</button>
-                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Convencional</button>
+                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Máquinas Convencionais</button>
                             <button type="button" onClick={() => setActiveSector('EXTERNO')} className={`sel-btn ${activeSector === 'EXTERNO' ? 'active' : ''}`}>Externo</button>
                             <button type="button" onClick={() => setActiveSector('TODOS')} className={`sel-btn ${activeSector === 'TODOS' ? 'active' : ''}`}>Visão Geral</button>
                         </div>
@@ -656,7 +656,7 @@ export default function Board({ onNavigate }) {
                         <div className="selector-bar py-1">
                             <button type="button" onClick={() => setActiveSector('CNC')} className={`sel-btn ${activeSector === 'CNC' ? 'active' : ''}`}>Centro CNC</button>
                             <button type="button" onClick={() => setActiveSector('EDM_FIO')} className={`sel-btn ${activeSector === 'EDM_FIO' ? 'active' : ''}`}>Eletroerosão (EDM)</button>
-                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Convencional</button>
+                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Máquinas Convencionais</button>
                         </div>
                     )}
 
@@ -716,16 +716,25 @@ export default function Board({ onNavigate }) {
 
                 {/* 2.5 SELETOR DE ETAPAS NO MOBILE (fixo no topo do Kanban — sem mudar o menu inferior) */}
                 <div className="md:hidden sticky top-[52px] z-20 px-2 py-2 bg-[#111318]/95 backdrop-blur-sm border border-[#262A33] rounded-xl">
-                    <div className="grid grid-cols-5 gap-1">
-                        {[
-                            { key: 'aFazer', short: 'Fila' },
-                            { key: 'setup', short: 'Setup' },
-                            { key: 'emCorte', short: 'Corte' },
-                            { key: 'afericao', short: 'Insp.' },
-                            { key: 'concluido', short: 'OK' },
-                        ].map((st) => {
+                    <div className={`grid gap-1 ${activeSector === 'EXTERNO' ? 'grid-cols-3' : 'grid-cols-5'}`}>
+                        {(activeSector === 'EXTERNO'
+                            ? [
+                                { key: 'aFazer', short: 'A enviar' },
+                                { key: 'emCorte', short: 'No terceiro' },
+                                { key: 'concluido', short: 'OK' },
+                            ]
+                            : [
+                                { key: 'aFazer', short: 'Fila' },
+                                { key: 'setup', short: 'Set-up' },
+                                { key: 'emCorte', short: 'Corte' },
+                                { key: 'afericao', short: 'Insp.' },
+                                { key: 'concluido', short: 'OK' },
+                            ]
+                        ).map((st) => {
                             const count = getFilteredCards(st.key, kanban[st.key] || []).length;
-                            const ativo = kanbanStage === st.key;
+                            const ativo = (activeSector === 'EXTERNO' && !['aFazer', 'emCorte', 'concluido'].includes(kanbanStage))
+                                ? st.key === 'aFazer'
+                                : kanbanStage === st.key;
                             return (
                                 <button
                                     key={st.key}
@@ -751,17 +760,30 @@ export default function Board({ onNavigate }) {
 
                 {/* 3. KANBAN COLUMNS */}
                 <div className="w-full min-w-0 overflow-x-clip md:overflow-x-auto overflow-y-visible pb-4">
-                <div className="flex flex-col md:flex-row gap-3 pb-8 items-stretch w-full md:w-max md:min-w-full">
+                <div className={`flex flex-col md:flex-row gap-3 pb-8 items-stretch w-full ${activeSector === 'EXTERNO' ? '' : 'md:w-max md:min-w-full'}`}>
                     {Object.entries(COLUMN_TITLES)
-                        .map(([columnKey, title]) => (
+                        .map(([columnKey, title]) => {
+                            const isStageVisivelMobile = (activeSector === 'EXTERNO' && !['aFazer', 'emCorte', 'concluido'].includes(kanbanStage))
+                                ? columnKey === 'aFazer'
+                                : columnKey === kanbanStage;
+                            const cardsDaColuna = activeSector === 'EXTERNO'
+                                ? (columnKey === 'aFazer'
+                                    ? [...(kanban.aFazer || []), ...(kanban.setup || [])]
+                                    : columnKey === 'emCorte'
+                                        ? [...(kanban.emCorte || []), ...(kanban.afericao || [])]
+                                        : (kanban[columnKey] || []))
+                                : (kanban[columnKey] || []);
+                            return (
                             <div
                                 key={columnKey}
-                                className={columnKey === kanbanStage ? 'flex w-full md:w-auto' : 'hidden md:flex md:w-auto'}
+                                className={isStageVisivelMobile
+                                    ? 'flex w-full md:w-auto'
+                                    : 'hidden md:flex md:w-auto'}
                             >
                             <Column
                                 id={columnKey}
                                 title={title}
-                                cards={getFilteredCards(columnKey, kanban[columnKey] || [])}
+                                cards={getFilteredCards(columnKey, cardsDaColuna)}
                                 theme={COLUMN_THEMES[columnKey]}
                                 compactAll={compactAll}
                                 cardCompactOverrides={cardCompactOverrides}
@@ -875,7 +897,8 @@ export default function Board({ onNavigate }) {
                                 onProgramarRequest={(osData) => setProgramarOs(osData)}
                             />
                             </div>
-                        ))}
+                            );
+                        })}
                 </div>
                 </div>
 

@@ -17,8 +17,25 @@ function diasUteisNoPeriodo(periodo) {
     return 22;
 }
 
+function horasTurnosPorDia(turnos) {
+    const lista = Array.isArray(turnos) ? turnos : [];
+    let total = 0;
+    for (const t of lista) {
+        if (!t?.inicio || !t?.fim) continue;
+        const [sh, sm] = String(t.inicio).split(':').map(Number);
+        const [eh, em] = String(t.fim).split(':').map(Number);
+        if (!Number.isFinite(sh) || !Number.isFinite(eh)) continue;
+        let diff = (eh + (em || 0) / 60) - (sh + (sm || 0) / 60);
+        if (diff <= 0) diff += 24;
+        total += diff;
+    }
+    return total > 0 ? Math.min(24, Math.round(total * 10) / 10) : 8;
+}
+
 export default function MachineHoursChart({ concluidas = [], periodo = 'mes' }) {
     const maquinas = useAppStore((s) => s.maquinas);
+    const turnos = useAppStore((s) => s.configuracoesGlobais?.turnos);
+    const horasTurnoDia = horasTurnosPorDia(turnos);
     const maqPorNome = new Map((maquinas || []).map((m) => [m.nome, m]));
     const dias = diasUteisNoPeriodo(periodo);
 
@@ -49,7 +66,10 @@ export default function MachineHoursChart({ concluidas = [], periodo = 'mes' }) 
                     afterLabel: (c) => {
                         const nomeReal = sorted[c.dataIndex]?.[0];
                         const maq = maqPorNome.get(nomeReal);
-                        const capDia = Number(maq?.horas_disponiveis_dia) || 8;
+                        const capCustom = Number(maq?.horas_disponiveis_dia);
+                        const capDia = Number.isFinite(capCustom) && capCustom > 0 && capCustom !== 8
+                            ? capCustom
+                            : horasTurnoDia;
                         const capTotal = capDia * dias;
                         const pct = capTotal > 0 ? Math.min(999, Math.round((c.parsed.x / capTotal) * 100)) : 0;
                         return `Ocupação est.: ${pct}% (${capTotal.toFixed(0)}h disp. · ${capDia}h/dia${maq?.roda_noturno ? ' · noturno' : ''})`;

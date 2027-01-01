@@ -95,7 +95,7 @@ const PROCESSOS_META = {
         accent: 'text-[#D97D3D] border-[#D97D3D]/35 bg-[#D97D3D]/10',
     },
     CONVENCIONAL: {
-        titulo: 'Convencional',
+        titulo: 'Máquinas Convencionais',
         subtitulo: 'Fresa, torno, retífica · direto para setup (sem CAM)',
         icon: Wrench,
         accent: 'text-[#4A9D74] border-[#4A9D74]/35 bg-[#4A9D74]/10',
@@ -760,7 +760,7 @@ export default function NovaOSForm({
     const pillsProcessoNonGestor = [
         { id: 'CNC', label: 'CNC', icon: Cpu, ativoCls: 'border-[#5C9CE6]/70 bg-[#5C9CE6]/18 text-[#7BB5F5]' },
         { id: 'EDM_FIO', label: 'Eletrofio', icon: Zap, ativoCls: 'border-[#D97D3D]/70 bg-[#D97D3D]/18 text-[#E8955A]' },
-        { id: 'CONVENCIONAL', label: 'Convencional', icon: Wrench, ativoCls: 'border-[#4A9D74]/70 bg-[#4A9D74]/18 text-[#64BA8F]' },
+        { id: 'CONVENCIONAL', label: 'Máquinas Convencionais', icon: Wrench, ativoCls: 'border-[#4A9D74]/70 bg-[#4A9D74]/18 text-[#64BA8F]' },
     ];
 
     return (

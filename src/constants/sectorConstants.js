@@ -13,7 +13,7 @@ export const SECTORS = {
         themeColor: '#7B808F',
         kanbanColumns: {
             aFazer: { key: 'aFazer', label: 'A fazer', theme: 'kanban-steel' },
-            setup: { key: 'setup', label: 'Prep. Ferramental', theme: 'kanban-amber' },
+            setup: { key: 'setup', label: 'Set-up', theme: 'kanban-amber' },
             emCorte: { key: 'emCorte', label: 'Em Usinagem', theme: 'kanban-teal' },
             afericao: { key: 'afericao', label: 'Inspeção', theme: 'kanban-violet' },
             concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },
@@ -42,7 +42,7 @@ export const SECTORS = {
         themeColor: '#4A9D74',
         kanbanColumns: {
             aFazer: { key: 'aFazer', label: 'Fila', theme: 'kanban-steel' },
-            setup: { key: 'setup', label: 'Preparação', theme: 'kanban-amber' },
+            setup: { key: 'setup', label: 'Set-up', theme: 'kanban-amber' },
             emCorte: { key: 'emCorte', label: 'Em Corte', theme: 'kanban-teal' },
             afericao: { key: 'afericao', label: 'Inspeção', theme: 'kanban-violet' },
             concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },
@@ -68,7 +68,7 @@ export const SECTORS = {
         themeColor: '#D97D3D',
         kanbanColumns: {
             aFazer: { key: 'aFazer', label: 'A fazer', theme: 'kanban-steel' },
-            setup: { key: 'setup', label: 'Prep. Ferramental', theme: 'kanban-amber' },
+            setup: { key: 'setup', label: 'Set-up', theme: 'kanban-amber' },
             emCorte: { key: 'emCorte', label: 'Em Torneamento', theme: 'kanban-teal' },
             afericao: { key: 'afericao', label: 'Inspeção', theme: 'kanban-violet' },
             concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },
@@ -97,7 +97,7 @@ export const SECTORS = {
         themeColor: '#9DA2AE',
         kanbanColumns: {
             aFazer: { key: 'aFazer', label: 'A fazer', theme: 'kanban-steel' },
-            setup: { key: 'setup', label: 'Preparação', theme: 'kanban-amber' },
+            setup: { key: 'setup', label: 'Set-up', theme: 'kanban-amber' },
             emCorte: { key: 'emCorte', label: 'Em Retífica', theme: 'kanban-teal' },
             afericao: { key: 'afericao', label: 'Inspeção', theme: 'kanban-violet' },
             concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },
@@ -115,14 +115,14 @@ export const SECTORS = {
     },
     CONVENCIONAL: {
         id: 'CONVENCIONAL',
-        label: 'Usinagem Convencional',
-        shortLabel: 'Convencional',
+        label: 'Máquinas Convencionais',
+        shortLabel: 'Máq. Convencionais',
         icon: 'Wrench',
         color: 'steel',
         themeColor: '#9DA2AE',
         kanbanColumns: {
             aFazer: { key: 'aFazer', label: 'A fazer', theme: 'kanban-steel' },
-            setup: { key: 'setup', label: 'Preparação', theme: 'kanban-amber' },
+            setup: { key: 'setup', label: 'Set-up', theme: 'kanban-amber' },
             emCorte: { key: 'emCorte', label: 'Em Usinagem', theme: 'kanban-teal' },
             afericao: { key: 'afericao', label: 'Inspeção', theme: 'kanban-violet' },
             concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },
@@ -149,9 +149,7 @@ export const SECTORS = {
         themeColor: '#C99A4A',
         kanbanColumns: {
             aFazer: { key: 'aFazer', label: 'A enviar', theme: 'kanban-steel' },
-            setup: { key: 'setup', label: 'Separação', theme: 'kanban-amber' },
             emCorte: { key: 'emCorte', label: 'No terceiro', theme: 'kanban-teal' },
-            afericao: { key: 'afericao', label: 'Retorno / inspeção', theme: 'kanban-violet' },
             concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },
         },
         motivosPausa: [
@@ -170,7 +168,7 @@ export const SECTORS = {
         themeColor: '#9DA2AE',
         kanbanColumns: {
             aFazer: { key: 'aFazer', label: 'A fazer / Fila', theme: 'kanban-steel' },
-            setup: { key: 'setup', label: 'Setup / Preparação', theme: 'kanban-amber' },
+            setup: { key: 'setup', label: 'Set-up', theme: 'kanban-amber' },
             emCorte: { key: 'emCorte', label: 'Em Execução', theme: 'kanban-teal' },
             afericao: { key: 'afericao', label: 'Inspeção', theme: 'kanban-violet' },
             concluido: { key: 'concluido', label: 'Concluído', theme: 'kanban-green' },

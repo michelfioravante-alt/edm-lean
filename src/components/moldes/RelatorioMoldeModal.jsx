@@ -45,17 +45,21 @@ export default function RelatorioMoldeModal({ open, grupo, onClose }) {
     const molde = grupo.head?.codigo_molde || grupo.titulo || 'Molde';
     const cliente = grupo.cliente || grupo.head?.cliente || '—';
     const maxHoras = Math.max(...agregado.porSetor.map((s) => s.horas), 0.01);
+    const horasOrcadasMolde = Number(grupo.horasOrcadas) > 0 ? Number(grupo.horasOrcadas) : 0;
+    const horasOrcadasRef = horasOrcadasMolde > 0 ? horasOrcadasMolde : (agregado.totalEst || 0);
+    const pctHoras = horasOrcadasRef > 0 ? Math.round((agregado.totalReal / horasOrcadasRef) * 100) : null;
+    const saldoHoras = horasOrcadasRef > 0 ? horasOrcadasRef - agregado.totalReal : null;
 
     return (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-start sm:pt-[7vh] p-0 sm:p-4">
             <button type="button" className="absolute inset-0 bg-black/75" aria-label="Fechar" onClick={onClose} />
-            <div className="relative z-10 flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-[#262A33] bg-[#181B22] sm:rounded-xl">
+            <div className="relative z-10 flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-[#262A33] bg-[#181B22] sm:rounded-xl">
                 <div className="flex items-start justify-between gap-3 border-b border-[#262A33] px-5 py-4">
                     <div>
                         <p className="font-['Space_Grotesk'] text-[15px] font-semibold text-[#E7E9ED]">Relatório de horas — molde</p>
                         <p className="mt-0.5 text-[12px] text-[#7B808F]">{cliente} · Molde {molde}</p>
                     </div>
-                    <button type="button" onClick={onClose} className="rounded-md p-1 text-[#7B808F] hover:text-[#E7E9ED]">
+                    <button type="button" onClick={onClose} className="rounded-md p-1 text-[#7B808F] hover:text-[#E7E9ED] cursor-pointer">
                         <X className="h-4 w-4" />
                     </button>
                 </div>
@@ -63,12 +67,18 @@ export default function RelatorioMoldeModal({ open, grupo, onClose }) {
                 <div className="overflow-y-auto px-5 py-4 space-y-4">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <div className="rounded-lg border border-[#262A33] bg-[#111318] p-3 text-center">
-                            <p className="text-[20px] font-semibold text-[#D97D3D] font-mono">{agregado.formatado.totalReal}</p>
+                            <p className={`text-[20px] font-semibold font-mono ${saldoHoras != null && saldoHoras < 0 ? 'text-[#C85558]' : 'text-[#D97D3D]'}`}>
+                                {agregado.formatado.totalReal}
+                            </p>
                             <p className="text-[10px] text-[#565B68] uppercase mt-1">Horas reais</p>
                         </div>
                         <div className="rounded-lg border border-[#262A33] bg-[#111318] p-3 text-center">
-                            <p className="text-[20px] font-semibold text-[#9DA2AE] font-mono">{agregado.formatado.totalEst}</p>
-                            <p className="text-[10px] text-[#565B68] uppercase mt-1">Horas orçadas</p>
+                            <p className="text-[20px] font-semibold text-[#9DA2AE] font-mono">
+                                {horasOrcadasRef > 0 ? formatarHoras(horasOrcadasRef) : '—'}
+                            </p>
+                            <p className="text-[10px] text-[#565B68] uppercase mt-1">
+                                {horasOrcadasMolde > 0 ? 'Orçado no molde' : 'Previsto (CAM)'}
+                            </p>
                         </div>
                         <div className="rounded-lg border border-[#262A33] bg-[#111318] p-3 text-center">
                             <p className="text-[20px] font-semibold text-[#4A9D74]">{agregado.pctConcluido}%</p>
@@ -79,6 +89,27 @@ export default function RelatorioMoldeModal({ open, grupo, onClose }) {
                             <p className="text-[10px] text-[#565B68] uppercase mt-1">Ref. interna</p>
                         </div>
                     </div>
+
+                    {horasOrcadasRef > 0 && (
+                        <div className="rounded-[10px] border border-[#262A33] bg-[#111318] p-3.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#7B808F]">
+                                    Consumo de horas ({horasOrcadasMolde > 0 ? 'orçamento do molde' : 'soma CAM'})
+                                </span>
+                                <span className={`font-mono text-xs font-semibold ${saldoHoras < 0 ? 'text-[#C85558]' : 'text-[#4A9D74]'}`}>
+                                    {pctHoras}% · {saldoHoras < 0
+                                        ? `estourou ${formatarHoras(Math.abs(saldoHoras))}`
+                                        : `restam ${formatarHoras(saldoHoras)}`}
+                                </span>
+                            </div>
+                            <div className="h-2 rounded-full bg-[#262A33] overflow-hidden">
+                                <div
+                                    className={`h-full rounded-full transition-all ${saldoHoras < 0 ? 'bg-[#C85558]' : pctHoras >= 85 ? 'bg-[#C99A4A]' : 'bg-[#4A9D74]'}`}
+                                    style={{ width: `${Math.min(100, pctHoras || 0)}%` }}
+                                />
+                            </div>
+                        </div>
+                    )}
 
                     {agregado.porSetor.length > 0 ? (
                         <div className="rounded-[10px] border border-[#262A33] bg-[#111318] p-4">

@@ -5,7 +5,7 @@ import { calcularHorasNoExpediente, getTurnosCache, getHoraExtraAteMs } from '..
 export const ETAPAS_ROTEIRO = [
     { id: 'CNC', kind: 'kanban', label: 'CNC', geraCartao: true },
     { id: 'EDM_FIO', kind: 'kanban', label: 'Eletrofio', geraCartao: true },
-    { id: 'CONVENCIONAL', kind: 'kanban', label: 'Convencional', geraCartao: true },
+    { id: 'CONVENCIONAL', kind: 'kanban', label: 'Máquinas Convencionais', geraCartao: true },
     { id: 'EXTERNO', kind: 'externo', label: 'Externo', geraCartao: true },
     { id: 'LASER', kind: 'marco', label: 'Laser', geraCartao: false },
     { id: 'RETIFICA', kind: 'marco', label: 'Retífica', geraCartao: false },
@@ -99,7 +99,7 @@ export function defEtapa(setor, personalizadas, maquinas = []) {
             id: setor,
             kind: 'kanban',
             setorKanban: 'CONVENCIONAL',
-            label: 'Convencional',
+            label: 'Máquinas Convencionais',
             geraCartao: true,
             convencionalMaquina: true,
         };

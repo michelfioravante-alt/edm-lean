@@ -21,7 +21,7 @@ const LABEL_SETOR_HOME = {
     EDM_FIO: 'Fio',
     CNC: 'CNC',
     TORNO: 'Torno',
-    CONVENCIONAL: 'Convencional',
+    CONVENCIONAL: 'Máquinas Convencionais',
     EXTERNO: 'Externo',
 };
 

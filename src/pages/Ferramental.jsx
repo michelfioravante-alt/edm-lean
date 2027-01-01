@@ -1408,7 +1408,7 @@ export default function Ferramental() {
                             <AppSelect className={inputCls} value={novoSkuSetor} onChange={(e) => setNovoSkuSetor(e.target.value)}>
                                 <option value="CNC">CNC</option>
                                 <option value="TORNO">Torno</option>
-                                <option value="CONVENCIONAL">Convencional</option>
+                                <option value="CONVENCIONAL">Máquinas Convencionais</option>
                             </AppSelect>
                         </div>
                         <div>

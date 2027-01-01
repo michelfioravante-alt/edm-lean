@@ -215,7 +215,7 @@ export default function ExportarDadosModal({ open, onClose }) {
                             <option value="TODOS">Toda a fábrica</option>
                             <option value="CNC">CNC</option>
                             <option value="EDM_FIO">Eletrofio</option>
-                            <option value="CONVENCIONAL">Convencional</option>
+                            <option value="CONVENCIONAL">Máquinas Convencionais</option>
                             <option value="EXTERNO">Serviço fora</option>
                         </AppSelect>
                     </div>

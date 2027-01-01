@@ -43,7 +43,7 @@ export function rotinaPorId(id, setor) {
 
 export function rotuloSetorMaquina(setor) {
     if (setor === 'EDM_FIO') return 'Eletrofio';
-    if (setor === 'CONVENCIONAL') return 'Convencional';
+    if (setor === 'CONVENCIONAL') return 'Máquinas Convencionais';
     if (setor === 'TORNO') return 'Torno';
     if (setor === 'RETIFICA') return 'Retífica';
     if (setor === 'LASER') return 'Laser';

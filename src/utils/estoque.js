@@ -257,7 +257,7 @@ export function detectarConflitosInsumos(insumos = []) {
 export const CATALOGO_SETORES_INSUMO = {
     EDM_FIO: { id: 'EDM_FIO', label: 'Eletroerosão a Fio', curto: 'EDM Fio' },
     CNC: { id: 'CNC', label: 'Centro CNC', curto: 'CNC' },
-    CONVENCIONAL: { id: 'CONVENCIONAL', label: 'Convencional', curto: 'Convencional' },
+    CONVENCIONAL: { id: 'CONVENCIONAL', label: 'Máquinas Convencionais', curto: 'Máq. Convencionais' },
     TORNO: { id: 'TORNO', label: 'Torno CNC', curto: 'Torno' },
     LASER: { id: 'LASER', label: 'Laser', curto: 'Laser' },
     TODOS: { id: 'TODOS', label: 'Todos os setores', curto: 'Todos os setores' },
