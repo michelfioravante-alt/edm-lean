@@ -4,29 +4,50 @@ import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
+import MovimentarEstoqueModal from '../components/estoque/MovimentarEstoqueModal';
+import EditEstoqueModal from '../components/estoque/EditEstoqueModal';
+import ConfirmDeleteEstoqueModal from '../components/estoque/ConfirmDeleteEstoqueModal';
 import {
     Plus, Wrench, AlertTriangle, Trash2, History, MapPin, User, Cpu, Info,
-    Clock, RotateCcw, ArrowRightLeft, Pencil, Search, CheckCircle2,
+    Clock, RotateCcw, ArrowRightLeft, Pencil, Search, CheckCircle2, Package,
+    ArrowDownToLine, ArrowUpFromLine, Layers,
 } from 'lucide-react';
 import { TIPOS_FERRAMENTAL, STATUS_FERRAMENTAL } from '../constants/cncProcess';
-import { formatarDataBR, formatarHoras } from '../utils/formatters';
+import { formatarDataBR, formatarHoras, formatarMoedaBRL } from '../utils/formatters';
 import {
+    CATEGORIAS_ESTOQUE,
     SETORES_FERRAMENTAL,
+    alertaEstoque,
+    custoUnitarioEstoque,
     estoqueParaFerramental,
     formatarQtdEstoque,
     labelSetorEstoque,
+    precisaPedirEstoque,
     qtdEstoque,
     setorPermiteFerramental,
     unidadeEstoque,
 } from '../utils/estoque';
 
+const DIA_MS = 24 * 60 * 60 * 1000;
+const TRINTA_DIAS_MS = 30 * DIA_MS;
+
 const EVENTO_STYLE = {
-    serializacao: { label: 'Serialização', cls: 'text-[#6C8AE4]' },
+    serializacao: { label: 'Controle de vida', cls: 'text-[#6C8AE4]' },
     quebra: { label: 'Quebra', cls: 'text-[#C85558]' },
     alocacao: { label: 'Alocação', cls: 'text-[#4A9D74]' },
     devolucao: { label: 'Devolução', cls: 'text-[#9DA2AE]' },
     reafiacao: { label: 'Reafiação', cls: 'text-[#D97D3D]' },
 };
+
+function textoDiasAtras(dias) {
+    if (dias == null || Number.isNaN(dias)) return null;
+    if (dias <= 0) return 'hoje';
+    if (dias === 1) return 'há 1 dia';
+    return `há ${dias} dias`;
+}
+
+const inputCls = 'w-full px-3 py-2 border border-[#333844] bg-[#111318] rounded-[7px] text-[13px] text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-kanban-amber transition-colors';
+const labelCls = 'block text-[10.5px] font-semibold uppercase tracking-wider text-[#7B808F] mb-1.5';
 
 export default function Ferramental() {
     const isAdmin = useAuthStore((s) => s.role === 'admin');
@@ -46,14 +67,27 @@ export default function Ferramental() {
         removeFerramentalItem,
         vincularFerramentalAoSku,
         estoque,
+        addEstoqueItem,
+        removeEstoqueItem,
+        movimentacoesEstoque,
+        fetchMovimentacoesEstoque,
         notificarApp,
     } = useAppStore();
 
-    const skusFerramental = estoqueParaFerramental(estoque);
-    const maquinasUsinagem = (maquinas || []).filter((m) =>
-        SETORES_FERRAMENTAL.includes(m.setor || m.tipo || 'CNC'),
+    const skusFerramental = useMemo(() => estoqueParaFerramental(estoque), [estoque]);
+    const maquinasUsinagem = useMemo(
+        () => (maquinas || []).filter((m) => SETORES_FERRAMENTAL.includes(m.setor || m.tipo || 'CNC')),
+        [maquinas],
     );
 
+    // Visão e filtros: 'todas' (lista principal de estoque) | 'vida_util' (monitoradas por hora) | 'repor' (saldo baixo)
+    const [filtroVisao, setFiltroVisao] = useState('todas');
+    const [busca, setBusca] = useState('');
+    const [statusFiltro, setStatusFiltro] = useState('TODOS');
+    const [schemaMissing, setSchemaMissing] = useState(false);
+
+    // Modal Serializar peça física
+    const [modalSerializar, setModalSerializar] = useState(false);
     const [nome, setNome] = useState('');
     const [skuId, setSkuId] = useState('');
     const [tipo, setTipo] = useState('Fresa');
@@ -62,18 +96,37 @@ export default function Ferramental() {
     const [motivoCodigo, setMotivoCodigo] = useState('');
     const [vidaUtil, setVidaUtil] = useState('');
     const [alertaHoras, setAlertaHoras] = useState('');
-    const [schemaMissing, setSchemaMissing] = useState(false);
+    const [salvandoSerializacao, setSalvandoSerializacao] = useState(false);
 
+    // Modal Registrar quebra
+    const [modalQuebra, setModalQuebra] = useState(false);
     const [quebraId, setQuebraId] = useState('');
     const [quebraMaquina, setQuebraMaquina] = useState('');
     const [quebraOperador, setQuebraOperador] = useState('');
     const [quebraObs, setQuebraObs] = useState('');
+    const [salvandoQuebra, setSalvandoQuebra] = useState(false);
 
-    // Filtros da lista
-    const [busca, setBusca] = useState('');
-    const [statusFiltro, setStatusFiltro] = useState('TODOS');
+    // Modal Adicionar ferramenta (Estoque + opção de controlar vida útil)
+    const [modalNovoSku, setModalNovoSku] = useState(false);
+    const [novoSkuNome, setNovoSkuNome] = useState('');
+    const [novoSkuSetor, setNovoSkuSetor] = useState('CNC');
+    const [novoSkuQtd, setNovoSkuQtd] = useState('1');
+    const [novoSkuMin, setNovoSkuMin] = useState('2');
+    const [novoSkuEsp, setNovoSkuEsp] = useState('');
+    const [novoSkuCusto, setNovoSkuCusto] = useState('');
+    const [controlarVidaNovoSku, setControlarVidaNovoSku] = useState(false);
+    const [novoSkuTipo, setNovoSkuTipo] = useState('Fresa');
+    const [novoSkuVida, setNovoSkuVida] = useState('');
+    const [novoSkuAlertaVida, setNovoSkuAlertaVida] = useState('');
+    const [novoSkuCodigo, setNovoSkuCodigo] = useState('');
+    const [salvandoSku, setSalvandoSku] = useState(false);
 
-    // Modal de detalhes e ações
+    // Modais reutilizados de Estoque para SKUs
+    const [movModal, setMovModal] = useState(null); // { item, tipo }
+    const [editSkuItem, setEditSkuItem] = useState(null);
+    const [deleteSkuItem, setDeleteSkuItem] = useState(null);
+
+    // Modal de detalhes e ações da peça física
     const [selectedToolId, setSelectedToolId] = useState(null);
     const [alocarMaqId, setAlocarMaqId] = useState('');
     const [alocarOp, setAlocarOp] = useState('');
@@ -89,7 +142,7 @@ export default function Ferramental() {
     const [editObs, setEditObs] = useState('');
     const [salvandoAcao, setSalvandoAcao] = useState(false);
 
-    // Modal de confirmação de exclusão
+    // Modal de confirmação de exclusão da peça física
     const [toolParaDeletar, setToolParaDeletar] = useState(null);
     const [devolverAoEstoque, setDevolverAoEstoque] = useState(true);
 
@@ -99,12 +152,62 @@ export default function Ferramental() {
                 setSchemaMissing(true);
             }
         });
-    }, [fetchFerramental]);
+        fetchMovimentacoesEstoque();
+    }, [fetchFerramental, fetchMovimentacoesEstoque]);
 
     const selectedTool = useMemo(
         () => (selectedToolId ? ferramental.find((f) => f.id === selectedToolId) || null : null),
         [selectedToolId, ferramental],
     );
+
+    const pctVida = (f) => {
+        if (!f || !f.vida_util_horas || f.vida_util_horas <= 0) return 0;
+        return Math.min(100, (Number(f.horas_usadas || 0) / Number(f.vida_util_horas)) * 100);
+    };
+
+    const emAlertaVida = (f) => (
+        f && f.status !== 'quebrado'
+        && Number(f.vida_util_horas || 0) > 0
+        && Number(f.alerta_horas || 0) > 0
+        && (Number(f.vida_util_horas) - Number(f.horas_usadas || 0)) <= Number(f.alerta_horas)
+    );
+
+    // Contadores e KPIs
+    const stats = useMemo(() => {
+        const lista = ferramental || [];
+        let disponivel = 0;
+        let emUso = 0;
+        let alerta = 0;
+        let quebrado = 0;
+        lista.forEach((f) => {
+            if (f.status === 'em_uso') emUso += 1;
+            else if (f.status === 'quebrado') quebrado += 1;
+            else disponivel += 1;
+            if (emAlertaVida(f)) alerta += 1;
+        });
+        const skusRepor = skusFerramental.filter((i) => precisaPedirEstoque(i)).length;
+        return { total: lista.length, disponivel, emUso, alerta, quebrado, skusRepor };
+    }, [ferramental, skusFerramental]);
+
+    const abrirModalSerializar = (skuPreSelecionado = null) => {
+        setSkuId(skuPreSelecionado?.id || '');
+        setNome(skuPreSelecionado?.nome || '');
+        setTipo('Fresa');
+        setRegistrarCodigo(false);
+        setCodigo('');
+        setMotivoCodigo('');
+        setVidaUtil('');
+        setAlertaHoras('');
+        setModalSerializar(true);
+    };
+
+    const abrirModalQuebra = (toolPreSelecionada = null) => {
+        setQuebraId(toolPreSelecionada?.id || '');
+        setQuebraMaquina(toolPreSelecionada?.maquina_id || '');
+        setQuebraOperador('');
+        setQuebraObs('');
+        setModalQuebra(true);
+    };
 
     const abrirDetalhes = (tool) => {
         setSelectedToolId(tool.id);
@@ -134,18 +237,19 @@ export default function Ferramental() {
             notificarApp('Escolha o SKU do estoque. Ferramental é a peça física; o saldo fica no estoque.', 'aviso');
             return;
         }
+        const sku = skusFerramental.find((i) => i.id === skuId) || estoque.find((i) => i.id === skuId);
+        if (!setorPermiteFerramental(sku?.setor) && sku?.categoria !== 'ferramenta') {
+            notificarApp('Ferramental é só CNC/Torno/Convencional. Fio, resina e filtro ficam em Insumos.', 'aviso');
+            return;
+        }
+        const vidaNum = parseFloat(vidaUtil) || 0;
+        const alertaNum = parseFloat(alertaHoras) || 0;
+        if (vidaNum > 0 && alertaNum > vidaNum) {
+            notificarApp(`O alerta (${alertaNum} h) não pode ser maior que a vida útil (${vidaNum} h).`, 'aviso');
+            return;
+        }
+        setSalvandoSerializacao(true);
         try {
-            const sku = skusFerramental.find((i) => i.id === skuId) || estoque.find((i) => i.id === skuId);
-            if (!setorPermiteFerramental(sku?.setor) && sku?.categoria !== 'ferramenta') {
-                notificarApp('Ferramental é só CNC/Torno/Convencional. Fio, resina e filtro ficam no Estoque (Eletrofio).', 'aviso');
-                return;
-            }
-            const vidaNum = parseFloat(vidaUtil) || 0;
-            const alertaNum = parseFloat(alertaHoras) || 0;
-            if (vidaNum > 0 && alertaNum > vidaNum) {
-                notificarApp(`O alerta (${alertaNum} h) não pode ser maior que a vida útil (${vidaNum} h).`, 'aviso');
-                return;
-            }
             await addFerramentalItem({
                 nome: nome.trim() || sku?.nome,
                 tipo,
@@ -155,18 +259,14 @@ export default function Ferramental() {
                 alertaHoras: alertaHoras,
                 estoqueItemId: skuId,
             });
-            setNome('');
-            setSkuId('');
-            setRegistrarCodigo(false);
-            setCodigo('');
-            setMotivoCodigo('');
-            setVidaUtil('');
-            setAlertaHoras('');
+            setModalSerializar(false);
             setSchemaMissing(false);
             notificarApp('Ferramenta serializada e 1 unidade baixada do estoque.', 'sucesso');
         } catch (err) {
             console.error(err);
             notificarApp(err.message || 'Erro ao cadastrar ferramenta.');
+        } finally {
+            setSalvandoSerializacao(false);
         }
     };
 
@@ -174,6 +274,7 @@ export default function Ferramental() {
         e.preventDefault();
         if (!quebraId || !quebraMaquina || !quebraOperador) return;
         const maquinaNome = maquinas.find((m) => m.id === quebraMaquina)?.nome || '';
+        setSalvandoQuebra(true);
         try {
             await registrarQuebraFerramenta({
                 ferramentalId: quebraId,
@@ -182,14 +283,79 @@ export default function Ferramental() {
                 operadorNome: quebraOperador,
                 observacao: quebraObs,
             });
-            setQuebraId('');
-            setQuebraMaquina('');
-            setQuebraOperador('');
-            setQuebraObs('');
+            setModalQuebra(false);
             notificarApp('Quebra registrada no histórico da ferramenta.', 'sucesso');
         } catch (err) {
             console.error(err);
             notificarApp(err?.message || 'Erro ao registrar quebra.');
+        } finally {
+            setSalvandoQuebra(false);
+        }
+    };
+
+    const handleAddSku = async (e) => {
+        e.preventDefault();
+        const nomeLimpo = novoSkuNome.trim();
+        if (!nomeLimpo) {
+            notificarApp('Informe o nome da ferramenta.', 'aviso');
+            return;
+        }
+        const qtdInicial = Number(novoSkuQtd || 0);
+        if (controlarVidaNovoSku && qtdInicial < 1) {
+            notificarApp('Para iniciar o controle de vida útil, informe Qtd inicial de pelo menos 1.', 'aviso');
+            return;
+        }
+        if (controlarVidaNovoSku) {
+            const vidaNum = parseFloat(novoSkuVida) || 0;
+            const alertaNum = parseFloat(novoSkuAlertaVida) || 0;
+            if (vidaNum > 0 && alertaNum > vidaNum) {
+                notificarApp(`O alerta (${alertaNum} h) não pode ser maior que a vida útil (${vidaNum} h).`, 'aviso');
+                return;
+            }
+        }
+        setSalvandoSku(true);
+        try {
+            const novoItem = await addEstoqueItem(
+                nomeLimpo,
+                novoSkuQtd,
+                novoSkuMin,
+                novoSkuSetor,
+                'un',
+                CATEGORIAS_ESTOQUE.FERRAMENTA,
+                {
+                    especificacao: novoSkuEsp.trim() || null,
+                    custoUnitario: novoSkuCusto,
+                },
+            );
+            if (controlarVidaNovoSku && novoItem?.id) {
+                await addFerramentalItem({
+                    nome: nomeLimpo,
+                    tipo: novoSkuTipo,
+                    codigo: novoSkuCodigo.trim(),
+                    observacao: '',
+                    vidaUtilHoras: novoSkuVida,
+                    alertaHoras: novoSkuAlertaVida,
+                    estoqueItemId: novoItem.id,
+                });
+                notificarApp(`"${nomeLimpo}" cadastrada no estoque e 1 un. colocada em controle de vida útil.`, 'sucesso');
+            } else {
+                notificarApp(`"${nomeLimpo}" cadastrada no estoque de ferramentas.`, 'sucesso');
+            }
+            setNovoSkuNome('');
+            setNovoSkuQtd('1');
+            setNovoSkuMin('2');
+            setNovoSkuEsp('');
+            setNovoSkuCusto('');
+            setControlarVidaNovoSku(false);
+            setNovoSkuTipo('Fresa');
+            setNovoSkuVida('');
+            setNovoSkuAlertaVida('');
+            setNovoSkuCodigo('');
+            setModalNovoSku(false);
+        } catch (err) {
+            notificarApp(err?.message || 'Não foi possível cadastrar a ferramenta.');
+        } finally {
+            setSalvandoSku(false);
         }
     };
 
@@ -295,17 +461,16 @@ export default function Ferramental() {
         setToolParaDeletar(null);
     };
 
-    const pctVida = (f) => {
-        if (!f || !f.vida_util_horas || f.vida_util_horas <= 0) return 0;
-        return Math.min(100, (Number(f.horas_usadas || 0) / Number(f.vida_util_horas)) * 100);
+    const handleConfirmDeleteSku = async () => {
+        if (!deleteSkuItem) return;
+        try {
+            await removeEstoqueItem(deleteSkuItem.id);
+            notificarApp(`SKU "${deleteSkuItem.nome}" removido.`, 'sucesso');
+        } catch (err) {
+            notificarApp(err?.message || 'Não foi possível remover o SKU.');
+        }
+        setDeleteSkuItem(null);
     };
-
-    const emAlertaVida = (f) => (
-        f && f.status !== 'quebrado'
-        && Number(f.vida_util_horas || 0) > 0
-        && Number(f.alerta_horas || 0) > 0
-        && (Number(f.vida_util_horas) - Number(f.horas_usadas || 0)) <= Number(f.alerta_horas)
-    );
 
     const ferramentalFiltrado = useMemo(() => {
         const q = busca.trim().toLowerCase();
@@ -323,6 +488,112 @@ export default function Ferramental() {
             );
         });
     }, [ferramental, busca, statusFiltro]);
+
+    const skusFiltrados = useMemo(() => {
+        const q = busca.trim().toLowerCase();
+        return skusFerramental.filter((i) => {
+            if (filtroVisao === 'repor' && !precisaPedirEstoque(i)) return false;
+            if (!q) return true;
+            return (
+                String(i.nome || '').toLowerCase().includes(q)
+                || String(i.especificacao || '').toLowerCase().includes(q)
+                || labelSetorEstoque(i.setor).toLowerCase().includes(q)
+            );
+        });
+    }, [skusFerramental, busca, filtroVisao]);
+
+    // Agrupa ferramentas com controle de vida útil por SKU para exibir direto na linha do estoque
+    const { ferramentalPorSku, ferramentalSemSku } = useMemo(() => {
+        const porSku = new Map();
+        const semSku = [];
+        const idsSkus = new Set(skusFerramental.map((s) => s.id));
+        const q = busca.trim().toLowerCase();
+
+        (ferramental || []).forEach((f) => {
+            const sid = f.estoque_item_id || f.estoqueItemId;
+            if (sid && idsSkus.has(sid)) {
+                if (!porSku.has(sid)) porSku.set(sid, []);
+                porSku.get(sid).push(f);
+            } else {
+                const matchBusca = !q
+                    || String(f.nome || '').toLowerCase().includes(q)
+                    || String(f.codigo || '').toLowerCase().includes(q)
+                    || String(f.tipo || '').toLowerCase().includes(q);
+                if (matchBusca) semSku.push(f);
+            }
+        });
+        return { ferramentalPorSku: porSku, ferramentalSemSku: semSku };
+    }, [ferramental, skusFerramental, busca]);
+
+    // Giro, consumo mensal e intervalo entre compras por SKU (a partir de movimentacoesEstoque)
+    const giroPorSku = useMemo(() => {
+        const agora = Date.now();
+        const cutoff30d = agora - TRINTA_DIAS_MS;
+        const idsSkus = new Set(skusFerramental.map((s) => s.id));
+        const buckets = new Map();
+
+        const ensure = (id) => {
+            if (!buckets.has(id)) {
+                buckets.set(id, { entradas: [], saidas30dQtd: 0, entradas30dQtd: 0 });
+            }
+            return buckets.get(id);
+        };
+
+        (movimentacoesEstoque || []).forEach((mov) => {
+            const id = mov.estoque_item_id;
+            if (!id || !idsSkus.has(id)) return;
+            const ehAjuste = /ajuste de contagem|ajuste de invent[aá]rio/i.test(mov.motivo || '');
+            if (ehAjuste) return;
+            const ts = mov.created_at ? new Date(mov.created_at).getTime() : NaN;
+            if (Number.isNaN(ts)) return;
+            const qtd = Number(mov.quantidade || 0);
+            if (qtd <= 0) return;
+
+            const b = ensure(id);
+            if (mov.tipo === 'entrada') {
+                b.entradas.push({ ts, qtd });
+                if (ts >= cutoff30d) b.entradas30dQtd += qtd;
+            } else if (mov.tipo === 'saida') {
+                if (ts >= cutoff30d) b.saidas30dQtd += qtd;
+            }
+        });
+
+        const result = new Map();
+        skusFerramental.forEach((item) => {
+            const b = buckets.get(item.id) || { entradas: [], saidas30dQtd: 0, entradas30dQtd: 0 };
+            const entradasOrd = [...b.entradas].sort((a, c) => a.ts - c.ts);
+            const ultima = entradasOrd.length ? entradasOrd[entradasOrd.length - 1] : null;
+            const diasDesdeUltimaCompra = ultima ? Math.max(0, Math.floor((agora - ultima.ts) / DIA_MS)) : null;
+
+            let mediaDiasEntreCompras = null;
+            if (entradasOrd.length >= 2) {
+                const spanDias = (entradasOrd[entradasOrd.length - 1].ts - entradasOrd[0].ts) / DIA_MS;
+                const media = Math.round(spanDias / (entradasOrd.length - 1));
+                if (media >= 1) mediaDiasEntreCompras = media;
+            }
+
+            const saldo = qtdEstoque(item);
+            const diasAutonomia = b.saidas30dQtd > 0 && saldo > 0
+                ? Math.max(1, Math.round(saldo / (b.saidas30dQtd / 30)))
+                : null;
+
+            const createdTs = item.created_at ? new Date(item.created_at).getTime() : NaN;
+            const diasDesdeCadastro = !Number.isNaN(createdTs)
+                ? Math.max(0, Math.floor((agora - createdTs) / DIA_MS))
+                : null;
+
+            result.set(item.id, {
+                saidas30dQtd: Math.round(b.saidas30dQtd * 100) / 100,
+                entradas30dQtd: Math.round(b.entradas30dQtd * 100) / 100,
+                ultimaCompraQtd: ultima ? ultima.qtd : null,
+                diasDesdeUltimaCompra,
+                mediaDiasEntreCompras,
+                diasAutonomia,
+                diasDesdeCadastro,
+            });
+        });
+        return result;
+    }, [skusFerramental, movimentacoesEstoque]);
 
     const nomeFerramentaPorId = useMemo(() => {
         const map = new Map();
@@ -346,47 +617,592 @@ export default function Ferramental() {
     const maquinasDisponiveisAloc = maquinasUsinagem.length ? maquinasUsinagem : maquinas;
 
     return (
-        <div className="w-full space-y-6 pb-10">
-            <div className="flex items-start gap-3 bg-[#181B22] p-4 rounded-xl border border-[#262A33]">
-                <div className="p-2 bg-kanban-amber/10 rounded-lg border border-kanban-amber/30 shrink-0">
-                    <Wrench className="text-kanban-amber w-5 h-5" />
-                </div>
+        <div className="w-full flex flex-col gap-5 pb-10">
+            {/* Header no mesmo padrão de Ordens de Serviço e Clientes */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
                 <div>
-                    <h1 className="text-xl font-semibold text-white">Ferramental</h1>
-                    <p className="text-[#7B808F] text-xs mt-0.5 max-w-2xl">
-                        Peça física (fresa, broca, inserto, macho) com vida útil, alocação em máquina e reafiação. Aceita SKUs de CNC, Torno e Convencional. Quando alocada em uma máquina, soma automaticamente as horas de corte das O.S. concluídas.
+                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Ferramental</h1>
+                    <p className="text-[#7B808F] text-xs mt-0.5">
+                        {stats.total} em controle de vida útil · {skusFerramental.length} {skusFerramental.length === 1 ? 'item' : 'itens'} no estoque de ferramentas
                     </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    {isAdmin ? (
+                        <button
+                            type="button"
+                            onClick={() => setModalNovoSku(true)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                            <Plus className="w-4 h-4" />
+                            Adicionar ferramenta
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => abrirModalSerializar()}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                            <Plus className="w-4 h-4" />
+                            Controlar vida útil
+                        </button>
+                    )}
                 </div>
             </div>
 
             {schemaMissing && (
-                <div className="bg-kanban-amber/10 border border-kanban-amber/30 rounded-2xl p-4 flex gap-3 items-start">
-                    <AlertTriangle className="text-kanban-amber shrink-0 mt-0.5" />
-                    <div className="text-sm text-[#E7E9ED]">
+                <div className="bg-kanban-amber/10 border border-kanban-amber/30 rounded-[10px] p-3.5 flex gap-3 items-start">
+                    <AlertTriangle className="text-kanban-amber shrink-0 mt-0.5 w-4 h-4" />
+                    <div className="text-xs text-[#E7E9ED]">
                         <strong className="text-kanban-amber">Tabelas não encontradas.</strong>{' '}
-                        Execute o arquivo <code className="text-white bg-[#1F232B] px-1 rounded">supabase/sql/04_ferramental.sql</code> no SQL Editor do Supabase para habilitar este módulo.
+                        Execute os arquivos <code className="text-white bg-[#1F232B] px-1 rounded">04_ferramental.sql</code> e <code className="text-white bg-[#1F232B] px-1 rounded">34_ferramental_regras.sql</code> no SQL Editor do Supabase.
                     </div>
                 </div>
             )}
 
-            <div className="grid lg:grid-cols-2 gap-5">
-                <section className="bg-[#181B22] border border-[#262A33] rounded-xl p-4">
-                    <h2 className="text-sm font-semibold text-white mb-1">Serializar do estoque (CNC / Torno / Conv.)</h2>
-                    <p className="text-xs text-[#565B68] mb-4">Escolha o SKU de usinagem. Baixa 1 unidade e cria a peça física com controle de horas.</p>
-                    <form onSubmit={handleAdd} className="space-y-3">
+            {/* KPIs rápidos */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <button
+                    type="button"
+                    onClick={() => { setFiltroVisao('vida_util'); setStatusFiltro('em_uso'); }}
+                    className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
+                >
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Em uso na máquina</div>
+                    <div className="mt-1 text-xl font-mono font-semibold text-[#4A9D74]">{stats.emUso}</div>
+                    <div className="text-[10px] text-[#565B68] mt-0.5">Somando horas de corte</div>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => { setFiltroVisao('vida_util'); setStatusFiltro('disponivel'); }}
+                    className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
+                >
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Disponíveis</div>
+                    <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{stats.disponivel}</div>
+                    <div className="text-[10px] text-[#565B68] mt-0.5">Prontas na ferramentaria</div>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => { setFiltroVisao('vida_util'); setStatusFiltro('alerta'); }}
+                    className={`text-left rounded-[10px] border px-3.5 py-3 cursor-pointer transition-colors ${
+                        stats.alerta > 0
+                            ? 'border-[#C99A4A]/45 bg-[rgba(201,154,74,0.08)] hover:border-[#C99A4A]'
+                            : 'border-[#262A33] bg-[#181B22] hover:border-[#333844]'
+                    }`}
+                >
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Alerta vida útil</div>
+                    <div className={`mt-1 text-xl font-mono font-semibold ${stats.alerta > 0 ? 'text-[#C99A4A]' : 'text-[#E7E9ED]'}`}>
+                        {stats.alerta}
+                    </div>
+                    <div className="text-[10px] text-[#565B68] mt-0.5">Perto de reafiar/trocar</div>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setFiltroVisao('repor')}
+                    className={`text-left rounded-[10px] border px-3.5 py-3 cursor-pointer transition-colors ${
+                        stats.skusRepor > 0
+                            ? 'border-[#C85558]/40 bg-[rgba(200,85,88,0.08)] hover:border-[#C85558]'
+                            : 'border-[#262A33] bg-[#181B22] hover:border-[#333844]'
+                    }`}
+                >
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Estoque p/ repor</div>
+                    <div className={`mt-1 text-xl font-mono font-semibold ${stats.skusRepor > 0 ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
+                        {stats.skusRepor}
+                    </div>
+                    <div className="text-[10px] text-[#565B68] mt-0.5">Saldo baixo ou zerado</div>
+                </button>
+            </div>
+
+            {/* Barra de filtros + busca */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
+                    <button
+                        type="button"
+                        onClick={() => setFiltroVisao('todas')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            filtroVisao === 'todas'
+                                ? 'bg-kanban-amber text-[#111318]'
+                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                        }`}
+                    >
+                        <Package className="w-3.5 h-3.5" />
+                        Todas
+                        <span className={`font-mono text-[10px] px-1 rounded ${filtroVisao === 'todas' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                            {skusFerramental.length}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => { setFiltroVisao('vida_util'); setStatusFiltro('TODOS'); }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            filtroVisao === 'vida_util'
+                                ? 'bg-kanban-amber text-[#111318]'
+                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                        }`}
+                    >
+                        <Wrench className="w-3.5 h-3.5" />
+                        Vida útil
+                        <span className={`font-mono text-[10px] px-1 rounded ${filtroVisao === 'vida_util' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                            {stats.total}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setFiltroVisao('repor')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            filtroVisao === 'repor'
+                                ? 'bg-kanban-amber text-[#111318]'
+                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                        }`}
+                    >
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Repor estoque
+                        <span className={`font-mono text-[10px] px-1 rounded ${
+                            filtroVisao === 'repor'
+                                ? 'bg-black/15'
+                                : stats.skusRepor > 0
+                                    ? 'bg-[rgba(200,85,88,0.18)] text-[#C85558]'
+                                    : 'bg-[#181B22] text-[#565B68]'
+                        }`}>
+                            {stats.skusRepor}
+                        </span>
+                    </button>
+                </div>
+
+                <div className="relative flex-1 max-w-md">
+                    <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                        type="search"
+                        value={busca}
+                        onChange={(e) => setBusca(e.target.value)}
+                        placeholder={filtroVisao === 'vida_util' ? 'Buscar ferramenta, código ou tipo…' : 'Buscar ferramenta ou especificação…'}
+                        className="w-full pl-8 pr-3 py-1.5 bg-[#111318] border border-[#262A33] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-kanban-amber"
+                    />
+                </div>
+            </div>
+
+            {/* ========== VISÃO: VIDA ÚTIL (LISTA DE FERRAMENTAS MONITORADAS POR HORA) ========== */}
+            {filtroVisao === 'vida_util' ? (
+                <>
+                    <section className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
+                        <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                            <div>
+                                <h2 className="text-[13px] font-semibold text-[#E7E9ED]">
+                                    Ferramentas com controle de vida útil ({ferramentalFiltrado.length}/{ferramental.length})
+                                </h2>
+                                <span className="text-[11px] text-[#7B808F]">Clique na linha para alocar em máquina, devolver, reafiar, registrar quebra ou editar</span>
+                            </div>
+                            <div className="flex flex-wrap bg-[#111318] p-1 rounded-[7px] border border-[#262A33] text-[11px] font-semibold gap-1 self-start md:self-auto">
+                                {[
+                                    { id: 'TODOS', label: 'Todas', count: stats.total },
+                                    { id: 'disponivel', label: 'Disponível', count: stats.disponivel },
+                                    { id: 'em_uso', label: 'Em uso', count: stats.emUso },
+                                    { id: 'alerta', label: 'Alerta', count: stats.alerta },
+                                    { id: 'quebrado', label: 'Quebrado', count: stats.quebrado },
+                                ].map((t) => (
+                                    <button
+                                        key={t.id}
+                                        type="button"
+                                        onClick={() => setStatusFiltro(t.id)}
+                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-[5px] transition-colors cursor-pointer ${
+                                            statusFiltro === t.id ? 'bg-[#1F232B] text-white' : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                        }`}
+                                    >
+                                        <span>{t.label}</span>
+                                        <span className="font-mono text-[10px] text-[#565B68]">{t.count}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {ferramentalFiltrado.length === 0 ? (
+                            <p className="p-8 text-[#565B68] text-xs text-center">
+                                Nenhuma ferramenta neste filtro. Clique em <strong>+ Adicionar ferramenta</strong> acima (marcando <em>Controlar vida útil</em>) ou clique em <strong>Controlar vida</strong> em qualquer item da lista <strong>Todas</strong>.
+                            </p>
+                        ) : (
+                            <div className="divide-y divide-[#262A33]">
+                                {ferramentalFiltrado.map((f) => {
+                                    const statusInfo = STATUS_FERRAMENTAL[f.status] || STATUS_FERRAMENTAL.disponivel;
+                                    const pct = pctVida(f);
+                                    const emAlerta = emAlertaVida(f);
+                                    const sku = estoque.find((i) => i.id === (f.estoque_item_id || f.estoqueItemId));
+                                    const maq = f.maquina_id ? maquinas.find((m) => m.id === f.maquina_id) : null;
+                                    return (
+                                        <div
+                                            key={f.id}
+                                            onClick={() => abrirDetalhes(f)}
+                                            className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-colors hover:bg-[#1F232B]/50 group ${
+                                                emAlerta ? 'bg-[rgba(201,154,74,0.04)]' : ''
+                                            }`}
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-semibold text-[13px] text-[#E7E9ED] group-hover:text-kanban-amber transition-colors truncate">
+                                                        {f.nome}
+                                                    </span>
+                                                    {f.codigo && (
+                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/30">
+                                                            {f.codigo}
+                                                        </span>
+                                                    )}
+                                                    <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                                        f.status === 'quebrado'
+                                                            ? 'bg-[rgba(200,85,88,0.12)] text-[#C85558] border-[#C85558]/40'
+                                                            : emAlerta
+                                                                ? 'bg-[rgba(201,154,74,0.14)] text-[#C99A4A] border-[#C99A4A]/40'
+                                                                : f.status === 'em_uso'
+                                                                    ? 'bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border-[#4A9D74]/40'
+                                                                    : 'bg-[#111318] text-[#9DA2AE] border-[#262A33]'
+                                                    }`}>
+                                                        {emAlerta ? 'Alerta vida útil' : statusInfo.label}
+                                                    </span>
+                                                </div>
+                                                <div className="text-[11px] text-[#7B808F] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                    <span>{f.tipo}</span>
+                                                    {f.setor && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] text-[#9DA2AE]">
+                                                            {labelSetorEstoque(f.setor)}
+                                                        </span>
+                                                    )}
+                                                    {maq && (
+                                                        <span className="text-[#E7E9ED] font-medium inline-flex items-center gap-1">
+                                                            · <Cpu className="w-3 h-3 text-[#4A9D74]" /> {maq.nome}
+                                                        </span>
+                                                    )}
+                                                    {sku ? (
+                                                        <span className="text-[#4A9D74]">· Estoque: {sku.nome}</span>
+                                                    ) : (
+                                                        <span className="text-[#C99A4A]">· Sem vínculo de estoque</span>
+                                                    )}
+                                                    {f.observacao && (
+                                                        <span className="text-[#565B68] truncate max-w-xs">· {f.observacao}</span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center gap-3 shrink-0">
+                                                {Number(f.vida_util_horas || 0) > 0 ? (
+                                                    <div className="w-36 sm:w-44">
+                                                        <div className="flex justify-between text-[10px] font-mono text-[#7B808F] mb-1">
+                                                            <span className={pct >= 90 ? 'text-[#C85558] font-semibold' : 'text-[#E7E9ED]'}>
+                                                                {formatarHoras(f.horas_usadas)}
+                                                            </span>
+                                                            <span>{formatarHoras(f.vida_util_horas)}</span>
+                                                        </div>
+                                                        <div className="h-1.5 bg-[#111318] border border-[#262A33] rounded-full overflow-hidden">
+                                                            <div
+                                                                className={`h-full rounded-full ${pct >= 90 ? 'bg-[#C85558]' : pct >= 70 ? 'bg-kanban-amber' : 'bg-[#4A9D74]'}`}
+                                                                style={{ width: `${pct}%` }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-[11px] font-mono text-[#565B68]">
+                                                        {formatarHoras(f.horas_usadas)} usadas
+                                                    </span>
+                                                )}
+
+                                                <span className="text-[11px] text-[#565B68] group-hover:text-[#E7E9ED] transition-colors inline-flex items-center gap-1 font-medium">
+                                                    <Info className="w-3.5 h-3.5" /> Gerenciar
+                                                </span>
+
+                                                {isAdmin && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => abrirExclusao(f, e)}
+                                                        className="text-[#565B68] hover:text-[#C85558] p-1 cursor-pointer"
+                                                        title="Remover ferramenta (somente Gestor)"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
+
+                    {historicoFerramental.length > 0 && (
+                        <section className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
+                            <div className="px-4 py-2.5 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center gap-2">
+                                <History className="w-4 h-4 text-kanban-violet" />
+                                <h2 className="text-[13px] font-semibold text-[#E7E9ED]">Histórico recente de ferramentas</h2>
+                            </div>
+                            <div className="p-4 space-y-2">
+                                {historicoFerramental.slice(0, 12).map((h) => {
+                                    const ev = EVENTO_STYLE[h.evento] || { label: h.evento, cls: 'text-[#C85558]' };
+                                    const nomeFerr = h.ferramental_nome || nomeFerramentaPorId.get(h.ferramental_id) || 'Ferramenta removida';
+                                    return (
+                                        <div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs border-b border-[#262A33]/60 pb-2 last:border-b-0 last:pb-0">
+                                            <span className={`font-bold uppercase text-[10.5px] ${ev.cls}`}>{ev.label}</span>
+                                            <span className="font-semibold text-[#E7E9ED]">{nomeFerr}</span>
+                                            <span className="text-[#7B808F] text-[11px]">{formatarDataBR(h.created_at)}</span>
+                                            {h.maquina_nome && <span className="text-[#9DA2AE] text-[11px]">· {h.maquina_nome}</span>}
+                                            {h.operador_nome && <span className="text-[#565B68] text-[11px]">· {h.operador_nome}</span>}
+                                            {Number(h.horas_no_evento || 0) > 0 && (
+                                                <span className="text-[#D97D3D] text-[11px] font-mono">· {formatarHoras(h.horas_no_evento)}</span>
+                                            )}
+                                            {h.observacao && <span className="text-[#565B68] w-full text-[11px]">{h.observacao}</span>}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    )}
+                </>
+            ) : (
+                /* ========== VISÃO PRINCIPAL: ESTOQUE DE FERRAMENTAS (TODAS / REPOR) ========== */
+                <>
+                    <section className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
+                        <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between gap-2">
+                            <div>
+                                <h2 className="text-[13px] font-semibold text-[#E7E9ED]">
+                                    {filtroVisao === 'repor' ? 'Ferramentas para repor estoque' : 'Estoque de ferramentas'}
+                                </h2>
+                                <p className="text-[11px] text-[#7B808F]">
+                                    {filtroVisao === 'repor'
+                                        ? 'Itens com saldo abaixo do mínimo configurado ou zerado.'
+                                        : 'Insertos, pastilhas, brocas e fresas com saldo, consumo mensal e ciclo de recompra.'}
+                                </p>
+                            </div>
+                            <span className="text-[11px] font-mono text-[#7B808F]">{skusFiltrados.length}</span>
+                        </div>
+
+                        {skusFiltrados.length === 0 ? (
+                            <p className="p-8 text-xs text-[#565B68] text-center">
+                                {filtroVisao === 'repor'
+                                    ? 'Nenhuma ferramenta com estoque baixo no momento.'
+                                    : busca
+                                        ? 'Nenhuma ferramenta encontrada para essa busca.'
+                                        : isAdmin
+                                            ? 'Nenhuma ferramenta cadastrada no estoque. Clique em "+ Adicionar ferramenta" acima.'
+                                            : 'Nenhuma ferramenta cadastrada no estoque. Peça ao gestor para cadastrar.'}
+                            </p>
+                        ) : (
+                            <div className="divide-y divide-[#262A33]">
+                                {skusFiltrados.map((item) => {
+                                    const saldo = qtdEstoque(item);
+                                    const un = unidadeEstoque(item);
+                                    const min = alertaEstoque(item);
+                                    const baixo = precisaPedirEstoque(item);
+                                    const custo = custoUnitarioEstoque(item);
+                                    const giro = giroPorSku.get(item.id) || {};
+                                    const unidadesVida = ferramentalPorSku.get(item.id) || [];
+                                    return (
+                                        <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-[#1F232B]/40 transition-colors">
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-semibold text-[13px] text-[#E7E9ED] truncate">{item.nome}</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] font-semibold uppercase text-[#9DA2AE]">
+                                                        {labelSetorEstoque(item.setor)}
+                                                    </span>
+                                                    {baixo && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[rgba(200,85,88,0.12)] border border-[#C85558]/40 text-[10px] font-semibold uppercase text-[#C85558]">
+                                                            {saldo <= 0 ? 'Zerado' : 'Repor'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] text-[#7B808F]">
+                                                    <span>
+                                                        Saldo: <strong className={`font-mono ${baixo ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>{formatarQtdEstoque(saldo, un)} {un}</strong>
+                                                    </span>
+                                                    {min > 0 && <span className="font-mono">Mín.: {formatarQtdEstoque(min, un)}</span>}
+                                                    {item.especificacao && <span>· {item.especificacao}</span>}
+                                                    {isAdmin && custo != null && (
+                                                        <span className="font-mono text-[#9DA2AE]">· {formatarMoedaBRL(custo)}/{un}</span>
+                                                    )}
+                                                </div>
+                                                {/* Indicadores de giro / consumo mensal / ciclo de compra */}
+                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px]">
+                                                    <span className="inline-flex items-center gap-1 text-[#9DA2AE]">
+                                                        <Clock className="w-3 h-3 text-[#565B68]" />
+                                                        Consumo 30d:{' '}
+                                                        <strong className="font-mono text-[#E7E9ED]">
+                                                            {formatarQtdEstoque(giro.saidas30dQtd || 0, un)} {un}/mês
+                                                        </strong>
+                                                    </span>
+                                                    {giro.mediaDiasEntreCompras != null && (
+                                                        <span className="text-[#9DA2AE]">
+                                                            · Recompra a cada <strong className="font-mono text-[#E7E9ED]">~{giro.mediaDiasEntreCompras}d</strong>
+                                                        </span>
+                                                    )}
+                                                    {giro.diasDesdeUltimaCompra != null ? (
+                                                        <span className="text-[#7B808F]">
+                                                            · Última compra: <span className="font-mono text-[#9DA2AE]">+{formatarQtdEstoque(giro.ultimaCompraQtd, un)} {un}</span> ({textoDiasAtras(giro.diasDesdeUltimaCompra)})
+                                                        </span>
+                                                    ) : giro.diasDesdeCadastro != null && (
+                                                        <span className="text-[#565B68]">
+                                                            · Cadastrado {textoDiasAtras(giro.diasDesdeCadastro)}
+                                                        </span>
+                                                    )}
+                                                    {giro.diasAutonomia != null && (
+                                                        <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
+                                                            giro.diasAutonomia <= 7
+                                                                ? 'bg-[rgba(201,154,74,0.14)] text-[#C99A4A] border border-[#C99A4A]/35'
+                                                                : 'bg-[#111318] text-[#4A9D74] border border-[#262A33]'
+                                                        }`}>
+                                                            Dura ~{giro.diasAutonomia}d
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {/* Unidades vinculadas com controle de vida útil (clicáveis para gerenciar) */}
+                                                {unidadesVida.length > 0 && (
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                                        {unidadesVida.map((u) => {
+                                                            const maqU = u.maquina_id ? maquinas.find((m) => m.id === u.maquina_id) : null;
+                                                            const alertaU = emAlertaVida(u);
+                                                            return (
+                                                                <button
+                                                                    key={u.id}
+                                                                    type="button"
+                                                                    onClick={() => abrirDetalhes(u)}
+                                                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] border text-[10.5px] font-medium cursor-pointer transition-colors ${
+                                                                        u.status === 'quebrado'
+                                                                            ? 'border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]'
+                                                                            : alertaU
+                                                                                ? 'border-[#C99A4A]/50 bg-[rgba(201,154,74,0.12)] text-[#C99A4A] hover:border-[#C99A4A]'
+                                                                                : u.status === 'em_uso'
+                                                                                    ? 'border-[#4A9D74]/40 bg-[rgba(74,157,116,0.1)] text-[#4A9D74] hover:border-[#4A9D74]'
+                                                                                    : 'border-[#262A33] bg-[#111318] text-[#9DA2AE] hover:text-[#E7E9ED]'
+                                                                    }`}
+                                                                    title="Clique para gerenciar esta ferramenta (alocar, devolver, reafiar ou quebrar)"
+                                                                >
+                                                                    <Wrench className="w-3 h-3 shrink-0" />
+                                                                    <span className="font-mono">{u.codigo || u.nome}</span>
+                                                                    {Number(u.vida_util_horas || 0) > 0 && (
+                                                                        <span className="font-mono opacity-85">
+                                                                            · {formatarHoras(u.horas_usadas)}/{formatarHoras(u.vida_util_horas)}
+                                                                        </span>
+                                                                    )}
+                                                                    {maqU && <span>· {maqU.nome}</span>}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    disabled={saldo < 1}
+                                                    onClick={() => abrirModalSerializar(item)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#D97D3D]/40 bg-[rgba(217,125,61,0.1)] hover:bg-[rgba(217,125,61,0.18)] disabled:opacity-40 text-[#D97D3D] text-xs font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
+                                                    title={saldo < 1 ? 'Sem saldo disponível' : 'Retirar 1 un. do estoque para controlar vida útil em horas'}
+                                                >
+                                                    <Layers className="w-3.5 h-3.5" /> Controlar vida
+                                                </button>
+                                                {isAdmin && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMovModal({ item, tipo: 'entrada' })}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.1)] hover:bg-[rgba(74,157,116,0.18)] text-[#4A9D74] text-xs font-semibold cursor-pointer transition-colors"
+                                                        title="Dar entrada no saldo (compra/reposição)"
+                                                    >
+                                                        <ArrowDownToLine className="w-3.5 h-3.5" /> Entrada
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    disabled={saldo <= 0}
+                                                    onClick={() => setMovModal({ item, tipo: 'saida' })}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#111318] hover:border-[#333844] disabled:opacity-40 text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium cursor-pointer disabled:cursor-not-allowed transition-colors"
+                                                    title="Registrar saída (consumo/troca)"
+                                                >
+                                                    <ArrowUpFromLine className="w-3.5 h-3.5" /> Saída
+                                                </button>
+                                                {isAdmin && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEditSkuItem(item)}
+                                                            className="p-1.5 text-[#7B808F] hover:text-[#E7E9ED] border border-[#262A33] rounded-[7px] cursor-pointer"
+                                                            title="Editar ferramenta"
+                                                        >
+                                                            <Pencil className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDeleteSkuItem(item)}
+                                                            className="p-1.5 text-[#7B808F] hover:text-[#C85558] border border-[#262A33] rounded-[7px] cursor-pointer"
+                                                            title="Remover ferramenta"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
+
+                    {filtroVisao === 'todas' && ferramentalSemSku.length > 0 && (
+                        <section className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
+                            <div className="px-4 py-2.5 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between gap-2">
+                                <span className="text-[12px] font-semibold text-[#9DA2AE]">
+                                    Em controle de vida útil sem vínculo de estoque ({ferramentalSemSku.length})
+                                </span>
+                                <span className="text-[11px] text-[#565B68]">Clique para gerenciar ou vincular</span>
+                            </div>
+                            <div className="divide-y divide-[#262A33]">
+                                {ferramentalSemSku.map((f) => {
+                                    const statusInfo = STATUS_FERRAMENTAL[f.status] || STATUS_FERRAMENTAL.disponivel;
+                                    return (
+                                        <div
+                                            key={f.id}
+                                            onClick={() => abrirDetalhes(f)}
+                                            className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[#1F232B]/40 cursor-pointer transition-colors"
+                                        >
+                                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                <span className="font-semibold text-[13px] text-[#E7E9ED] truncate">{f.nome}</span>
+                                                {f.codigo && (
+                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/30">
+                                                        {f.codigo}
+                                                    </span>
+                                                )}
+                                                <span className={`text-[10px] font-bold uppercase ${statusInfo.color}`}>{statusInfo.label}</span>
+                                            </div>
+                                            <span className="text-[11px] font-mono text-[#7B808F] shrink-0">
+                                                {formatarHoras(f.horas_usadas)}{Number(f.vida_util_horas || 0) > 0 ? ` / ${formatarHoras(f.vida_util_horas)}` : ''}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    )}
+                </>
+            )}
+
+            {/* MODAL: CONTROLAR VIDA ÚTIL DE FERRAMENTA ESPECIAL */}
+            <Modal
+                isOpen={modalSerializar}
+                onClose={() => setModalSerializar(false)}
+                title="Controlar vida útil de ferramenta"
+                maxWidth="max-w-lg"
+            >
+                <form onSubmit={handleAdd} className="space-y-3.5">
+                    <p className="text-xs text-[#7B808F]">
+                        Indicado para ferramentas especiais (fresas inteiriças, brocas especiais, machos). Baixa 1 unidade do estoque e passa a somar horas de corte por máquina.
+                    </p>
+                    <div>
+                        <label className={labelCls}>Ferramenta do estoque *</label>
                         <AppSelect
-                            className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white focus:border-kanban-amber outline-none"
+                            className={inputCls}
                             value={skuId}
                             onChange={(e) => {
                                 setSkuId(e.target.value);
                                 const sku = skusFerramental.find((i) => i.id === e.target.value);
-                                if (sku && !nome) setNome(sku.nome);
+                                if (sku) setNome(sku.nome);
                             }}
                             required
                         >
-                            <option value="">SKU de usinagem…</option>
+                            <option value="">Selecione a ferramenta…</option>
                             {skusFerramental.length === 0 ? (
-                                <option value="" disabled>Nenhum SKU CNC/Torno/Convencional — cadastre no Estoque</option>
+                                <option value="" disabled>Nenhuma ferramenta cadastrada — cadastre na aba Estoque de ferramentas</option>
                             ) : (
                                 skusFerramental.map((i) => {
                                     const saldo = qtdEstoque(i);
@@ -399,96 +1215,104 @@ export default function Ferramental() {
                                 })
                             )}
                         </AppSelect>
-                        <div className="grid grid-cols-2 gap-3">
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>Nome desta peça (opcional)</label>
                             <input
-                                className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2.5 text-sm text-white focus:border-kanban-amber outline-none"
-                                placeholder="Nome desta peça (opcional)"
+                                className={inputCls}
+                                placeholder="Ex: Fresa Ø10 #1"
                                 value={nome}
                                 onChange={(e) => setNome(e.target.value)}
                             />
-                            <AppSelect
-                                className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2.5 text-sm text-white focus:border-kanban-amber outline-none"
-                                value={tipo}
-                                onChange={(e) => setTipo(e.target.value)}
-                            >
+                        </div>
+                        <div>
+                            <label className={labelCls}>Tipo</label>
+                            <AppSelect className={inputCls} value={tipo} onChange={(e) => setTipo(e.target.value)}>
                                 {TIPOS_FERRAMENTAL.map((t) => (
                                     <option key={t} value={t}>{t}</option>
                                 ))}
                             </AppSelect>
                         </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-[11px] text-[#7B808F] mb-1">Vida útil (horas) — opcional</label>
-                                <input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
-                                    className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2 text-sm text-white focus:border-kanban-amber outline-none"
-                                    placeholder="Ex: 40"
-                                    value={vidaUtil}
-                                    onChange={(e) => setVidaUtil(e.target.value)}
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-[11px] text-[#7B808F] mb-1">Alertar restando (h) — opcional</label>
-                                <input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
-                                    className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2 text-sm text-white focus:border-kanban-amber outline-none"
-                                    placeholder="Ex: 5"
-                                    value={alertaHoras}
-                                    onChange={(e) => setAlertaHoras(e.target.value)}
-                                />
-                            </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>Vida útil (h) — opcional</label>
+                            <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                className={inputCls}
+                                placeholder="Ex: 40"
+                                value={vidaUtil}
+                                onChange={(e) => setVidaUtil(e.target.value)}
+                            />
                         </div>
-
-                        {/* Opção para registrar código */}
-                        <div className="pt-1">
-                            <label className="flex items-center gap-2 text-xs text-[#E7E9ED] font-semibold cursor-pointer select-none">
-                                <input
-                                    type="checkbox"
-                                    checked={registrarCodigo}
-                                    onChange={(e) => setRegistrarCodigo(e.target.checked)}
-                                    className="w-4 h-4 rounded border-[#333844] bg-[#111318] text-kanban-amber focus:ring-0"
-                                />
-                                Registrar código / rastreio individual
-                            </label>
+                        <div>
+                            <label className={labelCls}>Alertar restando (h)</label>
+                            <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                className={inputCls}
+                                placeholder="Ex: 5"
+                                value={alertaHoras}
+                                onChange={(e) => setAlertaHoras(e.target.value)}
+                            />
                         </div>
-
-                        {registrarCodigo && (
-                            <div className="space-y-2.5 p-3 bg-[#111318]/80 border border-[#262A33] rounded-xl">
-                                <input
-                                    className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2 text-sm text-white focus:border-kanban-amber outline-none"
-                                    placeholder="Código / ID (Ex: T-104 / FR-009)"
-                                    value={codigo}
-                                    onChange={(e) => setCodigo(e.target.value)}
-                                />
-                                <input
-                                    className="w-full bg-[#111318] border border-[#333844] rounded-xl px-3 py-2 text-sm text-white focus:border-kanban-amber outline-none"
-                                    placeholder="Observação / motivo do rastreio (opcional)"
-                                    value={motivoCodigo}
-                                    onChange={(e) => setMotivoCodigo(e.target.value)}
-                                />
-                            </div>
-                        )}
-
-                        <Button type="submit" className="w-full">
-                            <Plus className="w-4 h-4 mr-2" /> Cadastrar Ferramenta
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-[#E7E9ED] font-medium cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={registrarCodigo}
+                            onChange={(e) => setRegistrarCodigo(e.target.checked)}
+                            className="w-3.5 h-3.5 rounded accent-[#D97D3D]"
+                        />
+                        Registrar código / rastreio individual
+                    </label>
+                    {registrarCodigo && (
+                        <div className="space-y-2 p-3 bg-[#111318] border border-[#262A33] rounded-[8px]">
+                            <input
+                                className={inputCls}
+                                placeholder="Código / ID (Ex: T-104 / FR-009)"
+                                value={codigo}
+                                onChange={(e) => setCodigo(e.target.value)}
+                            />
+                            <input
+                                className={inputCls}
+                                placeholder="Observação (opcional)"
+                                value={motivoCodigo}
+                                onChange={(e) => setMotivoCodigo(e.target.value)}
+                            />
+                        </div>
+                    )}
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => setModalSerializar(false)}>
+                            Cancelar
                         </Button>
-                    </form>
-                </section>
+                        <Button type="submit" variant="primary" size="sm" disabled={salvandoSerializacao}>
+                            <Plus className="w-3.5 h-3.5 mr-1 inline" />
+                            {salvandoSerializacao ? 'Iniciando controle...' : 'Iniciar controle (-1 estoque)'}
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
 
-                <section className="bg-[#181B22] border border-[#262A33] rounded-xl p-4">
-                    <h2 className="text-sm font-semibold text-white mb-1 flex items-center gap-2">
-                        <AlertTriangle className="text-[#C85558] w-4 h-4" />
-                        Registrar quebra
-                    </h2>
-                    <p className="text-xs text-[#565B68] mb-4">Registre incidentes diretos com máquina e operador para histórico da ferramentaria.</p>
-                    <form onSubmit={handleQuebra} className="space-y-3">
+            {/* MODAL: REGISTRAR QUEBRA */}
+            <Modal
+                isOpen={modalQuebra}
+                onClose={() => setModalQuebra(false)}
+                title="Registrar quebra de ferramenta"
+                maxWidth="max-w-md"
+            >
+                <form onSubmit={handleQuebra} className="space-y-3.5">
+                    <p className="text-xs text-[#7B808F]">
+                        Marca a ferramenta física como quebrada e grava a ocorrência no histórico da ferramentaria.
+                    </p>
+                    <div>
+                        <label className={labelCls}>Ferramenta *</label>
                         <AppSelect
-                            className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white"
+                            className={inputCls}
                             value={quebraId}
                             onChange={(e) => {
                                 const id = e.target.value;
@@ -498,230 +1322,225 @@ export default function Ferramental() {
                             }}
                             required
                         >
-                            <option value="">Selecione a ferramenta</option>
+                            <option value="">Selecione a ferramenta…</option>
                             {ferramental.filter((f) => f.status !== 'quebrado').map((f) => (
                                 <option key={f.id} value={f.id}>
                                     {f.nome}{f.codigo ? ` [${f.codigo}]` : ''} ({f.tipo})
                                 </option>
                             ))}
                         </AppSelect>
-                        <AppSelect
-                            className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white"
-                            value={quebraMaquina}
-                            onChange={(e) => setQuebraMaquina(e.target.value)}
-                            required
-                        >
-                            <option value="">Máquina</option>
-                            {maquinasDisponiveisAloc.map((m) => (
-                                <option key={m.id} value={m.id}>{m.nome}</option>
-                            ))}
-                        </AppSelect>
-                        <AppSelect
-                            className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white"
-                            value={quebraOperador}
-                            onChange={(e) => setQuebraOperador(e.target.value)}
-                            required
-                        >
-                            <option value="">Operador</option>
-                            {operadores.map((op) => (
-                                <option key={op.id} value={op.nome}>{op.nome}</option>
-                            ))}
-                        </AppSelect>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>Máquina *</label>
+                            <AppSelect
+                                className={inputCls}
+                                value={quebraMaquina}
+                                onChange={(e) => setQuebraMaquina(e.target.value)}
+                                required
+                            >
+                                <option value="">Máquina…</option>
+                                {maquinasDisponiveisAloc.map((m) => (
+                                    <option key={m.id} value={m.id}>{m.nome}</option>
+                                ))}
+                            </AppSelect>
+                        </div>
+                        <div>
+                            <label className={labelCls}>Operador *</label>
+                            <AppSelect
+                                className={inputCls}
+                                value={quebraOperador}
+                                onChange={(e) => setQuebraOperador(e.target.value)}
+                                required
+                            >
+                                <option value="">Operador…</option>
+                                {operadores.map((op) => (
+                                    <option key={op.id} value={op.nome}>{op.nome}</option>
+                                ))}
+                            </AppSelect>
+                        </div>
+                    </div>
+                    <div>
+                        <label className={labelCls}>Observação (opcional)</label>
                         <textarea
-                            className="w-full bg-[#111318] border border-[#333844] rounded-xl px-4 py-2.5 text-sm text-white min-h-[72px]"
-                            placeholder="Observação (ex: quebrou inserto no acabamento OP20)"
+                            className={`${inputCls} min-h-[70px]`}
+                            placeholder="Ex: quebrou inserto no acabamento OP20"
                             value={quebraObs}
                             onChange={(e) => setQuebraObs(e.target.value)}
                         />
-                        <Button type="submit" variant="danger" className="w-full">
-                            Registrar quebra
-                        </Button>
-                    </form>
-                </section>
-            </div>
-
-            <section className="bg-[#181B22] border border-[#262A33] rounded-xl p-4 space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div>
-                        <h2 className="text-sm font-semibold text-white">Inventário ({ferramentalFiltrado.length}/{ferramental.length})</h2>
-                        <span className="text-xs text-[#565B68]">Clique no card para alocar em máquina, devolver, reafiar ou editar</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex bg-[#111318] p-1 rounded-lg border border-[#262A33] text-xs font-bold gap-1">
-                            {[
-                                { id: 'TODOS', label: 'Todas' },
-                                { id: 'disponivel', label: 'Disponível' },
-                                { id: 'em_uso', label: 'Em uso' },
-                                { id: 'alerta', label: 'Alerta' },
-                                { id: 'quebrado', label: 'Quebrado' },
-                            ].map((t) => (
-                                <button
-                                    key={t.id}
-                                    type="button"
-                                    onClick={() => setStatusFiltro(t.id)}
-                                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                                        statusFiltro === t.id ? 'bg-[#1F232B] text-white' : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                                    }`}
-                                >
-                                    {t.label}
-                                </button>
-                            ))}
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => setModalQuebra(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" variant="danger" size="sm" disabled={salvandoQuebra}>
+                            {salvandoQuebra ? 'Salvando...' : 'Confirmar quebra'}
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* MODAL: ADICIONAR FERRAMENTA (ESTOQUE + OPÇÃO DE CONTROLAR VIDA ÚTIL) */}
+            <Modal
+                isOpen={modalNovoSku}
+                onClose={() => setModalNovoSku(false)}
+                title="Adicionar ferramenta"
+                maxWidth="max-w-lg"
+            >
+                <form onSubmit={handleAddSku} className="space-y-3.5">
+                    <p className="text-xs text-[#7B808F]">
+                        Cadastre insertos, pastilhas, brocas ou fresas no estoque. Para ferramentas especiais, ative o controle de vida útil abaixo.
+                    </p>
+                    <div>
+                        <label className={labelCls}>Nome da ferramenta *</label>
+                        <input
+                            className={inputCls}
+                            placeholder="Ex: Inserto APMT 1604 ou Fresa Topo Ø10mm Metal Duro"
+                            value={novoSkuNome}
+                            onChange={(e) => setNovoSkuNome(e.target.value)}
+                            required
+                            autoFocus
+                        />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5">
+                        <div>
+                            <label className={labelCls}>Setor</label>
+                            <AppSelect className={inputCls} value={novoSkuSetor} onChange={(e) => setNovoSkuSetor(e.target.value)}>
+                                <option value="CNC">CNC</option>
+                                <option value="TORNO">Torno</option>
+                                <option value="CONVENCIONAL">Convencional</option>
+                            </AppSelect>
                         </div>
-                        <div className="relative">
-                            <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <div>
+                            <label className={labelCls}>Qtd inicial</label>
                             <input
-                                type="search"
-                                value={busca}
-                                onChange={(e) => setBusca(e.target.value)}
-                                placeholder="Buscar nome ou código…"
-                                className="pl-8 pr-3 py-1.5 bg-[#111318] border border-[#262A33] rounded-lg text-xs text-[#E7E9ED] placeholder-[#565B68]"
+                                type="number"
+                                min="0"
+                                step="1"
+                                className={`${inputCls} font-mono`}
+                                value={novoSkuQtd}
+                                onChange={(e) => setNovoSkuQtd(e.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Alerta mín.</label>
+                            <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                className={`${inputCls} font-mono`}
+                                value={novoSkuMin}
+                                onChange={(e) => setNovoSkuMin(e.target.value)}
                             />
                         </div>
                     </div>
-                </div>
-
-                {ferramentalFiltrado.length === 0 ? (
-                    <p className="text-[#565B68] text-sm text-center py-6 border border-dashed border-[#333844] rounded-xl">
-                        Nenhuma ferramenta neste filtro.
-                    </p>
-                ) : (
-                    <div className="grid md:grid-cols-2 gap-4">
-                        {ferramentalFiltrado.map((f) => {
-                            const statusInfo = STATUS_FERRAMENTAL[f.status] || STATUS_FERRAMENTAL.disponivel;
-                            const pct = pctVida(f);
-                            const emAlerta = emAlertaVida(f);
-                            const sku = estoque.find((i) => i.id === (f.estoque_item_id || f.estoqueItemId));
-                            const maq = f.maquina_id ? maquinas.find((m) => m.id === f.maquina_id) : null;
-                            return (
-                                <div
-                                    key={f.id}
-                                    onClick={() => abrirDetalhes(f)}
-                                    className={`bg-[#111318]/80 border rounded-xl p-4 flex flex-col gap-3 cursor-pointer transition-all hover:bg-[#181B22]/70 group shadow-sm hover:shadow-md ${
-                                        emAlerta ? 'border-[#C99A4A]/60' : 'border-[#262A33] hover:border-kanban-amber/60'
-                                    }`}
-                                >
-                                    <div className="flex justify-between items-start gap-2">
-                                        <div className="min-w-0">
-                                            <div className="font-medium text-sm text-white group-hover:text-kanban-amber transition-colors flex flex-wrap items-center gap-2">
-                                                <span>{f.nome}</span>
-                                                {f.codigo && (
-                                                    <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-kanban-amber/20 text-kanban-amber border border-kanban-amber/30">
-                                                        {f.codigo}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className="text-xs text-[#565B68] mt-0.5 flex flex-wrap items-center gap-2">
-                                                <span>{f.tipo}</span>
-                                                {f.setor && (
-                                                    <span className="px-1.5 py-0.5 rounded bg-[#181B22] border border-[#262A33] text-[10px] text-[#9DA2AE]">
-                                                        {labelSetorEstoque(f.setor)}
-                                                    </span>
-                                                )}
-                                                {sku ? (
-                                                    <span className="text-[#4A9D74]">· SKU {sku.nome}</span>
-                                                ) : (
-                                                    <span className="text-[#C99A4A]">· sem SKU</span>
-                                                )}
-                                                {maq && (
-                                                    <span className="text-[#E7E9ED] font-semibold flex items-center gap-1">
-                                                        · <Cpu className="w-3 h-3 text-[#4A9D74]" /> {maq.nome}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            {!sku && (
-                                                <AppSelect
-                                                    className="mt-2 w-full bg-[#111318] border border-[#333844] rounded-lg px-2 py-1.5 text-[11px] text-white"
-                                                    defaultValue=""
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    onChange={async (e) => {
-                                                        e.stopPropagation();
-                                                        if (!e.target.value) return;
-                                                        try {
-                                                            await vincularFerramentalAoSku(f.id, e.target.value);
-                                                        } catch (err) {
-                                                            notificarApp(err.message || 'Não foi possível vincular o SKU.');
-                                                        }
-                                                    }}
-                                                >
-                                                    <option value="">Vincular SKU de usinagem (sem baixar)</option>
-                                                    {skusFerramental.map((i) => (
-                                                        <option key={i.id} value={i.id}>{i.nome} · {labelSetorEstoque(i.setor)}</option>
-                                                    ))}
-                                                </AppSelect>
-                                            )}
-                                            {f.observacao ? (
-                                                <div className="text-xs text-[#7B808F] bg-[#181B22]/80 p-2 rounded-lg mt-2 border border-[#262A33]">
-                                                    {f.observacao}
-                                                </div>
-                                            ) : null}
-                                        </div>
-                                        {isAdmin && (
-                                            <button
-                                                type="button"
-                                                onClick={(e) => abrirExclusao(f, e)}
-                                                className="text-[#565B68] hover:text-[#C85558] p-1 cursor-pointer shrink-0"
-                                                title="Remover ferramenta (somente Gestor)"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center justify-between pt-1">
-                                        <div className={`text-xs font-bold uppercase tracking-wider ${statusInfo.color}`}>
-                                            {statusInfo.label}{emAlerta ? ' · ALERTA VIDA ÚTIL' : ''}
-                                        </div>
-                                        <span className="text-[11px] text-[#565B68] group-hover:text-[#E7E9ED] transition-colors flex items-center gap-1 font-semibold">
-                                            <Info className="w-3.5 h-3.5" /> Gerenciar
-                                        </span>
-                                    </div>
-                                    {Number(f.vida_util_horas || 0) > 0 && (
-                                        <div>
-                                            <div className="flex justify-between text-[10px] text-[#565B68] mb-1">
-                                                <span>{formatarHoras(f.horas_usadas)} usadas</span>
-                                                <span>{formatarHoras(f.vida_util_horas)} total</span>
-                                            </div>
-                                            <div className="h-1.5 bg-[#1F232B] rounded-full overflow-hidden">
-                                                <div
-                                                    className={`h-full rounded-full ${pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-kanban-amber' : 'bg-kanban-teal'}`}
-                                                    style={{ width: `${pct}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className={labelCls}>Especificação (opcional)</label>
+                            <input
+                                className={inputCls}
+                                placeholder="Ex: 4 cortes · haste Ø10"
+                                value={novoSkuEsp}
+                                onChange={(e) => setNovoSkuEsp(e.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <label className={labelCls}>Custo unitário R$ (opcional)</label>
+                            <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                className={`${inputCls} font-mono`}
+                                placeholder="0,00"
+                                value={novoSkuCusto}
+                                onChange={(e) => setNovoSkuCusto(e.target.value)}
+                            />
+                        </div>
                     </div>
-                )}
-            </section>
 
-            {historicoFerramental.length > 0 && (
-                <section className="bg-[#181B22] border border-[#262A33] rounded-xl p-4">
-                    <h2 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                        <History className="w-5 h-5 text-kanban-violet" />
-                        Histórico recente de ferramentas
-                    </h2>
-                    <div className="space-y-2">
-                        {historicoFerramental.slice(0, 12).map((h) => {
-                            const ev = EVENTO_STYLE[h.evento] || { label: h.evento, cls: 'text-[#C85558]' };
-                            const nomeFerr = h.ferramental_nome || nomeFerramentaPorId.get(h.ferramental_id) || 'Ferramenta removida';
-                            return (
-                                <div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm border-b border-[#262A33]/60 pb-2">
-                                    <span className={`font-bold uppercase text-xs ${ev.cls}`}>{ev.label}</span>
-                                    <span className="font-semibold text-white">{nomeFerr}</span>
-                                    <span className="text-[#7B808F] text-xs">{formatarDataBR(h.created_at)}</span>
-                                    {h.maquina_nome && <span className="text-[#E7E9ED] text-xs">· {h.maquina_nome}</span>}
-                                    {h.operador_nome && <span className="text-[#565B68] text-xs">· {h.operador_nome}</span>}
-                                    {Number(h.horas_no_evento || 0) > 0 && (
-                                        <span className="text-[#D97D3D] text-xs font-mono">· {formatarHoras(h.horas_no_evento)}</span>
-                                    )}
-                                    {h.observacao && <span className="text-[#565B68] w-full text-xs">{h.observacao}</span>}
+                    {/* Opção: Controlar vida útil em horas (ferramenta especial) */}
+                    <div className={`rounded-[8px] border p-3 transition-colors ${
+                        controlarVidaNovoSku
+                            ? 'border-kanban-amber/45 bg-[rgba(217,125,61,0.06)]'
+                            : 'border-[#262A33] bg-[#111318]'
+                    }`}>
+                        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={controlarVidaNovoSku}
+                                onChange={(e) => setControlarVidaNovoSku(e.target.checked)}
+                                className="mt-0.5 w-3.5 h-3.5 rounded accent-[#D97D3D]"
+                            />
+                            <div>
+                                <div className="text-xs font-semibold text-[#E7E9ED]">
+                                    Controlar vida útil em horas (ferramenta especial)
                                 </div>
-                            );
-                        })}
+                                <div className="text-[11px] text-[#7B808F] mt-0.5">
+                                    Indicado para fresas inteiriças, brocas especiais e machos. Retira 1 un. do saldo inicial para acompanhar horas de corte, máquina e reafiação.
+                                </div>
+                            </div>
+                        </label>
+
+                        {controlarVidaNovoSku && (
+                            <div className="mt-3 pt-3 border-t border-[#262A33] space-y-2.5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className={labelCls}>Tipo</label>
+                                        <AppSelect className={inputCls} value={novoSkuTipo} onChange={(e) => setNovoSkuTipo(e.target.value)}>
+                                            {TIPOS_FERRAMENTAL.map((t) => <option key={t} value={t}>{t}</option>)}
+                                        </AppSelect>
+                                    </div>
+                                    <div>
+                                        <label className={labelCls}>Código individual (opcional)</label>
+                                        <input
+                                            className={inputCls}
+                                            placeholder="Ex: FR-001"
+                                            value={novoSkuCodigo}
+                                            onChange={(e) => setNovoSkuCodigo(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className={labelCls}>Vida útil (h) — opcional</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.5"
+                                            className={`${inputCls} font-mono`}
+                                            placeholder="Ex: 40"
+                                            value={novoSkuVida}
+                                            onChange={(e) => setNovoSkuVida(e.target.value)}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelCls}>Alertar restando (h)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.5"
+                                            className={`${inputCls} font-mono`}
+                                            placeholder="Ex: 5"
+                                            value={novoSkuAlertaVida}
+                                            onChange={(e) => setNovoSkuAlertaVida(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </div>
-                </section>
-            )}
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => setModalNovoSku(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="submit" variant="primary" size="sm" disabled={salvandoSku}>
+                            <Plus className="w-3.5 h-3.5 mr-1 inline" />
+                            {salvandoSku ? 'Salvando...' : 'Adicionar ferramenta'}
+                        </Button>
+                    </div>
+                </form>
+            </Modal>
 
             {/* MODAL DE DETALHES + CICLO DE VIDA DA FERRAMENTA */}
             <Modal
@@ -732,7 +1551,6 @@ export default function Ferramental() {
             >
                 {selectedTool && (
                     <div className="space-y-4">
-                        {/* Cabeçalho + Ações Rápidas de Ciclo */}
                         <div className="bg-[#181B22] border border-[#262A33] p-4 rounded-xl space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-xs font-bold text-[#7B808F] uppercase tracking-wider">
@@ -749,7 +1567,30 @@ export default function Ferramental() {
                                 </span>
                             </div>
 
-                            {/* Botões de ação de ciclo de vida */}
+                            {!(selectedTool.estoque_item_id || selectedTool.estoqueItemId) && skusFerramental.length > 0 && (
+                                <div className="pt-1">
+                                    <label className={labelCls}>Vincular a um item do estoque (sem baixar saldo)</label>
+                                    <AppSelect
+                                        className={inputCls}
+                                        defaultValue=""
+                                        onChange={async (e) => {
+                                            if (!e.target.value) return;
+                                            try {
+                                                await vincularFerramentalAoSku(selectedTool.id, e.target.value);
+                                                notificarApp('Ferramenta vinculada ao estoque.', 'sucesso');
+                                            } catch (err) {
+                                                notificarApp(err.message || 'Não foi possível vincular ao estoque.');
+                                            }
+                                        }}
+                                    >
+                                        <option value="">Selecione o item do estoque…</option>
+                                        {skusFerramental.map((i) => (
+                                            <option key={i.id} value={i.id}>{i.nome} · {labelSetorEstoque(i.setor)}</option>
+                                        ))}
+                                    </AppSelect>
+                                </div>
+                            )}
+
                             <div className="flex flex-wrap gap-2 pt-1">
                                 {selectedTool.status === 'disponivel' && (
                                     <button
@@ -777,6 +1618,19 @@ export default function Ferramental() {
                                 >
                                     <RotateCcw className="w-3.5 h-3.5" /> {selectedTool.status === 'quebrado' ? 'Reafiar / recuperar' : 'Reafiar (zerar horas)'}
                                 </button>
+                                {selectedTool.status !== 'quebrado' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const tool = selectedTool;
+                                            setSelectedToolId(null);
+                                            abrirModalQuebra(tool);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[rgba(200,85,88,0.12)] text-[#C85558] border border-[#C85558]/40 hover:bg-[rgba(200,85,88,0.2)] cursor-pointer"
+                                    >
+                                        <AlertTriangle className="w-3.5 h-3.5" /> Registrar quebra
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => setModoAcao(modoAcao === 'editar' ? null : 'editar')}
@@ -786,7 +1640,6 @@ export default function Ferramental() {
                                 </button>
                             </div>
 
-                            {/* Form inline: Alocar na máquina */}
                             {modoAcao === 'alocar' && (
                                 <form onSubmit={handleAlocar} className="pt-3 border-t border-[#262A33] space-y-2.5">
                                     <p className="text-xs font-semibold text-[#4A9D74]">Alocar em máquina (passa a somar horas de corte)</p>
@@ -795,7 +1648,7 @@ export default function Ferramental() {
                                             value={alocarMaqId}
                                             onChange={(e) => setAlocarMaqId(e.target.value)}
                                             required
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
+                                            className={inputCls}
                                         >
                                             <option value="">Máquina...</option>
                                             {maquinasDisponiveisAloc.map((m) => (
@@ -805,7 +1658,7 @@ export default function Ferramental() {
                                         <AppSelect
                                             value={alocarOp}
                                             onChange={(e) => setAlocarOp(e.target.value)}
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
+                                            className={inputCls}
                                         >
                                             <option value="">Operador (opcional)</option>
                                             {operadores.map((o) => (
@@ -822,7 +1675,6 @@ export default function Ferramental() {
                                 </form>
                             )}
 
-                            {/* Form inline: Reafiar */}
                             {modoAcao === 'reafiar' && (
                                 <form onSubmit={handleReafiar} className="pt-3 border-t border-[#262A33] space-y-2.5">
                                     <p className="text-xs font-semibold text-kanban-amber">Registrar reafiação (zera horas usadas e libera ferramenta)</p>
@@ -834,12 +1686,12 @@ export default function Ferramental() {
                                             value={reafiarVida}
                                             onChange={(e) => setReafiarVida(e.target.value)}
                                             placeholder="Nova vida útil (h) opcional"
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
+                                            className={inputCls}
                                         />
                                         <AppSelect
                                             value={reafiarOp}
                                             onChange={(e) => setReafiarOp(e.target.value)}
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
+                                            className={inputCls}
                                         >
                                             <option value="">Responsável (opcional)</option>
                                             {operadores.map((o) => (
@@ -852,7 +1704,7 @@ export default function Ferramental() {
                                         value={reafiarObs}
                                         onChange={(e) => setReafiarObs(e.target.value)}
                                         placeholder="Observação (ex: 1ª reafiação externa)"
-                                        className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
+                                        className={inputCls}
                                     />
                                     <div className="flex justify-end gap-2">
                                         <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
@@ -863,57 +1715,17 @@ export default function Ferramental() {
                                 </form>
                             )}
 
-                            {/* Form inline: Editar */}
                             {modoAcao === 'editar' && (
                                 <form onSubmit={handleSalvarEdicao} className="pt-3 border-t border-[#262A33] space-y-2.5">
                                     <div className="grid grid-cols-2 gap-2.5">
-                                        <input
-                                            type="text"
-                                            value={editNome}
-                                            onChange={(e) => setEditNome(e.target.value)}
-                                            required
-                                            placeholder="Nome"
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
-                                        />
-                                        <AppSelect
-                                            value={editTipo}
-                                            onChange={(e) => setEditTipo(e.target.value)}
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
-                                        >
+                                        <input type="text" value={editNome} onChange={(e) => setEditNome(e.target.value)} required placeholder="Nome" className={inputCls} />
+                                        <AppSelect value={editTipo} onChange={(e) => setEditTipo(e.target.value)} className={inputCls}>
                                             {TIPOS_FERRAMENTAL.map((t) => <option key={t} value={t}>{t}</option>)}
                                         </AppSelect>
-                                        <input
-                                            type="text"
-                                            value={editCodigo}
-                                            onChange={(e) => setEditCodigo(e.target.value)}
-                                            placeholder="Código / ID"
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
-                                        />
-                                        <input
-                                            type="text"
-                                            value={editObs}
-                                            onChange={(e) => setEditObs(e.target.value)}
-                                            placeholder="Observação"
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
-                                        />
-                                        <input
-                                            type="number"
-                                            step="0.1"
-                                            min="0"
-                                            value={editVida}
-                                            onChange={(e) => setEditVida(e.target.value)}
-                                            placeholder="Vida útil (h)"
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
-                                        />
-                                        <input
-                                            type="number"
-                                            step="0.1"
-                                            min="0"
-                                            value={editAlerta}
-                                            onChange={(e) => setEditAlerta(e.target.value)}
-                                            placeholder="Alerta restando (h)"
-                                            className="w-full bg-[#111318] border border-[#333844] rounded-lg px-3 py-2 text-xs text-white"
-                                        />
+                                        <input type="text" value={editCodigo} onChange={(e) => setEditCodigo(e.target.value)} placeholder="Código / ID" className={inputCls} />
+                                        <input type="text" value={editObs} onChange={(e) => setEditObs(e.target.value)} placeholder="Observação" className={inputCls} />
+                                        <input type="number" step="0.1" min="0" value={editVida} onChange={(e) => setEditVida(e.target.value)} placeholder="Vida útil (h)" className={inputCls} />
+                                        <input type="number" step="0.1" min="0" value={editAlerta} onChange={(e) => setEditAlerta(e.target.value)} placeholder="Alerta restando (h)" className={inputCls} />
                                     </div>
                                     <div className="flex justify-end gap-2">
                                         <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
@@ -925,19 +1737,16 @@ export default function Ferramental() {
                             )}
                         </div>
 
-                        {/* Localização Atual e Operação em Andamento */}
                         <div className="bg-[#181B22]/80 border border-[#262A33] p-4 rounded-xl space-y-2.5">
                             <h3 className="text-xs font-semibold text-[#7B808F] uppercase tracking-widest flex items-center gap-2">
                                 <MapPin className="w-4 h-4 text-[#4A9D74]" />
                                 Localização e O.S. Atual
                             </h3>
-
                             <div className="flex items-center gap-2 text-sm text-[#E7E9ED]">
                                 <Cpu className="w-4 h-4 text-[#7B808F]" />
                                 <span className="text-[#7B808F]">Máquina Alocada:</span>
                                 <strong className="text-white">{maquinaAlocada?.nome || 'Ferramentaria / Disponível'}</strong>
                             </div>
-
                             {osAtivaNaMaquina ? (
                                 <div className="bg-[#111318] p-3 rounded-lg border border-[#262A33] space-y-1">
                                     <div className="flex justify-between text-xs text-[#7B808F]">
@@ -954,13 +1763,10 @@ export default function Ferramental() {
                                     )}
                                 </div>
                             ) : (
-                                <p className="text-xs text-[#565B68] italic">
-                                    Nenhuma O.S. ativa nesta máquina no momento.
-                                </p>
+                                <p className="text-xs text-[#565B68] italic">Nenhuma O.S. ativa nesta máquina no momento.</p>
                             )}
                         </div>
 
-                        {/* Vida Útil */}
                         {Number(selectedTool.vida_util_horas || 0) > 0 && (
                             <div className="bg-[#181B22]/80 border border-[#262A33] p-4 rounded-xl space-y-2">
                                 <h3 className="text-xs font-semibold text-[#7B808F] uppercase tracking-widest flex items-center gap-2">
@@ -973,20 +1779,18 @@ export default function Ferramental() {
                                 </div>
                                 <div className="h-2 bg-[#111318] rounded-full overflow-hidden border border-[#262A33]">
                                     <div
-                                        className={`h-full rounded-full ${pctVida(selectedTool) >= 90 ? 'bg-red-500' : pctVida(selectedTool) >= 70 ? 'bg-kanban-amber' : 'bg-kanban-teal'}`}
+                                        className={`h-full rounded-full ${pctVida(selectedTool) >= 90 ? 'bg-[#C85558]' : pctVida(selectedTool) >= 70 ? 'bg-kanban-amber' : 'bg-[#4A9D74]'}`}
                                         style={{ width: `${pctVida(selectedTool)}%` }}
                                     />
                                 </div>
                             </div>
                         )}
 
-                        {/* Ocorrências e Histórico */}
                         <div className="bg-[#181B22]/80 border border-[#262A33] p-4 rounded-xl space-y-2.5">
                             <h3 className="text-xs font-semibold text-[#7B808F] uppercase tracking-widest flex items-center gap-2">
                                 <History className="w-4 h-4 text-kanban-violet" />
                                 Histórico da Ferramenta
                             </h3>
-
                             {historicoDaFerramenta.length === 0 ? (
                                 <p className="text-xs text-[#565B68] italic">Nenhum evento registrado para esta ferramenta.</p>
                             ) : (
@@ -1007,9 +1811,7 @@ export default function Ferramental() {
                                                     )}
                                                 </div>
                                                 {h.observacao && (
-                                                    <div className="text-[#7B808F] italic text-[11px]">
-                                                        &quot;{h.observacao}&quot;
-                                                    </div>
+                                                    <div className="text-[#7B808F] italic text-[11px]">&quot;{h.observacao}&quot;</div>
                                                 )}
                                             </div>
                                         );
@@ -1021,7 +1823,7 @@ export default function Ferramental() {
                 )}
             </Modal>
 
-            {/* MODAL CONFIRMAR EXCLUSÃO DE FERRAMENTA */}
+            {/* MODAL CONFIRMAR EXCLUSÃO DE PEÇA FÍSICA */}
             <Modal
                 isOpen={!!toolParaDeletar}
                 onClose={() => setToolParaDeletar(null)}
@@ -1034,7 +1836,6 @@ export default function Ferramental() {
                         <p className="text-sm text-[#E7E9ED]">
                             Deseja remover <strong className="text-white">{toolParaDeletar.nome}</strong> do inventário de ferramental?
                         </p>
-
                         {toolParaDeletar.estoque_item_id && toolParaDeletar.status !== 'quebrado' && (
                             <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#111318] border border-[#262A33] text-xs text-[#E7E9ED] cursor-pointer">
                                 <input
@@ -1053,18 +1854,37 @@ export default function Ferramental() {
                                 Ferramenta marcada como quebrada não pode voltar para o saldo bom do estoque.
                             </p>
                         )}
-
                         <div className="flex justify-end gap-2 pt-1">
-                            <Button type="button" variant="secondary" onClick={() => setToolParaDeletar(null)}>
+                            <Button type="button" variant="secondary" size="sm" onClick={() => setToolParaDeletar(null)}>
                                 Cancelar
                             </Button>
-                            <Button type="button" variant="danger" onClick={handleConfirmDeleteTool}>
+                            <Button type="button" variant="danger" size="sm" onClick={handleConfirmDeleteTool}>
                                 Remover
                             </Button>
                         </div>
                     </div>
                 )}
             </Modal>
+
+            {/* MODAIS REUTILIZADOS PARA SKUs DE FERRAMENTAS */}
+            <MovimentarEstoqueModal
+                isOpen={!!movModal}
+                onClose={() => setMovModal(null)}
+                item={movModal?.item || null}
+                tipoInicial={movModal?.tipo || 'entrada'}
+            />
+            <EditEstoqueModal
+                isOpen={!!editSkuItem}
+                onClose={() => setEditSkuItem(null)}
+                item={editSkuItem}
+            />
+            <ConfirmDeleteEstoqueModal
+                isOpen={!!deleteSkuItem}
+                onClose={() => setDeleteSkuItem(null)}
+                onConfirm={handleConfirmDeleteSku}
+                itemName={deleteSkuItem?.nome || ''}
+                saldoTexto={deleteSkuItem ? `${formatarQtdEstoque(qtdEstoque(deleteSkuItem), unidadeEstoque(deleteSkuItem))} ${unidadeEstoque(deleteSkuItem)}` : ''}
+            />
         </div>
     );
 }

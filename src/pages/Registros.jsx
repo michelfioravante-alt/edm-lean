@@ -35,6 +35,7 @@ export default function Registros() {
     const role = useAuthStore((s) => s.role);
     const activeSector = useAppStore((s) => s.activeSector);
     const [searchTerm, setSearchTerm] = useState('');
+    const [statusFilter, setStatusFilter] = useState('todas'); // 'todas' | 'ativas' | 'concluidas' | 'pausadas' | 'canceladas'
     const [selectedOs, setSelectedOs] = useState(null);
     const [showFilters, setShowFilters] = useState(false);
     const [operadorFilter, setOperadorFilter] = useState('');
@@ -117,11 +118,33 @@ export default function Registros() {
     const operadoresUnicos = useMemo(() =>
         [...new Set(osDoPerfil.map(os => os.operador_atual).filter(Boolean))], [osDoPerfil]);
 
-    const hasActiveFilters = operadorFilter || maquinaFilter || mesFilter || searchTerm;
+    const hasActiveFilters = operadorFilter || maquinaFilter || mesFilter || searchTerm || statusFilter !== 'todas';
+
+    // Contagens por status (sobre a base do perfil)
+    const contagensStatus = useMemo(() => {
+        let ativas = 0;
+        let concluidas = 0;
+        let pausadas = 0;
+        let canceladas = 0;
+        osDoPerfil.forEach((os) => {
+            if (os.statusLocal === 'Excluído') canceladas += 1;
+            else if (os.statusLocal === 'Concluído') concluidas += 1;
+            else {
+                ativas += 1;
+                if (os.is_pausado) pausadas += 1;
+            }
+        });
+        return { todas: osDoPerfil.length, ativas, concluidas, pausadas, canceladas };
+    }, [osDoPerfil]);
 
     // Filtra
     const filteredOS = useMemo(() => {
         const result = osDoPerfil.filter(os => {
+            if (statusFilter === 'ativas' && (os.statusLocal === 'Excluído' || os.statusLocal === 'Concluído')) return false;
+            if (statusFilter === 'concluidas' && os.statusLocal !== 'Concluído') return false;
+            if (statusFilter === 'pausadas' && !os.is_pausado) return false;
+            if (statusFilter === 'canceladas' && os.statusLocal !== 'Excluído') return false;
+
             const maquina = os.maquina_nome || '';
             const operador = os.operador_atual || '';
             const codigo = os.codigo_peca || '';
@@ -145,7 +168,7 @@ export default function Registros() {
             new Date(b.created_at || 0) - new Date(a.created_at || 0)
         );
         return result;
-    }, [osDoPerfil, searchTerm, operadorFilter, maquinaFilter, mesFilter]);
+    }, [osDoPerfil, statusFilter, searchTerm, operadorFilter, maquinaFilter, mesFilter]);
 
     // Paginação
     const totalPages = Math.max(1, Math.ceil(filteredOS.length / PAGE_SIZE));
@@ -163,6 +186,7 @@ export default function Registros() {
         setMaquinaFilter('');
         setMesFilter('');
         setSearchTerm('');
+        setStatusFilter('todas');
         setPage(1);
     };
 
@@ -177,7 +201,7 @@ export default function Registros() {
         setRepetirOs(null);
     };
 
-    const selectClasses = "w-full bg-[#111318] border border-[#262A33] text-[#E7E9ED] text-sm font-medium rounded-lg focus:ring-kanban-amber focus:border-kanban-amber p-2.5 [color-scheme:dark]";
+    const selectClasses = "w-full bg-[#111318] border border-[#262A33] text-[#E7E9ED] text-xs font-medium rounded-[7px] focus:border-[#D97D3D] outline-none px-2.5 py-1.5 [color-scheme:dark]";
 
     const getStatusBadge = (os) => {
         const status = os.statusLocal;
@@ -185,226 +209,233 @@ export default function Registros() {
         const resultadoAfericao = os.resultado_afericao;
 
         if (status === 'Excluído')
-            return <span className="px-2 py-0.5 rounded bg-[rgba(200,85,88,0.12)] text-[#C85558] text-[10px] font-semibold border border-[#C85558]/30 w-max">Cancelado</span>;
+            return <span className="px-2 py-0.5 rounded bg-[rgba(200,85,88,0.12)] text-[#C85558] text-[10.5px] font-semibold border border-[#C85558]/30 w-max">Cancelado</span>;
         if (isPausado)
-            return <span className="px-2 py-0.5 rounded bg-[#C85558]/20 text-[#C85558] text-[10px] font-semibold border border-kanban-red/30 flex items-center gap-1 w-max"><PauseCircle className="w-3 h-3" /> Pausado</span>;
+            return <span className="px-2 py-0.5 rounded bg-[rgba(200,85,88,0.12)] text-[#C85558] text-[10.5px] font-semibold border border-[#C85558]/35 inline-flex items-center gap-1 w-max"><PauseCircle className="w-3 h-3" /> Pausado</span>;
         if (status === 'Concluído') {
             const isAprovada = resultadoAfericao === 'Aprovada';
             return (
-                <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border flex items-center gap-1 w-max ${isAprovada ? 'bg-kanban-green/20 text-kanban-green border-kanban-green/30' : 'bg-[rgba(200,85,88,0.12)] text-[#C85558] border-[#C85558]/30'}`}>
-                    <CheckCircle2 className="w-3 h-3" /> {status} ({resultadoAfericao || 'N/A'})
+                <span className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border inline-flex items-center gap-1 w-max ${isAprovada ? 'bg-kanban-green/15 text-kanban-green border-kanban-green/35' : 'bg-[rgba(200,85,88,0.12)] text-[#C85558] border-[#C85558]/35'}`}>
+                    <CheckCircle2 className="w-3 h-3" /> {status}{resultadoAfericao ? ` (${resultadoAfericao})` : ''}
                 </span>
             );
         }
         if (status === 'A fazer')
-            return <span className="px-2 py-1 rounded bg-[#1F232B] text-[#E7E9ED] text-xs font-medium border border-[#333844] w-max">{status}</span>;
-        return <span className="px-2 py-0.5 rounded bg-kanban-cyan/20 text-[#4A9D74] text-[10px] font-semibold border border-kanban-cyan/30 flex items-center gap-1 w-max"><PlayCircle className="w-3 h-3" /> {status}</span>;
+            return <span className="px-2 py-0.5 rounded bg-[#1F232B] text-[#9DA2AE] text-[10.5px] font-semibold border border-[#333844] w-max">{status}</span>;
+        return <span className="px-2 py-0.5 rounded bg-[rgba(74,157,116,0.12)] text-[#4A9D74] text-[10.5px] font-semibold border border-[#4A9D74]/35 inline-flex items-center gap-1 w-max"><PlayCircle className="w-3 h-3" /> {status}</span>;
     };
 
+    const FILTROS_STATUS = [
+        { id: 'todas', label: 'Todas' },
+        { id: 'ativas', label: 'Em andamento' },
+        { id: 'concluidas', label: 'Concluídas' },
+        { id: 'pausadas', label: 'Pausadas' },
+        { id: 'canceladas', label: 'Canceladas' },
+    ];
+
+    const temFiltrosAvancados = Boolean(operadorFilter || maquinaFilter || mesFilter);
+
     return (
-        <div className="w-full space-y-6 pb-10">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-[#181B22] p-4 rounded-xl border border-[#262A33]">
-                <div className="flex items-center gap-3">
-                    <div className="p-2 bg-kanban-amber/10 rounded-lg border border-kanban-amber/30">
-                        <History className="w-5 h-5 text-kanban-amber" />
-                    </div>
-                    <div>
-                        <h2 className="text-xl font-semibold text-white">Histórico de O.S.</h2>
-                        <p className="text-xs text-[#7B808F] mt-0.5">
-                            {role === 'admin'
-                                ? 'Todas as O.S. da fábrica (ativas, concluídas e canceladas).'
-                                : `Somente o setor ${activeSector === 'EDM_FIO' ? 'eletrofio' : activeSector === 'CONVENCIONAL' ? 'convencional' : 'CNC'}. O histórico completo fica com o gestor.`}
-                        </p>
-                    </div>
+        <div className="flex flex-col gap-4 pb-10">
+            {/* Header no mesmo padrão de Ordens de Serviço */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+                <div>
+                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Histórico de O.S.</h1>
+                    <p className="text-xs text-[#7B808F] mt-1">
+                        {role === 'admin'
+                            ? 'Todas as O.S. da fábrica (ativas, concluídas e canceladas).'
+                            : `Somente o setor ${activeSector === 'EDM_FIO' ? 'eletrofio' : activeSector === 'CONVENCIONAL' ? 'convencional' : 'CNC'}. O histórico completo fica com o gestor.`}
+                    </p>
+                </div>
+                <div className="text-xs font-mono text-[#7B808F] flex items-center gap-2">
+                    {loadingExcluidos && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>{filteredOS.length} registro{filteredOS.length !== 1 ? 's' : ''}</span>
+                    {filteredOS.length > PAGE_SIZE && (
+                        <span className="text-[#565B68]">· pág. {currentPage}/{totalPages}</span>
+                    )}
                 </div>
             </div>
 
-            {/* Barra de Ferramentas */}
-            <div className="flex bg-[#181B22] border border-[#262A33] rounded-xl p-4 mb-4 gap-4">
-                <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#565B68]" />
-                    <input
-                        type="text"
-                        placeholder="Buscar por Peça, Cliente, Molde ou Máquina..."
-                        value={searchTerm}
-                        onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
-                        className="w-full bg-[#111318] border border-[#262A33] text-[#E7E9ED] text-sm rounded-lg focus:ring-kanban-amber focus:border-kanban-amber block pl-10 p-2.5 placeholder-[#565B68]"
-                    />
+            {/* Filtros de status + busca (padrão Ordens de Serviço) */}
+            <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                    {FILTROS_STATUS.map((f) => {
+                        const count = contagensStatus[f.id] ?? 0;
+                        const ativo = statusFilter === f.id;
+                        return (
+                            <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => { setStatusFilter(f.id); setPage(1); }}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer transition-colors ${
+                                    ativo
+                                        ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
+                                        : 'border-[#262A33] text-[#7B808F] bg-[#181B22] hover:text-[#E7E9ED]'
+                                }`}
+                            >
+                                <span>{f.label}</span>
+                                <span className={`font-mono text-[10px] px-1 rounded ${
+                                    ativo ? 'bg-[#D97D3D]/20 text-[#D97D3D]' : 'bg-[#111318] text-[#565B68]'
+                                }`}>
+                                    {count}
+                                </span>
+                            </button>
+                        );
+                    })}
                 </div>
-                <button
-                    onClick={() => setShowFilters(!showFilters)}
-                    className={`flex items-center gap-2 px-3 py-2 hover:opacity-90 rounded-lg border transition-colors text-sm font-semibold ${showFilters || hasActiveFilters ? 'bg-kanban-amber text-[#111318] border-kanban-amber' : 'bg-[#1F232B] hover:bg-[#333844] text-[#E7E9ED] border-[#333844]'}`}
-                >
-                    <Filter className="w-4 h-4" /> Filtros {hasActiveFilters ? '(Ativos)' : ''}
-                </button>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="relative flex-1 max-w-md">
+                        <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            type="text"
+                            placeholder="Buscar por peça, cliente ou máquina..."
+                            value={searchTerm}
+                            onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
+                            className="w-full pl-8 pr-3 py-1.5 border border-[#262A33] bg-[#111318] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:border-[#D97D3D] outline-none"
+                        />
+                    </div>
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={handleClearFilters}
+                                className="px-2.5 py-1.5 rounded-[7px] text-xs font-medium text-[#7B808F] hover:text-[#E7E9ED] border border-[#262A33] bg-[#181B22] cursor-pointer"
+                            >
+                                Limpar
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setShowFilters(!showFilters)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border text-xs font-semibold cursor-pointer transition-colors ${
+                                showFilters || temFiltrosAvancados
+                                    ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
+                                    : 'border-[#262A33] bg-[#181B22] text-[#E7E9ED] hover:border-[#333844]'
+                            }`}
+                        >
+                            <Filter className="w-3.5 h-3.5" />
+                            Filtros{temFiltrosAvancados ? ' (ativos)' : ''}
+                        </button>
+                    </div>
+                </div>
             </div>
 
             {/* Painel de Filtros Expandido */}
             {showFilters && (
-                <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-5 mb-6 grid grid-cols-1 md:grid-cols-4 gap-5 shadow-sm">
-                    {/* Filtro por Mês */}
+                <div className="bg-[#181B22] border border-[#262A33] rounded-[10px] p-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
-                        <label className="block text-xs font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5">Mês</label>
+                        <label className="block text-[10px] font-semibold text-[#7B808F] uppercase tracking-wider mb-1">Mês</label>
                         <AppSelect value={mesFilter} onChange={handleFilterChange(setMesFilter)} sheetTitle="Filtrar por mês" className={selectClasses}>
-                            <option value="">Todos os Meses</option>
+                            <option value="">Todos os meses</option>
                             {mesesDisponiveis.map(m => (
                                 <option key={m.value} value={m.value}>{m.label}</option>
                             ))}
                         </AppSelect>
                     </div>
-
-                    {/* Filtro por Operador */}
                     <div>
-                        <label className="block text-xs font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5">Operador</label>
+                        <label className="block text-[10px] font-semibold text-[#7B808F] uppercase tracking-wider mb-1">Operador</label>
                         <AppSelect value={operadorFilter} onChange={handleFilterChange(setOperadorFilter)} sheetTitle="Filtrar por operador" className={selectClasses}>
-                            <option value="">Qualquer Operador</option>
+                            <option value="">Qualquer operador</option>
                             {operadoresUnicos.map(op => (
                                 <option key={op} value={op}>{op}</option>
                             ))}
                         </AppSelect>
                     </div>
-
-                    {/* Filtro por Máquina */}
                     <div>
-                        <label className="block text-xs font-semibold text-[#7B808F] uppercase tracking-wider mb-1.5">Máquina</label>
+                        <label className="block text-[10px] font-semibold text-[#7B808F] uppercase tracking-wider mb-1">Máquina</label>
                         <AppSelect value={maquinaFilter} onChange={handleFilterChange(setMaquinaFilter)} sheetTitle="Filtrar por máquina" className={selectClasses}>
-                            <option value="">Qualquer Máquina</option>
+                            <option value="">Qualquer máquina</option>
                             {maquinasUnicas.map(m => (
                                 <option key={m} value={m}>{m}</option>
                             ))}
                         </AppSelect>
                     </div>
-
-                    {/* Limpar */}
-                    <div className="flex items-end">
-                        <button
-                            onClick={handleClearFilters}
-                            className="w-full p-2.5 text-sm font-semibold text-[#7B808F] hover:text-[#E7E9ED] bg-[#1F232B]/50 hover:bg-[#1F232B] border border-[#333844]/50 rounded-lg transition-colors"
-                        >
-                            Limpar Filtros
-                        </button>
-                    </div>
                 </div>
             )}
 
-            {/* Contador de resultados */}
-            <div className="flex items-center justify-between mb-3 px-1">
-                <p className="text-xs font-medium text-[#565B68] flex items-center gap-2">
-                    {loadingExcluidos && <Loader2 className="w-3 h-3 animate-spin" />}
-                    {filteredOS.length} registro{filteredOS.length !== 1 ? 's' : ''} encontrado{filteredOS.length !== 1 ? 's' : ''}
-                    {loadingExcluidos && <span className="text-[#565B68]">(carregando excluídos...)</span>}
-                </p>
-                {filteredOS.length > PAGE_SIZE && (
-                    <p className="text-xs font-medium text-[#565B68]">
-                        Página {currentPage} de {totalPages}
-                    </p>
-                )}
-            </div>
-
-            {/* Desktop Table View (Hidden on Mobile) */}
-            <div className="hidden md:block bg-[#181B22] border border-[#262A33] rounded-xl overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left text-[#7B808F]">
-                        <thead className="text-xs text-[#E7E9ED] uppercase bg-[#111318]/80 border-b border-[#262A33]">
-                            <tr>
-                                <th scope="col" className="px-6 py-4">Data Início</th>
-                                <th scope="col" className="px-6 py-4">Código / Peça</th>
-                                <th scope="col" className="px-6 py-4">Cliente</th>
-                                <th scope="col" className="px-6 py-4">Máquina</th>
-                                <th scope="col" className="px-6 py-4">Operador</th>
-                                <th scope="col" className="px-6 py-4">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {pageOS.length === 0 ? (
-                                <tr>
-                                    <td colSpan="6" className="px-6 py-8 text-center text-[#565B68] text-sm">
-                                        Nenhum registro encontrado para essa busca.
-                                    </td>
-                                </tr>
-                            ) : (
-                                pageOS.map((os) => (
-                                    <tr
-                                        key={os.id}
-                                        className="bg-[#181B22] border-b border-[#262A33] hover:bg-[#1F232B]/50 transition-colors cursor-pointer group"
-                                        onClick={() => setSelectedOs(os)}
-                                    >
-                                        <td className="px-6 py-4 whitespace-nowrap text-xs">
-                                            {(() => { const d = new Date(os.created_at); return isNaN(d) ? '-' : format(d, 'dd/MM/yyyy HH:mm'); })()}
-                                        </td>
-                                        <td className="px-6 py-3 font-mono text-sm font-medium text-[#E7E9ED] group-hover:text-kanban-amber">
-                                            {os.codigo_peca || 'S/N'}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="flex flex-col">
-                                                {os.cliente || '-'}
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            {os.maquina_nome || '-'}
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            {os.operador_atual || '-'}
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex flex-col items-end gap-1">
-                                                {getStatusBadge(os)}
-                                                {os.resultado_afericao === 'Refugo' && (os.motivo_refugo) && (
-                                                    <span className="text-[10px] text-[#C85558]/70 italic text-right max-w-[120px] line-clamp-2">
-                                                        "{os.motivo_refugo}"
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* Mobile Card View (Hidden on Desktop) */}
-            <div className="md:hidden space-y-4">
+            {/* Lista principal (padrão Ordens de Serviço) */}
+            <div className="border border-[#262A33] rounded-[10px] overflow-hidden bg-[#181B22]">
                 {pageOS.length === 0 ? (
-                    <div className="bg-[#181B22] border border-[#262A33] rounded-xl p-6 text-center text-[#565B68] text-sm">
-                        Nenhum registro encontrado para essa busca.
-                    </div>
+                    <p className="p-6 text-sm text-[#7B808F]">Nenhum registro encontrado para essa busca.</p>
                 ) : (
-                    pageOS.map((os) => (
-                        <div
-                            key={os.id}
-                            onClick={() => setSelectedOs(os)}
-                            className="bg-[#181B22] border border-[#262A33] rounded-xl p-5 active:bg-[#1F232B] transition-colors shadow-sm"
-                        >
-                            <div className="flex justify-between items-start mb-4">
-                                <div className="text-[10px] font-medium uppercase tracking-wider text-[#565B68]">
-                                    {(() => { const d = new Date(os.created_at); return isNaN(d) ? '-' : format(d, 'dd/MM/yyyy HH:mm'); })()}
-                                </div>
-                                {getStatusBadge(os)}
-                            </div>
-
-                            <div className="mb-4">
-                                <h3 className="text-sm font-semibold text-[#E7E9ED] font-mono tracking-tight">
-                                    {os.codigo_peca || 'S/N'}
-                                </h3>
-                                <p className="text-sm text-[#7B808F] font-medium">
-                                    Cliente: <span className="text-[#E7E9ED]">{os.cliente || '-'}</span>
-                                </p>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4 pt-4 border-t border-[#262A33]">
-                                <div>
-                                    <div className="text-[10px] font-medium uppercase tracking-wider text-[#565B68] mb-1">Máquina</div>
-                                    <div className="text-sm text-[#E7E9ED] font-medium">{os.maquina_nome || '-'}</div>
-                                </div>
-                                <div>
-                                    <div className="text-[10px] font-medium uppercase tracking-wider text-[#565B68] mb-1">Operador</div>
-                                    <div className="text-sm text-[#E7E9ED] font-medium">{os.operador_atual || '-'}</div>
-                                </div>
-                            </div>
+                    <>
+                        {/* Mobile (< md) */}
+                        <div className="md:hidden divide-y divide-[#262A33]">
+                            {pageOS.map((os) => (
+                                <button
+                                    key={os.id}
+                                    type="button"
+                                    onClick={() => setSelectedOs(os)}
+                                    className="w-full text-left p-3.5 space-y-1.5 cursor-pointer hover:bg-[#1F232B]/70"
+                                >
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <div className="font-mono font-medium text-sm text-[#E7E9ED] truncate">{os.codigo_peca || 'S/N'}</div>
+                                            <div className="text-[11px] text-[#7B808F] truncate">
+                                                {os.cliente || '—'} · {(() => { const d = new Date(os.created_at); return isNaN(d) ? '—' : format(d, 'dd/MM/yyyy HH:mm'); })()}
+                                            </div>
+                                        </div>
+                                        <div className="shrink-0">{getStatusBadge(os)}</div>
+                                    </div>
+                                    <div className="text-xs text-[#9DA2AE] truncate">
+                                        {[os.maquina_nome, os.operador_atual].filter(Boolean).join(' · ') || '—'}
+                                    </div>
+                                </button>
+                            ))}
                         </div>
-                    ))
+
+                        {/* Desktop (md+) */}
+                        <div className="hidden md:block overflow-x-auto">
+                            <table className="w-full text-[13px] text-left">
+                                <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B]">
+                                    <tr>
+                                        <th scope="col" className="px-3.5 py-2.5 font-semibold">Data início</th>
+                                        <th scope="col" className="px-3.5 py-2.5 font-semibold">O.S. / Peça</th>
+                                        <th scope="col" className="px-3.5 py-2.5 font-semibold">Cliente</th>
+                                        <th scope="col" className="px-3.5 py-2.5 font-semibold">Máquina</th>
+                                        <th scope="col" className="px-3.5 py-2.5 font-semibold">Operador</th>
+                                        <th scope="col" className="px-3.5 py-2.5 font-semibold text-right">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[#262A33]">
+                                    {pageOS.map((os) => (
+                                        <tr
+                                            key={os.id}
+                                            className="hover:bg-[#1F232B]/70 transition-colors cursor-pointer group"
+                                            onClick={() => setSelectedOs(os)}
+                                        >
+                                            <td className="px-3.5 py-2.5 whitespace-nowrap font-mono text-[12px] text-[#7B808F]">
+                                                {(() => { const d = new Date(os.created_at); return isNaN(d) ? '—' : format(d, 'dd/MM/yyyy HH:mm'); })()}
+                                            </td>
+                                            <td className="px-3.5 py-2.5 font-mono font-medium text-[#E7E9ED] group-hover:text-kanban-amber transition-colors">
+                                                {os.codigo_peca || 'S/N'}
+                                            </td>
+                                            <td className="px-3.5 py-2.5 text-[#9DA2AE] whitespace-nowrap">
+                                                {os.cliente || '—'}
+                                            </td>
+                                            <td className="px-3.5 py-2.5 text-[#9DA2AE]">
+                                                {os.maquina_nome || '—'}
+                                            </td>
+                                            <td className="px-3.5 py-2.5 text-[#9DA2AE]">
+                                                {os.operador_atual || '—'}
+                                            </td>
+                                            <td className="px-3.5 py-2.5">
+                                                <div className="flex flex-col items-end gap-1">
+                                                    {getStatusBadge(os)}
+                                                    {os.resultado_afericao === 'Refugo' && os.motivo_refugo && (
+                                                        <span className="text-[10px] text-[#C85558]/80 italic text-right max-w-[160px] line-clamp-1">
+                                                            "{os.motivo_refugo}"
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
             </div>
 

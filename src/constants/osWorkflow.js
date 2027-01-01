@@ -33,8 +33,15 @@ export function normalizarTipoServicoExterno(tipo) {
 }
 
 export function rotuloTipoServicoExterno(tipo) {
-    const id = normalizarTipoServicoExterno(tipo);
-    return TIPOS_SERVICO_EXTERNO.find((t) => t.id === id)?.label || tipo || '—';
+    const raw = String(tipo || '').trim();
+    if (!raw) return '—';
+    const lower = raw.toLowerCase();
+    if (lower === 'outro') return 'Outro';
+    const id = normalizarTipoServicoExterno(raw);
+    if (id !== 'outro') {
+        return TIPOS_SERVICO_EXTERNO.find((t) => t.id === id)?.label || raw;
+    }
+    return raw;
 }
 
 export function slugEtapaPersonalizada(label) {

@@ -23,6 +23,7 @@ export default function Clientes() {
     const [editandoFornecedor, setEditandoFornecedor] = useState(null);
     const [novoFornecedorNome, setNovoFornecedorNome] = useState('');
     const [novoFornecedorTipo, setNovoFornecedorTipo] = useState('tratamento');
+    const [novoFornecedorOutroTipo, setNovoFornecedorOutroTipo] = useState('');
     const [novoFornecedorEmail, setNovoFornecedorEmail] = useState('');
     const [novoFornecedorTelefone, setNovoFornecedorTelefone] = useState('');
     const [fornecedorContatos, setFornecedorContatos] = useState([]);
@@ -257,6 +258,7 @@ export default function Clientes() {
         setEditandoFornecedor(null);
         setNovoFornecedorNome('');
         setNovoFornecedorTipo('tratamento');
+        setNovoFornecedorOutroTipo('');
         setNovoFornecedorEmail('');
         setNovoFornecedorTelefone('');
         setFornecedorContatos([]);
@@ -275,7 +277,18 @@ export default function Clientes() {
     const abrirEditarFornecedor = (f) => {
         setEditandoFornecedor(f);
         setNovoFornecedorNome(f.nome || '');
-        setNovoFornecedorTipo(f.tipo || 'tratamento');
+        const rawTipo = String(f.tipo || '').trim();
+        const ehPadrao = TIPOS_SERVICO_EXTERNO.some((t) => t.id === rawTipo.toLowerCase());
+        if (!rawTipo) {
+            setNovoFornecedorTipo('tratamento');
+            setNovoFornecedorOutroTipo('');
+        } else if (ehPadrao) {
+            setNovoFornecedorTipo(rawTipo.toLowerCase());
+            setNovoFornecedorOutroTipo('');
+        } else {
+            setNovoFornecedorTipo('outro');
+            setNovoFornecedorOutroTipo(rawTipo);
+        }
         setNovoFornecedorEmail(f.email || '');
         setNovoFornecedorTelefone(f.telefone || '');
         setFornecedorContatos(Array.isArray(f.contatos) ? [...f.contatos] : []);
@@ -317,12 +330,19 @@ export default function Clientes() {
             notificarApp('Informe o nome da empresa fornecedora.', 'aviso');
             return;
         }
+        const tipoFinal = novoFornecedorTipo === 'outro'
+            ? novoFornecedorOutroTipo.trim()
+            : novoFornecedorTipo;
+        if (novoFornecedorTipo === 'outro' && !tipoFinal) {
+            notificarApp('Informe qual é o tipo de serviço.', 'aviso');
+            return;
+        }
         if (salvandoFornecedor) return;
         setSalvandoFornecedor(true);
         try {
             const payload = {
                 nome: n,
-                tipo: novoFornecedorTipo,
+                tipo: tipoFinal,
                 email: novoFornecedorEmail.trim() || null,
                 telefone: novoFornecedorTelefone.trim() || null,
                 contatos: fornecedorContatos,
@@ -865,7 +885,10 @@ export default function Clientes() {
                             <label className={labelCls}>Tipo de Serviço</label>
                             <AppSelect
                                 value={novoFornecedorTipo}
-                                onChange={(e) => setNovoFornecedorTipo(e.target.value)}
+                                onChange={(e) => {
+                                    setNovoFornecedorTipo(e.target.value);
+                                    if (e.target.value !== 'outro') setNovoFornecedorOutroTipo('');
+                                }}
                                 className={inputCls}
                             >
                                 {TIPOS_SERVICO_EXTERNO.map((t) => (
@@ -874,6 +897,20 @@ export default function Clientes() {
                             </AppSelect>
                         </div>
                     </div>
+
+                    {novoFornecedorTipo === 'outro' && (
+                        <div>
+                            <label className={labelCls}>Qual o tipo de serviço? <span className="text-kanban-amber">*</span></label>
+                            <input
+                                type="text"
+                                value={novoFornecedorOutroTipo}
+                                onChange={(e) => setNovoFornecedorOutroTipo(e.target.value)}
+                                placeholder="Ex: Retífica cilíndrica, Solda laser, Banho de cromo..."
+                                className={inputCls}
+                                required
+                            />
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
