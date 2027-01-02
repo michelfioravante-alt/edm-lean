@@ -344,8 +344,8 @@ export default function UtilitariosModal({ isOpen, onClose, initialTab = 'calc' 
                             </div>
                         </div>
 
-                        {/* Histórico das últimas contas */}
-                        <div className="sm:col-span-2 rounded-[9px] border border-[#262A33] bg-[#111318] p-3 flex flex-col justify-between">
+                        {/* Histórico das últimas contas (no mobile só aparece quando há contas, mantendo a calculadora compacta) */}
+                        <div className={`sm:col-span-2 rounded-[9px] border border-[#262A33] bg-[#111318] p-3 flex flex-col justify-between ${historicoCalc.length === 0 ? 'hidden sm:flex' : ''}`}>
                             <div>
                                 <div className="flex items-center justify-between mb-2">
                                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F]">
