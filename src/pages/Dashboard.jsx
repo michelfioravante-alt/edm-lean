@@ -147,15 +147,17 @@ export default function Dashboard() {
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={() => setExportOpen(true)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors self-start sm:self-auto shrink-0"
-                        title="Exportar relatório em Excel"
-                    >
-                        <FileSpreadsheet className="w-4 h-4" />
-                        <span>Exportar Excel</span>
-                    </button>
+                    {isGerente && (
+                        <button
+                            type="button"
+                            onClick={() => setExportOpen(true)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors self-start sm:self-auto shrink-0"
+                            title="Exportar relatório em Excel"
+                        >
+                            <FileSpreadsheet className="w-4 h-4" />
+                            <span>Exportar Excel</span>
+                        </button>
+                    )}
                 </div>
 
                 {/* 2. Barra de navegação + filtros globais */}
@@ -549,7 +551,7 @@ export default function Dashboard() {
                     </div>
                 </div>
             </div>
-            <ExportarDadosModal open={exportOpen} onClose={() => setExportOpen(false)} />
+            {isGerente && <ExportarDadosModal open={exportOpen} onClose={() => setExportOpen(false)} />}
         </ErrorBoundary>
     );
 }

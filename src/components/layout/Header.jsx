@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Briefcase, Calculator, ChevronDown, Cpu, GripVertical, HelpCircle, LogOut,
+    Briefcase, Calculator, ChevronDown, Cpu, EyeOff, GripVertical, HelpCircle, LogOut,
     Moon, PanelLeftClose, PanelLeftOpen, Pin, Sun, Table2, Wrench, Zap,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -43,7 +43,8 @@ function lerFixadosInicial() {
 }
 
 export default function Header({ isSidebarOpen, onMenuToggle }) {
-    const { nomeEmpresa, logout } = useAuthStore();
+    const { nomeEmpresa, realRole, previewRole, setorPadrao, togglePreviewProgrammer, setPreviewSetor } = useAuthStore();
+    const setActiveSector = useAppStore((s) => s.setActiveSector);
     const online = useAppStore((s) => s.online);
     const filaPendente = useAppStore((s) => s.filaPendente);
     const filaErros = useAppStore((s) => s.filaErros);
@@ -162,6 +163,50 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                             <span className="font-mono text-[10px] text-[#9DA2AE] tracking-wider uppercase truncate">
                                 {nomeEmpresa}
                             </span>
+                        </div>
+                    )}
+
+                    {realRole === 'admin' && previewRole === 'programmer' && (
+                        <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#D97D3D]/12 border border-[#D97D3D]/45 shrink-0 ml-1">
+                            <span className="hidden lg:inline text-[10.5px] font-semibold text-[#D97D3D] pl-1.5">
+                                Prévia:
+                            </span>
+                            <div className="inline-flex items-center gap-0.5">
+                                {[
+                                    { id: 'CNC', label: 'CNC' },
+                                    { id: 'EDM_FIO', label: 'Fio' },
+                                    { id: 'CONVENCIONAL', label: 'Conv.' },
+                                ].map((s) => {
+                                    const ativo = setorPadrao === s.id;
+                                    return (
+                                        <button
+                                            key={s.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setPreviewSetor(s.id);
+                                                setActiveSector(s.id);
+                                            }}
+                                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                                ativo
+                                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                                    : 'text-[#D97D3D] hover:bg-[#D97D3D]/20'
+                                            }`}
+                                            title={`Testar como programador do setor ${s.label}`}
+                                        >
+                                            {s.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => togglePreviewProgrammer()}
+                                className="inline-flex items-center gap-1 pl-1.5 pr-2 py-0.5 ml-0.5 border-l border-[#D97D3D]/35 text-[#D97D3D] hover:text-[#E7E9ED] text-[10.5px] font-semibold transition-colors cursor-pointer"
+                                title="Sair da prévia de Programador e voltar para Gestão"
+                            >
+                                <EyeOff className="w-3 h-3" />
+                                <span>Sair</span>
+                            </button>
                         </div>
                     )}
                 </div>

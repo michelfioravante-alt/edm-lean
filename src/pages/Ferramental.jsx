@@ -1213,6 +1213,9 @@ export default function Ferramental() {
                                                 <th className="px-4 py-2.5 font-semibold">Estoque / Mín.</th>
                                                 <th className="px-4 py-2.5 font-semibold">Consumo (30d)</th>
                                                 <th className="px-4 py-2.5 font-semibold">Última compra</th>
+                                                {isAdmin && skusFiltrados.some((i) => custoUnitarioEstoque(i) != null) && (
+                                                    <th className="px-4 py-2.5 font-semibold">Custo unit.</th>
+                                                )}
                                                 <th className="px-4 py-2.5 font-semibold text-right">Ações</th>
                                             </tr>
                                         </thead>
@@ -1233,12 +1236,9 @@ export default function Ferramental() {
                                                     >
                                                         <td className="px-4 py-2.5">
                                                             <div className="font-semibold text-[#E7E9ED]">{item.nome}</div>
-                                                            {(item.especificacao || (isAdmin && custo != null)) && (
-                                                                <div className="text-[11px] text-[#7B808F] flex flex-wrap items-center gap-x-2 mt-0.5">
-                                                                    {item.especificacao && <span>{item.especificacao}</span>}
-                                                                    {isAdmin && custo != null && (
-                                                                        <span className="font-mono text-[#9DA2AE]">{formatarMoedaBRL(custo)}/{un}</span>
-                                                                    )}
+                                                            {item.especificacao && (
+                                                                <div className="text-[11px] text-[#7B808F] mt-0.5">
+                                                                    {item.especificacao}
                                                                 </div>
                                                             )}
                                                             {unidadesVida.length > 0 && (
@@ -1256,19 +1256,19 @@ export default function Ferramental() {
                                                                 </button>
                                                             )}
                                                         </td>
-                                                        <td className="px-4 py-2.5 whitespace-nowrap">
-                                                            <span className="px-2 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] font-semibold uppercase text-[#9DA2AE]">
+                                                        <td className="px-4 py-2.5 whitespace-nowrap align-middle">
+                                                            <span className="inline-flex items-center h-[22px] px-2 rounded bg-[#111318] border border-[#262A33] text-[10px] font-semibold uppercase leading-none text-[#9DA2AE]">
                                                                 {labelSetorEstoque(item.setor)}
                                                             </span>
                                                         </td>
-                                                        <td className="px-4 py-2.5 whitespace-nowrap">
+                                                        <td className="px-4 py-2.5 whitespace-nowrap align-middle">
                                                             {baixo ? (
-                                                                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded border border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]">
-                                                                    <AlertTriangle className="w-3 h-3" /> {saldo <= 0 ? 'Zerado' : 'Repor'}
+                                                                <span className="inline-flex items-center gap-1 h-[22px] text-[10.5px] font-semibold leading-none px-2 rounded border border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]">
+                                                                    <AlertTriangle className="w-3 h-3 shrink-0" /> {saldo <= 0 ? 'Zerado' : 'Repor'}
                                                                 </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded border border-[#4A9D74]/30 bg-[rgba(74,157,116,0.08)] text-[#4A9D74]">
-                                                                    <CheckCircle2 className="w-3 h-3" /> OK
+                                                                <span className="inline-flex items-center gap-1 h-[22px] text-[10.5px] font-medium leading-none px-2 rounded border border-[#4A9D74]/30 bg-[rgba(74,157,116,0.08)] text-[#4A9D74]">
+                                                                    <CheckCircle2 className="w-3 h-3 shrink-0" /> OK
                                                                 </span>
                                                             )}
                                                         </td>
@@ -1309,6 +1309,11 @@ export default function Ferramental() {
                                                                 <span className="text-[#565B68]">—</span>
                                                             )}
                                                         </td>
+                                                        {isAdmin && skusFiltrados.some((i) => custoUnitarioEstoque(i) != null) && (
+                                                            <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs text-[#9DA2AE]">
+                                                                {custo != null ? `${formatarMoedaBRL(custo)}/${un}` : <span className="text-[#565B68]">—</span>}
+                                                            </td>
+                                                        )}
                                                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
                                                             <div className="inline-flex items-center gap-1">
                                                                 <button

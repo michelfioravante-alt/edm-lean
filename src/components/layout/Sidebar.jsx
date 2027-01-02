@@ -1,17 +1,27 @@
 import React from 'react';
 import {
     LayoutDashboard, ListTodo, Settings, PanelLeftClose, Package,
-    History, LogOut, Briefcase, Wrench, Home, ShieldCheck, Code, FolderKanban
+    History, LogOut, Briefcase, Wrench, Home, ShieldCheck, Code, FolderKanban, Eye, EyeOff,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAppStore } from '../../store/useAppStore';
 import { setorEfetivoProgramador } from '../../constants/roles';
 
 export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
-    const { user, role, setorPadrao, logout } = useAuthStore();
+    const { user, role, realRole, previewRole, setorPadrao, logout, togglePreviewProgrammer } = useAuthStore();
     const activeSector = useAppStore((s) => s.activeSector);
     const isAdmin = role === 'admin';
+    const isRealAdmin = realRole === 'admin';
+    const emPreviaProgramador = isRealAdmin && previewRole === 'programmer';
     const mostrarFerramental = isAdmin || setorEfetivoProgramador(setorPadrao, activeSector) !== 'EDM_FIO';
+
+    const handleTogglePrevia = () => {
+        const ativou = togglePreviewProgrammer();
+        if (ativou && ['home', 'carteira', 'moldes', 'clientes', 'configuracoes'].includes(activeView)) {
+            onViewChange('kanban');
+        }
+        if (window.innerWidth < 768) onClose();
+    };
 
     const getRoleBadge = () => {
         if (isAdmin) {
@@ -228,6 +238,21 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         </div>
                     </div>
                 </div>
+                {isRealAdmin && (
+                    <button
+                        type="button"
+                        onClick={handleTogglePrevia}
+                        className={`w-full flex items-center gap-2 justify-center p-2 rounded-[7px] transition-colors font-semibold text-xs border active:scale-[0.98] cursor-pointer ${
+                            emPreviaProgramador
+                                ? 'border-[#D97D3D] bg-[#D97D3D] text-[#111318] hover:bg-[#c46d32]'
+                                : 'border-[#333844] bg-[#111318] text-[#9DA2AE] hover:text-[#D97D3D] hover:border-[#D97D3D]/50'
+                        }`}
+                        title={emPreviaProgramador ? 'Voltar para visão completa de Gestão' : 'Simular a interface como um Programador (sem custos nem menus de admin)'}
+                    >
+                        {emPreviaProgramador ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        {emPreviaProgramador ? 'Voltar para Gestão' : 'Ver como Programador'}
+                    </button>
+                )}
                 <button
                     type="button"
                     onClick={() => logout()}

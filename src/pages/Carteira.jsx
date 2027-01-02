@@ -645,8 +645,8 @@ export default function Carteira({ onNavigate }) {
                                         <th className="px-3.5 py-2.5 font-semibold">Prazo</th>
                                         <th className="px-3.5 py-2.5 font-semibold">Onde está</th>
                                         <th className="px-3.5 py-2.5 font-semibold">Bloqueios</th>
-                                        <th className="px-3.5 py-2.5 font-semibold">Realizado</th>
-                                        <th className="px-3.5 py-2.5 font-semibold">Orçado</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Tempo (Real / Prev.)</th>
+                                        <th className="px-3.5 py-2.5 font-semibold">Valor (Custo / Orç.)</th>
                                         <th className="w-8 px-2 py-2.5" aria-hidden="true" />
                                     </tr>
                                 </thead>
@@ -657,9 +657,8 @@ export default function Carteira({ onNavigate }) {
                                         const hrs = horasRow(row);
                                         const temOrcado = Number(row.orcado) > 0;
                                         const temCusto = Number(row.custoHora) > 0;
-                                        const modoHoras = !temOrcado && hrs.estimadas > 0;
                                         const estourouOrcado = temOrcado && row.custoHora > Number(row.orcado);
-                                        const estourouHoras = modoHoras && hrs.reais > hrs.estimadas;
+                                        const estourouHoras = hrs.estimadas > 0 && hrs.reais > hrs.estimadas;
                                         return (
                                             <tr
                                                 key={row.grupoId}
@@ -703,20 +702,44 @@ export default function Carteira({ onNavigate }) {
                                                         <span className="text-[#565B68]">—</span>
                                                     )}
                                                 </td>
-                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap font-mono tabular-nums text-[13px]">
+                                                {/* Coluna dedicada de TEMPO (sempre em horas — nunca mistura com R$) */}
+                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap font-mono tabular-nums text-[12.5px]">
+                                                    {hrs.reais > 0 || hrs.estimadas > 0 ? (
+                                                        <div>
+                                                            <div className={estourouHoras ? 'text-[#C85558] font-semibold leading-snug' : 'text-[#E7E9ED] font-medium leading-snug'}>
+                                                                {hrs.reais > 0 ? formatarHoras(hrs.reais) : '0h'}
+                                                            </div>
+                                                            {hrs.estimadas > 0 && (
+                                                                <div className="text-[11px] text-[#7B808F] mt-0.5 leading-tight">
+                                                                    Prev. {formatarHoras(hrs.estimadas)}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-[#565B68]">—</span>
+                                                    )}
+                                                </td>
+
+                                                {/* Coluna dedicada de VALOR (sempre em R$ — nunca mistura com horas) */}
+                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap font-mono tabular-nums text-[12.5px]">
                                                     {(() => {
+                                                        if (!temCusto && !temOrcado) {
+                                                            return <span className="text-[#565B68]">—</span>;
+                                                        }
                                                         const det = detalheCustoRow(row, { ...(config || {}), maquinas });
-                                                        const exibirHoras = modoHoras || (!temOrcado && !temCusto);
                                                         return (
-                                                            <span className="relative inline-flex items-center group/custo">
-                                                                <span className={(estourouOrcado || estourouHoras) ? 'text-[#C85558] font-semibold' : 'text-[#D97D3D] font-medium'}>
-                                                                    {exibirHoras
-                                                                        ? (hrs.reais > 0 ? formatarHoras(hrs.reais) : <span className="text-[#565B68]">—</span>)
-                                                                        : formatarMoedaBRL(row.custoHora)}
+                                                            <span className="relative inline-flex flex-col group/custo">
+                                                                <span className={estourouOrcado ? 'text-[#C85558] font-semibold leading-snug' : 'text-[#D97D3D] font-medium leading-snug'}>
+                                                                    {temCusto ? formatarMoedaBRL(row.custoHora) : 'R$ 0,00'}
                                                                 </span>
+                                                                {temOrcado && (
+                                                                    <span className="text-[11px] text-[#7B808F] mt-0.5 leading-tight">
+                                                                        Orç. {formatarMoedaBRL(row.orcado)}
+                                                                    </span>
+                                                                )}
                                                                 <span
                                                                     role="tooltip"
-                                                                    className={`pointer-events-none absolute left-0 z-30 w-max max-w-[230px] rounded-[8px] border border-[#333844] bg-[#1F232B] px-2.5 py-2 text-left font-sans shadow-xl opacity-0 transition-all duration-150 ${
+                                                                    className={`pointer-events-none absolute right-0 z-30 w-max max-w-[230px] rounded-[8px] border border-[#333844] bg-[#1F232B] px-2.5 py-2 text-left font-sans shadow-xl opacity-0 transition-all duration-150 ${
                                                                         idx === 0
                                                                             ? 'top-full mt-2 translate-y-1 group-hover/custo:opacity-100 group-hover/custo:translate-y-0'
                                                                             : 'bottom-full mb-2 -translate-y-1 group-hover/custo:opacity-100 group-hover/custo:translate-y-0'
@@ -730,22 +753,10 @@ export default function Carteira({ onNavigate }) {
                                                                             {l}
                                                                         </span>
                                                                     ))}
-                                                                    {exibirHoras && temCusto && (
-                                                                        <span className="block text-[11px] font-mono text-[#D97D3D] mt-1">
-                                                                            Custo est.: {formatarMoedaBRL(row.custoHora)}
-                                                                        </span>
-                                                                    )}
                                                                 </span>
                                                             </span>
                                                         );
                                                     })()}
-                                                </td>
-                                                <td className="px-3.5 py-3 align-middle whitespace-nowrap font-mono tabular-nums text-[13px] text-[#8F95A3]">
-                                                    {temOrcado
-                                                        ? formatarMoedaBRL(row.orcado)
-                                                        : hrs.estimadas > 0
-                                                            ? formatarHoras(hrs.estimadas)
-                                                            : <span className="text-[#565B68]">—</span>}
                                                 </td>
                                                 <td className="px-2 py-3 align-middle text-right text-[#565B68] group-hover:text-[#D97D3D] transition-colors">
                                                     <ChevronRight className="w-4 h-4 inline-block" />

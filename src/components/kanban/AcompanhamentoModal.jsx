@@ -443,7 +443,7 @@ export default function AcompanhamentoModal({ isOpen, onClose, osData, onDeleteR
                                 <Pencil className="w-3.5 h-3.5" />
                                 <span className="hidden sm:inline">Editar</span>
                             </button>
-                            {onDeleteRequest && (
+                            {isGestor && onDeleteRequest && (
                                 <button
                                     type="button"
                                     onClick={() => onDeleteRequest(activeData)}

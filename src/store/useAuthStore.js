@@ -11,7 +11,10 @@ let authStateSubscription = null;
 export const useAuthStore = create((set, get) => ({
     user: null, // Objeto de usuário do Supabase Auth
     userName: null, // Nome do perfil logado (perfis.nome)
-    role: null, // 'admin' (gestor) | 'programmer'
+    role: null, // 'admin' (gestor) | 'programmer' (efetivo — pode estar em prévia)
+    realRole: null, // Role real do banco (nunca alterado pela prévia)
+    realSetorPadrao: null, // Setor padrão real do banco (restaurado ao sair da prévia)
+    previewRole: null, // 'programmer' quando o admin está testando a visão do programador
     empresaId: null, // ID da empresa atrelada ao usuário
     nomeEmpresa: null, // Nome da empresa (nome_fantasia)
     codigoConvite: null,
@@ -43,7 +46,7 @@ export const useAuthStore = create((set, get) => ({
                     }, 0);
                 } else if (event === 'SIGNED_OUT') {
                     limparPerfilCache();
-                    set({ user: null, userName: null, role: null, empresaId: null, nomeEmpresa: null, codigoConvite: null, signUpInProgress: false });
+                    set({ user: null, userName: null, role: null, realRole: null, previewRole: null, empresaId: null, nomeEmpresa: null, codigoConvite: null, signUpInProgress: false });
                 } else if (event === 'PASSWORD_RECOVERY') {
                     set({ isResettingPassword: true });
                     window.location.hash = '#reset-password';
@@ -68,7 +71,7 @@ export const useAuthStore = create((set, get) => ({
             if (session?.user) {
                 await get().fetchUserProfile(session.user);
             } else {
-                set({ isInitialized: true, user: null, role: null, empresaId: null });
+                set({ isInitialized: true, user: null, role: null, realRole: null, previewRole: null, empresaId: null });
             }
         } finally {
             clearTimeout(safetyTimer);
@@ -113,6 +116,9 @@ export const useAuthStore = create((set, get) => ({
                 user: authUser,
                 userName: perfilObj.userName,
                 role: perfilObj.role,
+                realRole: perfilObj.role,
+                realSetorPadrao: perfilObj.setorPadrao,
+                previewRole: null,
                 setorPadrao: perfilObj.setorPadrao,
                 empresaId: perfilObj.empresaId,
                 nomeEmpresa: perfilObj.nomeEmpresa,
@@ -131,6 +137,9 @@ export const useAuthStore = create((set, get) => ({
                         user: authUser,
                         userName: cached.userName || authUser?.email?.split('@')[0] || (cached.role === 'admin' ? 'Gestor' : 'Operação'),
                         role: cached.role,
+                        realRole: cached.role,
+                        realSetorPadrao: cached.setorPadrao || (cached.role === 'admin' ? 'TODOS' : 'CNC'),
+                        previewRole: null,
                         setorPadrao: cached.setorPadrao || (cached.role === 'admin' ? 'TODOS' : 'CNC'),
                         empresaId: cached.empresaId,
                         nomeEmpresa: cached.nomeEmpresa || 'Fábrica',
@@ -141,7 +150,7 @@ export const useAuthStore = create((set, get) => ({
                     });
                     return;
                 }
-                set({ user: authUser, userName: null, role: null, empresaId: null, isInitialized: true });
+                set({ user: authUser, userName: null, role: null, realRole: null, previewRole: null, empresaId: null, isInitialized: true });
             } else {
                 set({ isInitialized: true });
             }
@@ -151,6 +160,23 @@ export const useAuthStore = create((set, get) => ({
     setSetorPadrao: (setor) => {
         localStorage.setItem('cnc-lean-setor-padrao', setor);
         set({ setorPadrao: setor });
+    },
+
+    togglePreviewProgrammer: (setorInicial = 'CNC') => {
+        const { realRole, realSetorPadrao, previewRole } = get();
+        if (realRole !== 'admin') return false;
+        if (previewRole === 'programmer') {
+            set({ previewRole: null, role: 'admin', setorPadrao: realSetorPadrao || 'TODOS' });
+            return false;
+        }
+        set({ previewRole: 'programmer', role: 'programmer', setorPadrao: setorInicial });
+        return true;
+    },
+
+    setPreviewSetor: (novoSetor) => {
+        const { realRole, previewRole } = get();
+        if (realRole !== 'admin' || previewRole !== 'programmer') return;
+        set({ setorPadrao: novoSetor });
     },
 
     updateUserName: async (novoNome) => {
@@ -169,7 +195,7 @@ export const useAuthStore = create((set, get) => ({
         salvarPerfilCache({
             userId: authUser.id,
             userName: limpo,
-            role: st.role,
+            role: st.realRole || st.role,
             setorPadrao: st.setorPadrao,
             empresaId: st.empresaId,
             nomeEmpresa: st.nomeEmpresa,
@@ -384,7 +410,7 @@ export const useAuthStore = create((set, get) => ({
         limparPerfilCache();
         limparSnapshots();
         limparFila();
-        set({ user: null, role: null, empresaId: null, nomeEmpresa: null, codigoConvite: null });
+        set({ user: null, userName: null, role: null, realRole: null, previewRole: null, empresaId: null, nomeEmpresa: null, codigoConvite: null });
         supabase.auth.signOut().catch((e) => console.warn('signOut em background:', e.message));
     }
 }));
