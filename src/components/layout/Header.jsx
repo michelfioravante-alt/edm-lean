@@ -280,7 +280,7 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                                                     className={`p-1.5 rounded-[6px] transition-colors cursor-pointer shrink-0 ${
                                                         fixado
                                                             ? 'text-[#D97D3D] bg-[#D97D3D]/15 hover:bg-[#D97D3D]/25'
-                                                            : 'text-[#565B68] hover:text-[#E7E9ED] hover:bg-[#111318]'
+                                                            : 'text-[#565B68] hover:text-[#D97D3D] hover:bg-[#D97D3D]/10'
                                                     }`}
                                                     title={fixado ? 'Remover da barra superior' : 'Fixar à esquerda de Utilitários'}
                                                 >

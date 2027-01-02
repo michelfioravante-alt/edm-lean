@@ -19,6 +19,7 @@ import {
     SETORES_FERRAMENTAL,
     alertaEstoque,
     custoUnitarioEstoque,
+    encontrarItensSemelhantes,
     estoqueParaFerramental,
     formatarQtdEstoque,
     labelSetorEstoque,
@@ -512,8 +513,27 @@ export default function Ferramental() {
         setToolParaDeletar(null);
     };
 
+    const { exato: skuDuplicadoExato, parecidos: skusParecidos } = useMemo(
+        () => encontrarItensSemelhantes(novoSkuNome, novoSkuSetor, skusFerramental),
+        [novoSkuNome, novoSkuSetor, skusFerramental],
+    );
+
+    const bloqueioDeleteSku = useMemo(() => {
+        if (!deleteSkuItem) return '';
+        const emUso = (ferramental || []).filter(
+            (f) => (f.estoque_item_id || f.estoqueItemId) === deleteSkuItem.id && f.status === 'em_uso',
+        );
+        if (!emUso.length) return '';
+        const nomesMaq = [...new Set(emUso.map((f) => maquinas.find((m) => m.id === f.maquina_id)?.nome || 'Máquina'))];
+        return `Esta ferramenta tem ${emUso.length} unidade(s) física(s) em uso em: ${nomesMaq.join(', ')}. Devolva ou encerre o uso antes de excluir do estoque.`;
+    }, [deleteSkuItem, ferramental, maquinas]);
+
     const handleConfirmDeleteSku = async () => {
         if (!deleteSkuItem) return;
+        if (bloqueioDeleteSku) {
+            setDeleteSkuItem(null);
+            return;
+        }
         try {
             await removeEstoqueItem(deleteSkuItem.id);
             notificarApp(`SKU "${deleteSkuItem.nome}" removido.`, 'sucesso');
@@ -1720,6 +1740,46 @@ export default function Ferramental() {
                             required
                             autoFocus
                         />
+                        {skuDuplicadoExato && (
+                            <div className="mt-2 p-2.5 rounded-lg bg-[rgba(200,85,88,0.1)] border border-[#C85558]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <span className="text-xs text-[#C85558]">
+                                    <strong>{skuDuplicadoExato.nome}</strong> já está cadastrada neste setor (saldo:{' '}
+                                    <span className="font-mono font-semibold">{formatarQtdEstoque(qtdEstoque(skuDuplicadoExato), unidadeEstoque(skuDuplicadoExato))} {unidadeEstoque(skuDuplicadoExato)}</span>).
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setModoNovaEntradaSku('existente');
+                                        setEntradaSkuId(skuDuplicadoExato.id);
+                                        setEntradaSkuQtd('');
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-[6px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-[11px] font-semibold shrink-0 cursor-pointer"
+                                >
+                                    Dar entrada nela
+                                </button>
+                            </div>
+                        )}
+                        {!skuDuplicadoExato && skusParecidos.length > 0 && (
+                            <div className="mt-2 p-2.5 rounded-lg bg-[rgba(201,154,74,0.1)] border border-[#C99A4A]/35 space-y-1.5">
+                                <p className="text-[11px] font-semibold text-[#C99A4A]">Já existe ferramenta parecida — é alguma destas?</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {skusParecidos.map((sim) => (
+                                        <button
+                                            key={sim.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setModoNovaEntradaSku('existente');
+                                                setEntradaSkuId(sim.id);
+                                                setEntradaSkuQtd('');
+                                            }}
+                                            className="px-2 py-1 rounded-[5px] bg-[#111318] border border-[#C99A4A]/40 text-[11px] text-[#E7E9ED] hover:border-[#D97D3D] cursor-pointer"
+                                        >
+                                            {sim.nome} ({formatarQtdEstoque(qtdEstoque(sim), unidadeEstoque(sim))} {unidadeEstoque(sim)})
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                     <div className="grid grid-cols-3 gap-2.5">
                         <div>
@@ -1853,7 +1913,7 @@ export default function Ferramental() {
                         <Button type="button" variant="secondary" size="sm" onClick={() => setModalNovoSku(false)}>
                             Cancelar
                         </Button>
-                        <Button type="submit" variant="primary" size="sm" disabled={salvandoSku}>
+                        <Button type="submit" variant="primary" size="sm" disabled={salvandoSku || !!skuDuplicadoExato}>
                             <Plus className="w-3.5 h-3.5 mr-1 inline" />
                             {salvandoSku ? 'Salvando...' : 'Salvar ferramenta'}
                         </Button>
@@ -2197,6 +2257,7 @@ export default function Ferramental() {
                 onConfirm={handleConfirmDeleteSku}
                 itemName={deleteSkuItem?.nome || ''}
                 saldoTexto={deleteSkuItem ? `${formatarQtdEstoque(qtdEstoque(deleteSkuItem), unidadeEstoque(deleteSkuItem))} ${unidadeEstoque(deleteSkuItem)}` : ''}
+                bloqueioMotivo={bloqueioDeleteSku}
             />
         </div>
     );

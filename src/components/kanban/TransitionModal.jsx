@@ -4,14 +4,24 @@ import Button from '../common/Button';
 import { useAppStore } from '../../store/useAppStore';
 import { COLUMN_LABELS, ESTRATEGIA_FERRAMENTAL_OPTIONS } from '../../constants/cncProcess';
 import { SECTORS, filtrarRecursosDoSetor, rotuloSetorCurto, normalizarSetorId } from '../../constants/sectorConstants';
-import { Plus, Trash2, CheckCircle2, Wrench } from 'lucide-react';
+import { Plus, Trash2, CheckCircle2, Wrench, AlertTriangle } from 'lucide-react';
 import { lerChecklistFerramentas, marcarItensChecklist, progressoChecklist, serializarChecklistFerramentas } from '../../utils/ferramentasChecklist';
 import { estoqueParaFerramental, formatarQtdEstoque, qtdEstoque, setorPermiteFerramental, unidadeEstoque } from '../../utils/estoque';
 import AppSelect from '../common/AppSelect';
 
 export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, targetColumnTitle, destCol, osData }) {
     const close = onClose || onCancel;
-    const { maquinas, operadores, estoque, ferramental, configuracoesGlobais, activeSector, notificarApp } = useAppStore();
+    const { kanban, maquinas, operadores, estoque, ferramental, configuracoesGlobais, activeSector, notificarApp } = useAppStore();
+
+    // Ocupação real das máquinas em Set-up ou Em Corte (exclui a própria O.S.)
+    const ocupacaoPorMaquina = new Map();
+    [...(kanban?.setup || []), ...(kanban?.emCorte || [])].forEach((o) => {
+        if (!o?.maquina_nome || o.id === osData?.id) return;
+        const lista = ocupacaoPorMaquina.get(o.maquina_nome) || [];
+        lista.push(o);
+        ocupacaoPorMaquina.set(o.maquina_nome, lista);
+    });
+    const osNaMaquinaSel = selectedMaquina ? (ocupacaoPorMaquina.get(selectedMaquina) || []) : [];
     const osSector = normalizarSetorId(osData?.setor || activeSector || 'CNC');
     const etapaLabel = targetColumnTitle
         || SECTORS[osSector]?.kanbanColumns?.[destCol]?.label
@@ -223,13 +233,30 @@ export default function TransitionModal({ isOpen, onClose, onCancel, onConfirm, 
                                     <option value="" disabled>
                                         {filteredMaquinas.length ? 'Escolha na lista...' : 'Nenhuma máquina cadastrada'}
                                     </option>
-                                    {filteredMaquinas.map((m) => (
-                                        <option key={m.id} value={m.nome}>
-                                            {m.nome}
-                                            {maquinasFallback && m.setor ? ` (${rotuloSetorCurto(m.setor)})` : ''}
-                                        </option>
-                                    ))}
+                                    {filteredMaquinas.map((m) => {
+                                        const emUso = ocupacaoPorMaquina.get(m.nome) || [];
+                                        const sufOcupada = emUso.length > 0
+                                            ? ` · ocupada (${emUso.map((o) => o.codigo_peca || 'O.S.').slice(0, 2).join(', ')})`
+                                            : '';
+                                        return (
+                                            <option key={m.id} value={m.nome}>
+                                                {m.nome}
+                                                {maquinasFallback && m.setor ? ` (${rotuloSetorCurto(m.setor)})` : ''}
+                                                {sufOcupada}
+                                            </option>
+                                        );
+                                    })}
                                 </AppSelect>
+                                {osNaMaquinaSel.length > 0 && (
+                                    <div className="mt-2 px-3 py-2 rounded-[7px] bg-[rgba(201,154,74,0.1)] border border-[#C99A4A]/40 text-[11.5px] text-[#C99A4A] flex items-start gap-2 leading-snug">
+                                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                        <span>
+                                            <strong>{selectedMaquina}</strong> já tem {osNaMaquinaSel.length === 1 ? 'a O.S.' : 'as O.S.'}{' '}
+                                            <strong className="font-mono">{osNaMaquinaSel.map((o) => o.codigo_peca || 'S/N').join(', ')}</strong> em{' '}
+                                            {osNaMaquinaSel[0].status}. Só confirme se for montar mais de uma peça na mesma mesa.
+                                        </span>
+                                    </div>
+                                )}
                                 {maquinasFallback ? (
                                     <p className="text-[11px] text-[#C99A4A] mt-1.5 leading-snug">
                                         Nenhuma máquina de <strong>{rotuloSetorCurto(osSector)}</strong> cadastrada.
