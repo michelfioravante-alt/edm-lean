@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { compressImageFile } from '../../utils/folhaProcesso';
 import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
+import FerramentasProgramaEditor from './FerramentasProgramaEditor';
+import { estoqueFerramentasDoSetor, serializarChecklistFerramentas } from '../../utils/ferramentasChecklist';
 import { formatarMoedaDigitacao, parseMoedaBr } from '../../utils/formatters';
 import { osService } from '../../services/osService';
 import { dadosFormularioRepetirPeca } from '../../utils/horasProducao';
@@ -133,6 +135,7 @@ export default function NovaOSForm({
     const notificarApp = useAppStore((s) => s.notificarApp);
     const etapasPersonalizadas = useAppStore((s) => s.configuracoesGlobais?.etapasPersonalizadas) || [];
     const maquinas = useAppStore((s) => s.maquinas) || [];
+    const estoque = useAppStore((s) => s.estoque) || [];
     const salvarEtapasPersonalizadas = useAppStore((s) => s.salvarEtapasPersonalizadas);
     const role = useAuthStore((s) => s.role);
     const nomeEmpresa = useAuthStore((s) => s.nomeEmpresa);
@@ -164,6 +167,7 @@ export default function NovaOSForm({
     const [pecas, setPecas] = useState([novaPeca()]);
     const [showEdmCalc, setShowEdmCalc] = useState(false);
     const [edmTempo, setEdmTempo] = useState(null);
+    const [ferramentasCnc, setFerramentasCnc] = useState([]);
     const [observacoes, setObservacoes] = useState('');
     const [linkDesenho, setLinkDesenho] = useState('');
     const [folhaBlob, setFolhaBlob] = useState(null);
@@ -284,6 +288,7 @@ export default function NovaOSForm({
             setShowRoteiroModal(false);
             setShowCaminhoOpcional(false);
             setShowMarcosInline(false);
+            setFerramentasCnc([]);
         }
     }, [isOpen, varianteEfetiva, initialFromHistorico, initialMolde, initialCliente, setorPadrao]);
 
@@ -463,11 +468,15 @@ export default function NovaOSForm({
         if (setor === 'CNC') {
             const s = parseDuracaoTexto(setupCncTxt);
             const c = parseDuracaoTexto(corteCncTxt);
+            const checklist = serializarChecklistFerramentas(
+                (ferramentasCnc || []).filter((r) => r.estoqueItemId || r.estoque_item_id || r.nome),
+            );
             return {
                 tempoEstimadoSetupHoras: s.h,
                 tempoEstimadoSetupMinutos: s.m,
                 tempoEstimadoCorteHoras: c.h,
                 tempoEstimadoCorteMinutos: c.m,
+                ...(checklist.length > 0 ? { checklist_ferramentas: checklist } : {}),
             };
         }
         return {};
@@ -571,6 +580,7 @@ export default function NovaOSForm({
                     tempoEstimadoCorteMinutos: linhas[0].tempoEstimadoCorteMinutos,
                     tempoEstimadoSetupHoras: linhas[0].tempoEstimadoSetupHoras,
                     tempoEstimadoSetupMinutos: linhas[0].tempoEstimadoSetupMinutos,
+                    checklist_ferramentas: linhas[0].checklist_ferramentas || [],
                     programado: setorUnico === 'EXTERNO' || setorUnico === 'CONVENCIONAL',
                     em_fila: cab.em_fila,
                     roteiro_ordem: 1,
@@ -949,9 +959,18 @@ export default function NovaOSForm({
                         {(temCnc || temEdm || temConv) ? (
                             <div className="space-y-2.5 pt-0.5">
                                 {temCnc && (
-                                    <div className="grid grid-cols-2 gap-2.5">
-                                        <CampoTempo label="Setup CNC (opc.)" value={setupCncTxt} onChange={setSetupCncTxt} placeholder="Ex: 30m" inputCls={inputCls} />
-                                        <CampoTempo label="Usinagem CNC (opc.)" value={corteCncTxt} onChange={setCorteCncTxt} placeholder="Ex: 2h30" inputCls={inputCls} />
+                                    <div className="space-y-2">
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            <CampoTempo label="Setup CNC (opc.)" value={setupCncTxt} onChange={setSetupCncTxt} placeholder="Ex: 30m" inputCls={inputCls} />
+                                            <CampoTempo label="Usinagem CNC (opc.)" value={corteCncTxt} onChange={setCorteCncTxt} placeholder="Ex: 2h30" inputCls={inputCls} />
+                                        </div>
+                                        <FerramentasProgramaEditor
+                                            compact
+                                            value={ferramentasCnc}
+                                            onChange={setFerramentasCnc}
+                                            itensEstoque={estoqueFerramentasDoSetor(estoque, 'CNC')}
+                                            onTempoExtraido={({ horas, minutos }) => setCorteCncTxt(formatDuracaoTexto(horas, minutos))}
+                                        />
                                     </div>
                                 )}
 

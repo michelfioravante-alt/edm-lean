@@ -4,6 +4,7 @@ import Modal from '../common/Modal';
 import Button from '../common/Button';
 import DuracaoInput from '../common/DuracaoInput';
 import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
+import FerramentasProgramaEditor from './FerramentasProgramaEditor';
 import { useAppStore } from '../../store/useAppStore';
 import { Calculator, Clock, Minus, Plus, Trash2, Link as LinkIcon } from 'lucide-react';
 import {
@@ -275,57 +276,16 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
                     )}
 
                     {isCnc && (
-                        <div className="rounded-[9px] border border-[#262A33] bg-[#111318] p-3 space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#9DA2AE]">
-                                    Ferramentas do estoque (opc.)
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setForm((p) => ({ ...p, checklistFerramentas: [...(p.checklistFerramentas || []), novaLinhaChecklist()] }))}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97D3D] hover:underline cursor-pointer"
-                                >
-                                    <Plus className="w-3.5 h-3.5" /> Adicionar
-                                </button>
-                            </div>
-
-                            {(form.checklistFerramentas || []).length > 0 ? (
-                                <div className="space-y-1.5">
-                                    {form.checklistFerramentas.map((row, idx) => (
-                                        <div key={row.id || idx} className="grid grid-cols-12 gap-1.5 items-center">
-                                            <input
-                                                className={`${inputCls} col-span-2 py-1.5 text-xs font-mono`}
-                                                placeholder="T01"
-                                                value={row.slot || ''}
-                                                onChange={(e) => setLinha(idx, { slot: e.target.value })}
-                                            />
-                                            <AppSelect
-                                                className={`${inputCls} col-span-9 py-1.5 text-xs`}
-                                                value={row.estoqueItemId || ''}
-                                                onChange={(e) => {
-                                                    const item = itensEstoque.find((i) => i.id === e.target.value);
-                                                    setLinha(idx, { estoqueItemId: e.target.value, nome: item?.nome || row.nome });
-                                                }}
-                                            >
-                                                <option value="">{row.nome && !row.estoqueItemId ? `(CAM) ${row.nome}` : 'Ferramenta do estoque…'}</option>
-                                                {itensEstoque.map((item) => (
-                                                    <option key={item.id} value={item.id}>{item.nome} ({item.quantidade})</option>
-                                                ))}
-                                            </AppSelect>
-                                            <button
-                                                type="button"
-                                                onClick={() => setForm((p) => ({ ...p, checklistFerramentas: p.checklistFerramentas.filter((_, i) => i !== idx) }))}
-                                                className="col-span-1 flex justify-center text-[#565B68] hover:text-[#C85558] cursor-pointer"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className="text-[11px] text-[#565B68]">Nenhuma ferramenta vinculada.</p>
-                            )}
-                        </div>
+                        <FerramentasProgramaEditor
+                            value={form.checklistFerramentas || []}
+                            onChange={(next) => setForm((p) => ({ ...p, checklistFerramentas: next }))}
+                            itensEstoque={itensEstoque}
+                            onTempoExtraido={({ horas, minutos }) => setForm((p) => ({
+                                ...p,
+                                tempoEstimadoCorteHoras: horas,
+                                tempoEstimadoCorteMinutos: minutos,
+                            }))}
+                        />
                     )}
 
                     <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#262A33]">

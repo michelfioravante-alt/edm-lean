@@ -88,7 +88,7 @@ export default function Modal({
                 )}
 
                 <div
-                    className={`${noScroll ? 'p-3.5 sm:p-5 overflow-y-auto sm:overflow-visible' : 'p-3.5 sm:p-5 overflow-y-auto'} overscroll-contain flex-1 min-h-0 custom-scrollbar ${bodyClassName}`}
+                    className={`p-3.5 sm:p-5 overflow-y-auto overscroll-contain flex-1 min-h-0 custom-scrollbar ${bodyClassName}`}
                     style={{ WebkitOverflowScrolling: 'touch' }}
                 >
                     {children}
