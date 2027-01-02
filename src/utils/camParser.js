@@ -79,76 +79,138 @@ function limparHtmlSeNecessario(conteudo) {
         .replace(/[ \t]+/g, ' ');
 }
 
-/** Extrai tempo estimado de corte em minutos a partir de comentários/cabeçalhos de CAM. */
-function extrairTempoEstimadoMinutos(texto) {
+/** Extrai duração em minutos de um trecho de linha (ex.: "01:25:00", "1h 25m", "25 min", "12.5m"). */
+export function extrairDuracaoTrechoMinutos(trecho) {
+    const s = String(trecho || '');
+    if (!s) return null;
+
+    // HH:MM:SS ou HH:MM
+    const hms = s.match(/\b(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*(\d{2}))?\b/);
+    if (hms) {
+        const h = Number(hms[1]);
+        const m = Number(hms[2]);
+        const seg = Number(hms[3] || 0);
+        const total = Math.round(h * 60 + m + seg / 60);
+        if (total > 0 && total < 20000) return total;
+    }
+
+    // "1h 25m" ou "1h25" ou "2,5h"
+    const hm = s.match(/\b(\d+(?:[.,]\d+)?)\s*h(?:oras?|rs?)?\s*(?:(\d+)\s*m(?:in)?)?\b/i);
+    if (hm) {
+        const h = Number(hm[1].replace(',', '.'));
+        const m = Number(hm[2] || 0);
+        const total = Math.round(h * 60 + m);
+        if (total > 0 && total < 20000) return total;
+    }
+
+    // "25 min" / "12.5 minutes" / "18m"
+    const minOnly = s.match(/\b(\d+(?:[.,]\d+)?)\s*m(?:in(?:utos?|utes?)?)?\b/i);
+    if (minOnly) {
+        const total = Math.round(Number(minOnly[1].replace(',', '.')));
+        if (total > 0 && total < 20000) return total;
+    }
+
+    return null;
+}
+
+/** Remove a porção de tempo da descrição da ferramenta para deixar o nome limpo. */
+function limparTempoDaDescricao(desc) {
+    return String(desc || '')
+        .replace(/[-–:|(\s]*\b\d{1,2}\s*:\s*\d{2}(?:\s*:\s*\d{2})?\b[)\s]*/g, ' ')
+        .replace(/[-–:|(\s]*\b\d+(?:[.,]\d+)?\s*h(?:oras?|rs?)?\s*(?:\d+\s*m(?:in)?)?\b[)\s]*/gi, ' ')
+        .replace(/[-–:|(\s]*\b\d+(?:[.,]\d+)?\s*m(?:in(?:utos?|utes?)?)?\b[)\s]*/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/^[\s\-–:|;,()[\]]+|[\s\-–:|;,()[\]]+$/g, '')
+        .trim();
+}
+
+/** Extrai tempo total explícito de cabeçalhos/rodapés de CAM. */
+function extrairTempoTotalExplicito(texto) {
     const linhas = texto.split(/\r?\n/).slice(0, 600);
-    const padraoChave = /(tempo|time|cycle|usinagem|machining|cut(?:ting)?\s*time|dura[cç][aã]o|estimad[oa]|total\s*time)/i;
+    const padraoChave = /(tempo\s*(total|estimado|de\s*usinagem|de\s*corte)?|total\s*time|cycle\s*time|machining\s*time|cut(?:ting)?\s*time|dura[cç][aã]o\s*total)/i;
 
     for (const linha of linhas) {
         if (!padraoChave.test(linha)) continue;
-
-        // Formato HH:MM:SS ou HH:MM
-        const hms = linha.match(/\b(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*(\d{2}))?\b/);
-        if (hms) {
-            const h = Number(hms[1]);
-            const m = Number(hms[2]);
-            const s = Number(hms[3] || 0);
-            const totalMin = Math.round(h * 60 + m + s / 60);
-            if (totalMin > 0 && totalMin < 20000) return totalMin;
-        }
-
-        // Formato "1h 25m" ou "2h30min"
-        const hm = linha.match(/(\d+(?:[.,]\d+)?)\s*h(?:oras?|rs?)?\s*(?:(\d+)\s*m(?:in)?)?/i);
-        if (hm) {
-            const h = Number(hm[1].replace(',', '.'));
-            const m = Number(hm[2] || 0);
-            const totalMin = Math.round(h * 60 + m);
-            if (totalMin > 0 && totalMin < 20000) return totalMin;
-        }
-
-        // Formato "85 min" / "42.5 minutes"
-        const minOnly = linha.match(/(\d+(?:[.,]\d+)?)\s*m(?:in(?:utos?|utes?)?)?\b/i);
-        if (minOnly) {
-            const totalMin = Math.round(Number(minOnly[1].replace(',', '.')));
-            if (totalMin > 0 && totalMin < 20000) return totalMin;
-        }
+        // Ignora linhas que claramente pertencem a uma ferramenta específica (T01...)
+        if (/\bT\s*0*\d{1,3}\b/i.test(linha) && !/total/i.test(linha)) continue;
+        const min = extrairDuracaoTrechoMinutos(linha);
+        if (min) return min;
     }
+    return null;
+}
 
+/**
+ * Converte resultado padronizado (seja do parser local ou de uma futura API de IA)
+ * em linhas prontas para `checklist_ferramentas`, tentando vincular cada uma ao estoque.
+ */
+export function normalizarResultadoCam({ ferramentas = [], tempoMinutos = null, origem = 'local' }, itensEstoque = []) {
+    const linhas = (ferramentas || []).map((f) => {
+        const slot = formatarSlot(f.slot);
+        const descLimpa = String(f.nome || '').trim() || (slot ? `Ferramenta ${slot}` : 'Ferramenta');
+        const match = casarFerramentaEstoque(descLimpa, itensEstoque);
+        const row = novaLinhaChecklist(match, slot);
+        if (!match) row.nome = descLimpa;
+        row.tempoMinutos = Math.max(0, Math.round(Number(f.tempoMinutos) || 0));
+        return row;
+    });
+
+    const somaPorFerramenta = linhas.reduce((acc, r) => acc + (Number(r.tempoMinutos) || 0), 0);
+    const tempoFinal = tempoMinutos && tempoMinutos > 0
+        ? tempoMinutos
+        : (somaPorFerramenta > 0 ? somaPorFerramenta : null);
+    const tempoVeioDaSoma = !(tempoMinutos && tempoMinutos > 0) && somaPorFerramenta > 0;
+
+    return {
+        ferramentas: linhas,
+        tempoMinutos: tempoFinal,
+        tempoVeioDaSoma,
+        origem,
+        avisos: linhas.length === 0
+            ? ['Nenhuma ferramenta reconhecida automaticamente — adicione manualmente abaixo.']
+            : [],
+    };
+}
+
+/**
+ * Ponto único de extensão para leitura via IA multimodal (print de tela, foto ou PDF de folha CAM).
+ * Quando uma Edge Function de IA (ex.: Gemini Flash) for conectada no futuro, basta retorná-la
+ * aqui no formato { ferramentas: [{ slot, nome, tempoMinutos }], tempoMinutos } e passar em `normalizarResultadoCam`.
+ */
+export async function extrairCamComIA(_entrada, _itensEstoque = []) {
     return null;
 }
 
 /**
  * Parser universal de programas NC (.nc, .tap, .mpf, .txt), folhas de processo (.html)
  * e listas coladas (Ctrl+V) de NX, EdgeCAM, PowerMill, Mastercam, Fusion, SolidCAM etc.
- *
- * Retorna { ferramentas: Array<ChecklistRow>, tempoMinutos: number | null, avisos: string[] }
+ * Suporta tanto tempo total explícito quanto soma automática dos tempos por ferramenta.
  */
 export function parsearConteudoCam(conteudoBruto, itensEstoque = []) {
     const texto = limparHtmlSeNecessario(conteudoBruto);
     const linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-    const porSlot = new Map();
-    const semSlot = [];
+    const porSlot = new Map(); // slot -> { nome, tempoMinutos }
+    const semSlot = []; // { nome, tempoMinutos }
 
-    const registrar = (slotRaw, descRaw) => {
+    const registrar = (slotRaw, descRaw, tempoLinhaRaw = null) => {
         const slot = formatarSlot(slotRaw);
-        const descLimpa = String(descRaw || '')
-            .replace(/^[\s\-:|;,()[\]]+/, '')
-            .replace(/[\s\-:|;,()[\]]+$/, '')
-            .replace(/\s+/g, ' ')
-            .trim();
+        const tempoMin = tempoLinhaRaw ?? extrairDuracaoTrechoMinutos(descRaw) ?? 0;
+        const descLimpa = limparTempoDaDescricao(descRaw);
 
         if (slot) {
             const atual = porSlot.get(slot);
             if (!atual) {
-                porSlot.set(slot, descLimpa);
-            } else if (!atual && descLimpa) {
-                porSlot.set(slot, descLimpa);
-            } else if (descLimpa.length > atual.length && !/^(m0?6|g\d+)/i.test(descLimpa)) {
-                porSlot.set(slot, descLimpa);
+                porSlot.set(slot, { nome: descLimpa, tempoMinutos: tempoMin });
+            } else {
+                const novoNome = (descLimpa.length > atual.nome.length && !/^(m0?6|g\d+)/i.test(descLimpa))
+                    ? descLimpa
+                    : atual.nome;
+                // Se a mesma ferramenta aparecer em 2 operações com tempo, soma os tempos
+                const novoTempo = atual.tempoMinutos + (tempoMin > 0 && tempoMin !== atual.tempoMinutos ? tempoMin : 0);
+                porSlot.set(slot, { nome: novoNome, tempoMinutos: novoTempo });
             }
         } else if (descLimpa && descLimpa.length >= 3) {
-            semSlot.push(descLimpa);
+            semSlot.push({ nome: descLimpa, tempoMinutos: tempoMin });
         }
     };
 
@@ -157,7 +219,7 @@ export function parsearConteudoCam(conteudoBruto, itensEstoque = []) {
     for (let i = 0; i < linhas.length; i++) {
         const l = linhas[i];
 
-        // 1. Comentário com ferramenta: (T1 FRESA TOPO D10) ou ; T02 - BROCA D8.5
+        // 1. Comentário com ferramenta: (T1 FRESA TOPO D10 - 25 min) ou ; T02 - BROCA D8.5
         const comTool = l.match(/^[;(/*#\s]*(?:TOOL|FERRAMENTA)?\s*T\s*0*(\d{1,3})\b\s*[=,:|-]?\s*(.+?)\)?$/i);
         if (comTool && !/\bM0?6\b/i.test(comTool[2]) && !/^[XYZ]-?\d/i.test(comTool[2])) {
             const desc = comTool[2].replace(/\)\s*$/, '').trim();
@@ -184,10 +246,10 @@ export function parsearConteudoCam(conteudoBruto, itensEstoque = []) {
             continue;
         }
 
-        // 3. Siemens Sinumerik: T="FRESA_D10" ou T="D10_R05"
+        // 3. Siemens Sinumerik: T="FRESA_D10"
         const siemensTool = l.match(/\bT\s*=\s*"([^"]+)"/i);
         if (siemensTool) {
-            registrar('', siemensTool[1].replace(/_/g, ' '));
+            registrar('', siemensTool[1].replace(/_/g, ' '), extrairDuracaoTrechoMinutos(l));
             continue;
         }
 
@@ -198,7 +260,7 @@ export function parsearConteudoCam(conteudoBruto, itensEstoque = []) {
             continue;
         }
 
-        // 5. Texto colado / tabela HTML (não G-code puro): linha com "T1 | Fresa Ø10" ou "1 | Broca Ø8" ou palavras-chave de ferramenta
+        // 5. Texto colado / tabela HTML (não G-code puro)
         if (!ehGcode) {
             const tabSlot = l.match(/^(?:T\s*0*(\d{1,3})|#\s*0*(\d{1,3}))\s*[\t|;,\-–:]+\s*(.+)$/i);
             if (tabSlot) {
@@ -207,44 +269,30 @@ export function parsearConteudoCam(conteudoBruto, itensEstoque = []) {
             }
             if (/\b(fresa|broca|macho|alargador|escariador|cabe[cç]ote|bedame|inserto|esf[eé]rica|toroidal|endmill|ball|drill|tap|chamfer|bullnose)\b/i.test(l)) {
                 const tInLine = l.match(/\bT\s*0*(\d{1,3})\b/i);
+                const tempoLinha = extrairDuracaoTrechoMinutos(l);
                 const descLimpa = l.replace(/\bT\s*0*\d{1,3}\b/i, '').replace(/\|/g, ' ').trim();
-                registrar(tInLine ? tInLine[1] : '', descLimpa);
+                registrar(tInLine ? tInLine[1] : '', descLimpa, tempoLinha);
             }
         }
     }
 
-    const ferramentas = [];
+    const brutas = [];
     const chavesVistas = new Set();
 
-    // Primeiro as ferramentas com posição no magazine (ordenadas T01, T02...)
     Array.from(porSlot.entries())
         .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-        .forEach(([slot, desc]) => {
-            const nomeFinal = desc || `Ferramenta ${slot}`;
-            const match = casarFerramentaEstoque(nomeFinal, itensEstoque);
-            const linha = novaLinhaChecklist(match, slot);
-            if (!match) linha.nome = nomeFinal;
-            ferramentas.push(linha);
-            chavesVistas.add(`${slot}|${normalizar(linha.nome)}`);
+        .forEach(([slot, info]) => {
+            brutas.push({ slot, nome: info.nome || `Ferramenta ${slot}`, tempoMinutos: info.tempoMinutos || 0 });
+            chavesVistas.add(`${slot}|${normalizar(info.nome)}`);
         });
 
-    // Depois ferramentas sem slot explícito (deduplicadas)
-    semSlot.forEach((desc) => {
-        const match = casarFerramentaEstoque(desc, itensEstoque);
-        const nomeFinal = match ? match.nome : desc.slice(0, 80);
-        const key = `|${normalizar(nomeFinal)}`;
+    semSlot.forEach((info) => {
+        const key = `|${normalizar(info.nome)}`;
         if (chavesVistas.has(key)) return;
         chavesVistas.add(key);
-        const linha = novaLinhaChecklist(match, '');
-        if (!match) linha.nome = nomeFinal;
-        ferramentas.push(linha);
+        brutas.push({ slot: '', nome: info.nome.slice(0, 80), tempoMinutos: info.tempoMinutos || 0 });
     });
 
-    const tempoMinutos = extrairTempoEstimadoMinutos(texto);
-    const avisos = [];
-    if (ferramentas.length === 0) {
-        avisos.push('Nenhuma ferramenta reconhecida automaticamente — você pode adicionar manualmente abaixo.');
-    }
-
-    return { ferramentas, tempoMinutos, avisos };
+    const tempoExplicito = extrairTempoTotalExplicito(texto);
+    return normalizarResultadoCam({ ferramentas: brutas, tempoMinutos: tempoExplicito, origem: 'local' }, itensEstoque);
 }

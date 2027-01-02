@@ -16,6 +16,7 @@ const Registros = lazy(() => import('./pages/Registros'))
 const Clientes = lazy(() => import('./pages/Clientes'))
 const Ferramental = lazy(() => import('./pages/Ferramental'))
 const HomeGerente = lazy(() => import('./pages/HomeGerente'))
+const HomeProgramador = lazy(() => import('./pages/HomeProgramador'))
 const Carteira = lazy(() => import('./pages/Carteira'))
 const Moldes = lazy(() => import('./pages/Moldes'))
 const JoinCompany = lazy(() => import('./pages/JoinCompany'))
@@ -23,7 +24,7 @@ const LandingPage = lazy(() => import('./pages/LandingPage'))
 
 /** Telas do app. `soGestor`: quem não é gestor cai no Kanban. */
 const VIEWS = {
-    home: { Componente: HomeGerente, soGestor: true },
+    home: { Componente: HomeGerente },
     carteira: { Componente: Carteira, soGestor: true },
     moldes: { Componente: Moldes, soGestor: true },
     configuracoes: { Componente: ConfigSettings, soGestor: true },
@@ -70,7 +71,7 @@ function App() {
     useEffect(() => {
         if (!user || !role) return;
         if (prevRoleRef.current !== role) {
-            setActiveView(role === 'admin' ? 'home' : 'kanban');
+            setActiveView('home');
             prevRoleRef.current = role;
         }
     }, [user, role]);
@@ -127,7 +128,9 @@ function App() {
     }
 
     const view = VIEWS[activeView];
-    const { Componente } = view && (!view.soGestor || role === 'admin') ? view : VIEWS.kanban;
+    const Componente = activeView === 'home'
+        ? (role === 'admin' ? HomeGerente : HomeProgramador)
+        : (view && (!view.soGestor || role === 'admin') ? view.Componente : HomeProgramador);
 
     return (
         <Layout activeView={activeView} onViewChange={setActiveView} role={role}>

@@ -959,18 +959,9 @@ export default function NovaOSForm({
                         {(temCnc || temEdm || temConv) ? (
                             <div className="space-y-2.5 pt-0.5">
                                 {temCnc && (
-                                    <div className="space-y-2">
-                                        <div className="grid grid-cols-2 gap-2.5">
-                                            <CampoTempo label="Setup CNC (opc.)" value={setupCncTxt} onChange={setSetupCncTxt} placeholder="Ex: 30m" inputCls={inputCls} />
-                                            <CampoTempo label="Usinagem CNC (opc.)" value={corteCncTxt} onChange={setCorteCncTxt} placeholder="Ex: 2h30" inputCls={inputCls} />
-                                        </div>
-                                        <FerramentasProgramaEditor
-                                            compact
-                                            value={ferramentasCnc}
-                                            onChange={setFerramentasCnc}
-                                            itensEstoque={estoqueFerramentasDoSetor(estoque, 'CNC')}
-                                            onTempoExtraido={({ horas, minutos }) => setCorteCncTxt(formatDuracaoTexto(horas, minutos))}
-                                        />
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <CampoTempo label="Setup CNC (opc.)" value={setupCncTxt} onChange={setSetupCncTxt} placeholder="Ex: 30m" inputCls={inputCls} />
+                                        <CampoTempo label="Usinagem CNC (opc.)" value={corteCncTxt} onChange={setCorteCncTxt} placeholder="Ex: 2h30" inputCls={inputCls} />
                                     </div>
                                 )}
 
@@ -1120,6 +1111,17 @@ export default function NovaOSForm({
                         </div>
                     </div>
                 </div>
+
+                {/* Ferramentas CNC (largura total com rolagem própria — suporta dezenas de ferramentas) */}
+                {temCnc && (
+                    <FerramentasProgramaEditor
+                        compact
+                        value={ferramentasCnc}
+                        onChange={setFerramentasCnc}
+                        itensEstoque={estoqueFerramentasDoSetor(estoque, 'CNC')}
+                        onTempoExtraido={({ horas, minutos }) => setCorteCncTxt(formatDuracaoTexto(horas, minutos))}
+                    />
+                )}
 
                 {/* Caminho / Próximas etapas (OPCIONAL e recolhido por padrão) */}
                 {isGestor && (

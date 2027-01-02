@@ -28,13 +28,15 @@ function navPorPapel(role, mostrarFerramental) {
     }
     return {
         primary: [
+            { id: 'home', label: 'Início', icon: Home },
             { id: 'kanban', label: 'Kanban', icon: ListTodo },
-            { id: 'dashboard', label: 'Indicadores', icon: LayoutDashboard },
             { id: 'estoque', label: 'Insumos', icon: Package },
-            { id: 'registros', label: 'Histórico', icon: History },
+            { id: 'dashboard', label: 'Indicadores', icon: LayoutDashboard },
+        ],
+        more: [
+            { id: 'registros', label: 'Histórico de O.S.', icon: History },
             ...(mostrarFerramental ? [{ id: 'ferramental', label: 'Ferramental', icon: Wrench }] : []),
         ],
-        more: [],
     };
 }
 

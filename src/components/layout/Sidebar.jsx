@@ -17,8 +17,8 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
 
     const handleTogglePrevia = () => {
         const ativou = togglePreviewProgrammer();
-        if (ativou && ['home', 'carteira', 'moldes', 'clientes', 'configuracoes'].includes(activeView)) {
-            onViewChange('kanban');
+        if (ativou && ['carteira', 'moldes', 'clientes', 'configuracoes'].includes(activeView)) {
+            onViewChange('home');
         }
         if (window.innerWidth < 768) onClose();
     };
@@ -66,8 +66,6 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         Operação & Produção
                     </div>
 
-                    {isAdmin && (
-                    <>
                     <button
                         onClick={() => handleNavigate('home')}
                         className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
@@ -79,6 +77,9 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                         <Home className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Início</span>
                     </button>
+
+                    {isAdmin && (
+                    <>
                     <button
                         onClick={() => handleNavigate('carteira')}
                         className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
