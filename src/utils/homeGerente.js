@@ -166,7 +166,25 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
     const toProgram = carteira.filter((r) => r.aProgramar && !r.tudoPronto);
     const atVendor = carteira.filter((r) => r.emTerceiro);
     const ready = carteira.filter((r) => (r.pecaPronta || r.tudoPronto) && !r.entregue);
-    const wipRs = open.reduce((s, os) => s + (custoHoraKanban(os, config).custo || 0), 0);
+    const wipDetalhes = open
+        .map((os) => {
+            const c = custoHoraKanban(os, config);
+            return {
+                os,
+                codigo: partCode(os),
+                cliente: os.cliente || '—',
+                molde: os.codigo_molde || null,
+                setor: sectorOf(os),
+                status: os.status || 'A fazer',
+                maquina: os.maquina_nome || (sectorOf(os) === 'EXTERNO' ? (os.fornecedor_nome || 'Terceiro') : 'Sem máquina'),
+                rate: c.rate || 0,
+                horas: c.horas || 0,
+                origem: c.origem,
+                custo: c.custo || 0,
+            };
+        })
+        .sort((a, b) => b.custo - a.custo || b.horas - a.horas);
+    const wipRs = wipDetalhes.reduce((s, item) => s + item.custo, 0);
 
     const concluidasHoje = (kanbanBase.concluido || []).filter((os) => !isScrap(os) && sameDay(endDate(os), agora));
     const horasProduzidasHoje = concluidasHoje.reduce((acc, os) => {
@@ -248,9 +266,9 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
             value: wipRs,
             money: true,
             hint: `${open.length} O.S. em andamento`,
-            legend: 'Valor em produção no chão agora: horas (reais se já cronometrou, senão CAM) × tarifa do setor (setup + corte + aferição). Clique no card para ver indicadores.',
+            legend: 'Custo acumulado nas O.S. em aberto agora (horas × valor/hora da máquina). Clique para abrir a lista detalhada.',
             tone: 'neutral',
-            view: 'dashboard',
+            abrirModalWip: true,
         },
     ];
 
@@ -348,6 +366,8 @@ export function montarHomeGerente(kanban, estoque, config = {}, setorFiltro = 'T
 
     return {
         kpis,
+        wipDetalhes,
+        wipTotal: wipRs,
         avisos: avisos.slice(0, 12),
         filas: {
             prazo: prazoLista.slice(0, 7),

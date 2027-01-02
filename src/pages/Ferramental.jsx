@@ -688,7 +688,7 @@ export default function Ferramental() {
     const maquinasDisponiveisAloc = maquinasUsinagem.length ? maquinasUsinagem : maquinas;
 
     return (
-        <div className="w-full flex flex-col gap-5 pb-10">
+        <div className="w-full flex flex-col gap-4 pb-10">
             {/* Header no mesmo padrão de Ordens de Serviço e Clientes */}
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3.5">
                 <div className="relative pl-3.5">
@@ -752,7 +752,7 @@ export default function Ferramental() {
                 >
                     <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Em uso na máquina</div>
                     <div className="mt-1 text-xl font-mono font-semibold text-[#4A9D74]">{stats.emUso}</div>
-                    <div className="text-[10px] text-[#565B68] mt-0.5">Somando horas de corte</div>
+                    <div className="text-[10.5px] text-[#565B68] mt-0.5">Somando horas de corte</div>
                 </button>
                 <button
                     type="button"
@@ -761,7 +761,7 @@ export default function Ferramental() {
                 >
                     <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">Disponíveis</div>
                     <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{stats.disponivel}</div>
-                    <div className="text-[10px] text-[#565B68] mt-0.5">Prontas na ferramentaria</div>
+                    <div className="text-[10.5px] text-[#565B68] mt-0.5">Prontas na ferramentaria</div>
                 </button>
                 <button
                     type="button"
@@ -776,7 +776,7 @@ export default function Ferramental() {
                     <div className={`mt-1 text-xl font-mono font-semibold ${stats.alerta > 0 ? 'text-[#C99A4A]' : 'text-[#E7E9ED]'}`}>
                         {stats.alerta}
                     </div>
-                    <div className="text-[10px] text-[#565B68] mt-0.5">Perto de reafiar/trocar</div>
+                    <div className="text-[10.5px] text-[#565B68] mt-0.5">Perto de reafiar/trocar</div>
                 </button>
                 <button
                     type="button"
@@ -791,7 +791,7 @@ export default function Ferramental() {
                     <div className={`mt-1 text-xl font-mono font-semibold ${stats.skusRepor > 0 ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
                         {stats.skusRepor}
                     </div>
-                    <div className="text-[10px] text-[#565B68] mt-0.5">Saldo baixo ou zerado</div>
+                    <div className="text-[10.5px] text-[#565B68] mt-0.5">Saldo baixo ou zerado</div>
                 </button>
             </div>
 

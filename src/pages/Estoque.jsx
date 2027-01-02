@@ -625,15 +625,15 @@ export default function Estoque() {
                 </div>
             )}
 
-            {/* 2. KPIs compactos (padrão Ferramental) */}
-            <div className={`grid grid-cols-2 ${isAdmin && kpis.temAlgumCusto ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2.5`}>
+            {/* 2. KPIs compactos (mesma grade 4 colunas de Ferramental — sem salto visual) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <button
                     type="button"
                     onClick={() => { setAbaAtiva('estoque'); setSomenteBaixo(false); }}
                     className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
                 >
-                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
-                        <Package className="w-3 h-3" /> Itens cadastrados
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">
+                        Itens cadastrados
                     </div>
                     <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{kpis.totalItens}</div>
                     <div className="text-[10.5px] text-[#565B68] mt-0.5">
@@ -653,8 +653,8 @@ export default function Estoque() {
                     }`}
                     title="Clique para filtrar itens abaixo do mínimo"
                 >
-                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
-                        <AlertTriangle className="w-3 h-3" /> Abaixo do mínimo
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">
+                        Abaixo do mínimo
                     </div>
                     <div className={`mt-1 text-xl font-mono font-semibold ${totalPrecisaPedir > 0 ? 'text-[#C85558]' : 'text-[#4A9D74]'}`}>
                         {totalPrecisaPedir}
@@ -677,8 +677,8 @@ export default function Estoque() {
                             : 'border-[#262A33] bg-[#181B22] hover:border-[#333844]'
                     }`}
                 >
-                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
-                        <RefreshCw className="w-3 h-3" /> Trocas nas máquinas (30d)
+                    <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">
+                        Trocas nas máquinas (30d)
                     </div>
                     <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{kpis.trocas30d}</div>
                     <div className="text-[10.5px] text-[#565B68] mt-0.5">
@@ -688,16 +688,30 @@ export default function Estoque() {
                     </div>
                 </button>
 
-                {isAdmin && kpis.temAlgumCusto && (
+                {isAdmin && kpis.temAlgumCusto ? (
                     <div className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] px-3.5 py-3">
-                        <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold flex items-center gap-1.5">
-                            <DollarSign className="w-3 h-3" /> Valor em estoque
+                        <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">
+                            Valor em estoque
                         </div>
                         <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{formatarMoedaBRL(kpis.valorEstoque)}</div>
                         <div className="text-[10.5px] text-[#565B68] mt-0.5">
                             {kpis.itensSemCusto > 0 ? `${kpis.itensSemCusto} item(ns) sem custo` : 'Todos os itens precificados'}
                         </div>
                     </div>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={() => setAbaAtiva('movimentacoes')}
+                        className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
+                    >
+                        <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold">
+                            Movimentações
+                        </div>
+                        <div className="mt-1 text-xl font-mono font-semibold text-[#E7E9ED]">{movimentacoesInsumos.length}</div>
+                        <div className="text-[10.5px] text-[#565B68] mt-0.5">
+                            Entradas e saídas registradas
+                        </div>
+                    </button>
                 )}
             </div>
 
@@ -891,19 +905,19 @@ export default function Estoque() {
                                                             <div className="text-[11px] text-[#7B808F] mt-0.5">{item.especificacao}</div>
                                                         )}
                                                     </td>
-                                                    <td className="px-4 py-2.5 whitespace-nowrap">
-                                                        <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${badgeSetorCls(item.setor)}`}>
+                                                    <td className="px-4 py-2.5 whitespace-nowrap align-middle">
+                                                        <span className={`inline-flex items-center h-[22px] text-[10px] font-semibold uppercase leading-none px-2 rounded border ${badgeSetorCls(item.setor)}`}>
                                                             {labelSetorEstoque(item.setor)}
                                                         </span>
                                                     </td>
-                                                    <td className="px-4 py-2.5 whitespace-nowrap">
+                                                    <td className="px-4 py-2.5 whitespace-nowrap align-middle">
                                                         {baixo ? (
-                                                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded border border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]">
-                                                                <AlertTriangle className="w-3 h-3" /> Pedir
+                                                            <span className="inline-flex items-center gap-1 h-[22px] text-[10.5px] font-semibold leading-none px-2 rounded border border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]">
+                                                                <AlertTriangle className="w-3 h-3 shrink-0" /> Pedir
                                                             </span>
                                                         ) : (
-                                                            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded border border-[#4A9D74]/30 bg-[rgba(74,157,116,0.08)] text-[#4A9D74]">
-                                                                <CheckCircle2 className="w-3 h-3" /> OK
+                                                            <span className="inline-flex items-center gap-1 h-[22px] text-[10.5px] font-medium leading-none px-2 rounded border border-[#4A9D74]/30 bg-[rgba(74,157,116,0.08)] text-[#4A9D74]">
+                                                                <CheckCircle2 className="w-3 h-3 shrink-0" /> OK
                                                             </span>
                                                         )}
                                                     </td>

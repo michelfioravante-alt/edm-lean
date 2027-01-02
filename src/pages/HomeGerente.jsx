@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     AlertTriangle, ArrowRight, Bell, CheckCircle2, Clock,
-    CircleHelp, Cpu, Moon, Package, PauseCircle, Plus, Sun, Sunset, Truck, Wrench,
+    CircleHelp, Cpu, DollarSign, Moon, Package, PauseCircle, Plus, Sun, Sunset, Truck, Wrench, X,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -75,6 +76,7 @@ export default function HomeGerente({ onNavigate }) {
     const userEmail = useAuthStore((s) => s.user?.email);
 
     const [novaOs, setNovaOs] = useState(false);
+    const [wipModalOpen, setWipModalOpen] = useState(false);
     const [setorFiltro, setSetorFiltro] = useState('TODOS');
     const [abaAtencao, setAbaAtencao] = useState('alertas'); // 'alertas' | 'atrasos' | 'entregas'
     const [legendaAbertaId, setLegendaAbertaId] = useState(null);
@@ -106,10 +108,15 @@ export default function HomeGerente({ onNavigate }) {
         [maquinas, kanban, setorFiltro, agoraMs],
     );
 
-    // Oculta card de "R$ no chão" quando a empresa opera só em horas (valor = 0)
+    // Só oculta "R$ no chão" quando nenhuma máquina da fábrica tem R$/h cadastrado
+    // (evita o card aparecer/sumir e fazer a tela sambar ao trocar de setor)
+    const fabricaTemTarifa = useMemo(
+        () => (maquinas || []).some((m) => Number(m.custo_hora) > 0),
+        [maquinas],
+    );
     const kpisVisiveis = useMemo(
-        () => (painel.kpis || []).filter((k) => !(k.money && (!k.value || Number(k.value) <= 0))),
-        [painel.kpis],
+        () => (painel.kpis || []).filter((k) => !(k.money && !fabricaTemTarifa)),
+        [painel.kpis, fabricaTemTarifa],
     );
 
     const setorParaCarteira = setorFiltro !== 'TODOS' ? setorFiltro : null;
@@ -143,8 +150,12 @@ export default function HomeGerente({ onNavigate }) {
     };
 
     const clicarKpi = (kpi) => {
-        if (kpi.view === 'dashboard') {
-            onNavigate?.('dashboard');
+        if (kpi.abrirModalWip) {
+            setWipModalOpen(true);
+            return;
+        }
+        if (kpi.view === 'dashboard' || kpi.view === 'registros') {
+            onNavigate?.(kpi.view);
             return;
         }
         if (kpi.view === 'kanban') {
@@ -264,8 +275,14 @@ export default function HomeGerente({ onNavigate }) {
                 </div>
             </div>
 
-            {/* 2. KPIs sóbrios (cor semântica só no número, sem carnaval de fundos) */}
-            <div className={`grid grid-cols-2 sm:grid-cols-3 ${kpisVisiveis.length >= 5 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'} gap-2.5`}>
+            {/* 2. KPIs sóbrios (sempre em 1 linha limpa no desktop — sem card sobrando embaixo) */}
+            <div className={`grid grid-cols-2 sm:grid-cols-3 ${
+                kpisVisiveis.length >= 6
+                    ? 'xl:grid-cols-6'
+                    : kpisVisiveis.length >= 5
+                        ? 'xl:grid-cols-5'
+                        : 'xl:grid-cols-4'
+            } gap-2.5`}>
                 {kpisVisiveis.map((kpi) => {
                     const legendaAberta = legendaAbertaId === kpi.id;
                     const temDestaque = Number(kpi.value) > 0;
@@ -275,7 +292,7 @@ export default function HomeGerente({ onNavigate }) {
                             key={kpi.id}
                             type="button"
                             onClick={() => clicarKpi(kpi)}
-                            className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
+                            className="min-w-0 text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
                         >
                             <div className="flex items-start justify-between gap-1.5">
                                 <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold leading-snug">
@@ -314,10 +331,10 @@ export default function HomeGerente({ onNavigate }) {
                                     </span>
                                 ) : null}
                             </div>
-                            <div className={`mt-1 text-xl font-semibold font-mono ${corValor}`}>
+                            <div className={`mt-1 ${kpi.money ? 'text-lg' : 'text-xl'} font-semibold font-mono tabular-nums truncate leading-7 ${corValor}`}>
                                 {kpi.money ? formatarMoedaBRL(kpi.value) : kpi.value}
                             </div>
-                            <div className="text-[10.5px] text-[#565B68] mt-0.5 leading-snug">{kpi.hint}</div>
+                            <div className="text-[10.5px] text-[#565B68] mt-0.5 leading-snug truncate">{kpi.hint}</div>
                         </button>
                     );
                 })}
@@ -733,6 +750,126 @@ export default function HomeGerente({ onNavigate }) {
                 variante="avulsa"
                 onIrParaMoldes={() => onNavigate?.('moldes')}
             />
+
+            {wipModalOpen && createPortal(
+                <div
+                    className="fixed inset-0 z-[90] flex items-start justify-center bg-black/70 backdrop-blur-[2px] p-4 pt-[8vh] sm:pt-[10vh]"
+                    onClick={() => setWipModalOpen(false)}
+                >
+                    <div
+                        className="relative flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-[12px] border border-[#262A33] bg-[#181B22] shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between gap-3 border-b border-[#262A33] bg-[#1F232B]/70 px-5 py-3.5 shrink-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="p-1.5 rounded-[7px] bg-[#D97D3D]/12 border border-[#D97D3D]/30 text-[#D97D3D] shrink-0">
+                                    <DollarSign className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="font-['Space_Grotesk'] text-[15px] font-semibold text-[#E7E9ED] leading-tight">
+                                        Composição de R$ no chão
+                                    </h3>
+                                    <p className="text-[11px] text-[#7B808F] mt-0.5">
+                                        {(painel.wipDetalhes || []).length} O.S. em andamento · Total{' '}
+                                        <strong className="font-mono text-[#E7E9ED]">{formatarMoedaBRL(painel.wipTotal || 0)}</strong>
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setWipModalOpen(false)}
+                                className="rounded-md p-1 text-[#7B808F] hover:text-[#E7E9ED] cursor-pointer transition-colors"
+                                aria-label="Fechar"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                            {!(painel.wipDetalhes || []).length ? (
+                                <p className="p-8 text-center text-xs text-[#7B808F]">
+                                    Nenhuma O.S. em andamento neste filtro.
+                                </p>
+                            ) : (
+                                <table className="w-full text-left border-collapse">
+                                    <thead className="sticky top-0 bg-[#181B22] border-b border-[#262A33] text-[10px] uppercase tracking-wider text-[#7B808F]">
+                                        <tr>
+                                            <th className="px-4 py-2.5 font-semibold">Peça / Cliente</th>
+                                            <th className="px-4 py-2.5 font-semibold">Máquina · R$/h</th>
+                                            <th className="px-4 py-2.5 font-semibold text-right">Horas</th>
+                                            <th className="px-4 py-2.5 font-semibold text-right">Custo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#262A33]/80 text-xs">
+                                        {(painel.wipDetalhes || []).map((item) => (
+                                            <tr
+                                                key={item.os.id}
+                                                onClick={() => {
+                                                    setWipModalOpen(false);
+                                                    openBoard(item.os);
+                                                }}
+                                                className="hover:bg-[#D97D3D]/[0.06] transition-colors cursor-pointer"
+                                                title="Clique para abrir esta O.S. no Kanban"
+                                            >
+                                                <td className="px-4 py-2.5">
+                                                    <div className="font-semibold text-[#E7E9ED] flex items-center gap-1.5">
+                                                        <span>{item.codigo}</span>
+                                                        {item.molde && (
+                                                            <span className="text-[10px] font-mono text-[#D97D3D]">· {item.molde}</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[11px] text-[#7B808F] truncate max-w-[220px]">
+                                                        {item.cliente} · {item.status}
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-2.5">
+                                                    <div className="text-[#E7E9ED] truncate max-w-[180px]">{item.maquina}</div>
+                                                    <div className="text-[10.5px] font-mono text-[#7B808F]">
+                                                        {item.origem === 'externo'
+                                                            ? 'Serviço externo'
+                                                            : item.rate > 0
+                                                                ? `${formatarMoedaBRL(item.rate)}/h`
+                                                                : 'Sem R$/h cadastrado'}
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-2.5 text-right whitespace-nowrap font-mono">
+                                                    {item.origem === 'externo' ? (
+                                                        <span className="text-[#565B68]">—</span>
+                                                    ) : (
+                                                        <>
+                                                            <div className="text-[#E7E9ED]">{item.horas.toFixed(1).replace('.', ',')}h</div>
+                                                            <div className="text-[10px] text-[#7B808F]">
+                                                                {item.origem === 'real' ? 'reais' : item.origem === 'previsto' ? 'previstas' : '—'}
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-2.5 text-right whitespace-nowrap font-mono font-semibold text-[#E7E9ED]">
+                                                    {formatarMoedaBRL(item.custo)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-[#262A33] bg-[#1F232B]/40 px-5 py-3 shrink-0">
+                            <span className="text-[11px] text-[#7B808F]">
+                                Clique em qualquer linha para abrir a peça no Kanban.
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setWipModalOpen(false)}
+                                className="px-3.5 py-1.5 rounded-[7px] border border-[#333844] bg-[#181B22] hover:bg-[#1F232B] text-xs font-semibold text-[#E7E9ED] cursor-pointer"
+                            >
+                                Fechar
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body,
+            )}
         </div>
     );
 }
