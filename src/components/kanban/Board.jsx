@@ -642,54 +642,40 @@ export default function Board({ onNavigate }) {
                     <Plus className="w-6 h-6 stroke-[2.5]" />
                 </button>
 
-                {/* 1. SECTOR SELECTOR — SEGMENTED CONTROL */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b border-[#262A33]">
-                    {isGestor ? (
-                        <div className="selector-bar py-1">
-                            <button type="button" onClick={() => setActiveSector('EDM_FIO')} className={`sel-btn ${activeSector === 'EDM_FIO' ? 'active' : ''}`}>Eletroerosão (EDM)</button>
-                            <button type="button" onClick={() => setActiveSector('CNC')} className={`sel-btn ${activeSector === 'CNC' ? 'active' : ''}`}>Centro CNC</button>
-                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Máquinas Convencionais</button>
-                            <button type="button" onClick={() => setActiveSector('EXTERNO')} className={`sel-btn ${activeSector === 'EXTERNO' ? 'active' : ''}`}>Externo</button>
-                            <button type="button" onClick={() => setActiveSector('TODOS')} className={`sel-btn ${activeSector === 'TODOS' ? 'active' : ''}`}>Visão Geral</button>
-                        </div>
-                    ) : (
-                        <div className="selector-bar py-1">
-                            <button type="button" onClick={() => setActiveSector('CNC')} className={`sel-btn ${activeSector === 'CNC' ? 'active' : ''}`}>Centro CNC</button>
-                            <button type="button" onClick={() => setActiveSector('EDM_FIO')} className={`sel-btn ${activeSector === 'EDM_FIO' ? 'active' : ''}`}>Eletroerosão (EDM)</button>
-                            <button type="button" onClick={() => setActiveSector('CONVENCIONAL')} className={`sel-btn ${activeSector === 'CONVENCIONAL' ? 'active' : ''}`}>Máquinas Convencionais</button>
-                        </div>
-                    )}
-
-                    {/* Ações da barra do Kanban: Compactar/Expandir + Nova OS */}
-                    <div className="flex items-center gap-2 shrink-0">
+                {/* 1. CABEÇALHO PADRÃO */}
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+                    <div>
+                        <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Kanban de Produção</h1>
+                        <p className="text-xs text-[#7B808F] mt-0.5">
+                            Acompanhamento em tempo real · {sectorLabelShort}
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
                         <button
                             type="button"
                             onClick={toggleCompactAll}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-[7px] border text-xs font-semibold transition-colors cursor-pointer ${
                                 compactAll
                                     ? 'border-[#D97D3D]/60 bg-[#D97D3D]/15 text-[#E7E9ED]'
-                                    : 'border-[#333844] text-[#9DA2AE] hover:text-[#E7E9ED] hover:bg-[#1F232B]'
+                                    : 'border-[#333844] bg-[#181B22] text-[#9DA2AE] hover:text-[#E7E9ED] hover:bg-[#1F232B]'
                             }`}
                             title={compactAll ? 'Expandir todos os cartões' : 'Minimizar todos os cartões para ver mais peças'}
                         >
                             {compactAll ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
                             <span>{compactAll ? 'Expandir cards' : 'Minimizar cards'}</span>
                         </button>
-                        <div className="hidden sm:flex items-center">
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                onClick={() => setIsModalOpen(true)}
-                                className="gap-1.5 shadow-sm"
-                            >
-                                <Plus className="w-4 h-4 stroke-[2.2]" />
-                                <span>Nova O.S.</span>
-                            </Button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setIsModalOpen(true)}
+                            className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                            <Plus className="w-4 h-4" />
+                            <span>Nova O.S.</span>
+                        </button>
                     </div>
                 </div>
 
-                {/* 2. DENSE KPI DATA STRIP (TABLE-LIKE ROW) */}
+                {/* 2. KPIs */}
                 <div className="kpi-strip">
                     <div className="kpi-cell">
                         <div className="kpi-label">OS Ativas</div>
@@ -712,6 +698,40 @@ export default function Board({ onNavigate }) {
                         <div className="kpi-label">Alerta Estoque</div>
                         <div className={`kpi-value ${lowStockCount > 0 ? 'alert' : ''}`}>{lowStockCount}</div>
                     </div>
+                </div>
+
+                {/* 2.2 SELETOR DE SETOR (PADRÃO SEGMENTADO) */}
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
+                    {(isGestor
+                        ? [
+                            { id: 'EDM_FIO', label: 'Eletroerosão (EDM)' },
+                            { id: 'CNC', label: 'Centro CNC' },
+                            { id: 'CONVENCIONAL', label: 'Máquinas Convencionais' },
+                            { id: 'EXTERNO', label: 'Externo' },
+                            { id: 'TODOS', label: 'Visão Geral' },
+                        ]
+                        : [
+                            { id: 'CNC', label: 'Centro CNC' },
+                            { id: 'EDM_FIO', label: 'Eletroerosão (EDM)' },
+                            { id: 'CONVENCIONAL', label: 'Máquinas Convencionais' },
+                        ]
+                    ).map((s) => {
+                        const ativo = activeSector === s.id;
+                        return (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => setActiveSector(s.id)}
+                                className={`inline-flex items-center px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                    ativo
+                                        ? 'bg-[#D97D3D] text-[#111318]'
+                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                }`}
+                            >
+                                {s.label}
+                            </button>
+                        );
+                    })}
                 </div>
 
                 {/* 2.5 SELETOR DE ETAPAS NO MOBILE (fixo no topo do Kanban — sem mudar o menu inferior) */}

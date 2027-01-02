@@ -63,6 +63,7 @@ export default function Estoque() {
         registrarTrocaConsumivel,
         movimentacoesEstoque,
         fetchMovimentacoesEstoque,
+        movimentarEstoque,
         notificarApp,
     } = useAppStore();
 
@@ -125,7 +126,12 @@ export default function Estoque() {
     const [erroModalNovo, setErroModalNovo] = useState('');
     const [erroModalTroca, setErroModalTroca] = useState('');
 
-    // Form Novo Insumo
+    // Form Novo Insumo / Nova Entrada unificada
+    const [modoNovaEntrada, setModoNovaEntrada] = useState('existente'); // 'existente' | 'novo'
+    const [entradaItemId, setEntradaItemId] = useState('');
+    const [entradaQtd, setEntradaQtd] = useState('');
+    const [entradaMotivo, setEntradaMotivo] = useState('Compra / recebimento');
+    const [entradaObs, setEntradaObs] = useState('');
     const [novoNome, setNovoNome] = useState('');
     const [novoSetor, setNovoSetor] = useState('EDM_FIO');
     const [novaQtd, setNovaQtd] = useState('');
@@ -143,12 +149,17 @@ export default function Estoque() {
     const [trocaObs, setTrocaObs] = useState('');
     const [salvandoTroca, setSalvandoTroca] = useState(false);
 
-    const abrirModalNovo = () => {
+    const abrirModalNovo = (modoInicial = null) => {
         const setorInicial = isProgrammerLocked
             ? effectiveSector
             : (setorFiltro !== 'TUDO'
                 ? setorFiltro
                 : (setoresDisponiveis[0]?.id || 'EDM_FIO'));
+        setModoNovaEntrada(modoInicial || (todosInsumos.length > 0 ? 'existente' : 'novo'));
+        setEntradaItemId('');
+        setEntradaQtd('');
+        setEntradaMotivo('Compra / recebimento');
+        setEntradaObs('');
         setNovoSetor(setorInicial);
         setNovaUnidade(unidadeSugeridaInsumo(setorInicial));
         setNovoNome('');
@@ -229,8 +240,45 @@ export default function Estoque() {
     );
 
     const abrirEntradaItemExistente = (itemExistente) => {
-        setModalNovoAberto(false);
-        setMovimentacao({ item: itemExistente, tipo: 'entrada' });
+        setModoNovaEntrada('existente');
+        setEntradaItemId(itemExistente.id);
+        setEntradaQtd('');
+        setErroModalNovo('');
+    };
+
+    const entradaItemObj = useMemo(
+        () => todosInsumos.find((i) => i.id === entradaItemId) || null,
+        [todosInsumos, entradaItemId],
+    );
+
+    const handleRegistrarEntradaExistente = async (e) => {
+        e.preventDefault();
+        if (!entradaItemObj) {
+            setErroModalNovo('Selecione um insumo cadastrado.');
+            return;
+        }
+        const un = unidadeEstoque(entradaItemObj);
+        const qtd = parseQtdEstoque(entradaQtd, un);
+        if (qtd <= 0) {
+            setErroModalNovo('Informe uma quantidade maior que zero.');
+            return;
+        }
+        setSalvandoNovo(true);
+        setErroModalNovo('');
+        try {
+            await movimentarEstoque({
+                itemId: entradaItemObj.id,
+                tipo: 'entrada',
+                quantidade: qtd,
+                motivo: entradaMotivo,
+                observacao: entradaObs.trim() || null,
+            });
+            setModalNovoAberto(false);
+            notificarApp(`Entrada registrada em "${entradaItemObj.nome}".`, 'sucesso');
+        } catch (err) {
+            setErroModalNovo(err?.message || 'Não foi possível registrar a entrada.');
+        }
+        setSalvandoNovo(false);
     };
 
     const handleAddItem = async (e) => {
@@ -558,10 +606,10 @@ export default function Estoque() {
                     ) : isAdmin ? (
                         <button
                             type="button"
-                            onClick={abrirModalNovo}
+                            onClick={() => abrirModalNovo()}
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
                         >
-                            <Plus className="w-4 h-4" /> Novo insumo
+                            <Plus className="w-4 h-4" /> Nova entrada
                         </button>
                     ) : null}
                 </div>
@@ -573,52 +621,7 @@ export default function Estoque() {
                 </div>
             )}
 
-            {/* 2. Filtro de setor logo abaixo do título (padrão segmentado) */}
-            {isProgrammerLocked ? (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-[#262A33] bg-[#181B22] text-xs font-medium text-[#E7E9ED] self-start">
-                    <Lock className="w-3.5 h-3.5 text-[#D97D3D] shrink-0" />
-                    <span>Setor: <strong>{labelSetorCompleto(effectiveSector)}</strong></span>
-                </div>
-            ) : setoresPills.length > 1 && (
-                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
-                    <button
-                        type="button"
-                        onClick={() => setSetorFiltro('TUDO')}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
-                            setorFiltro === 'TUDO'
-                                ? 'bg-[#D97D3D] text-[#111318]'
-                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                        }`}
-                    >
-                        <span>Todos</span>
-                        <span className={`text-[10px] font-mono ${setorFiltro === 'TUDO' ? 'opacity-80' : 'text-[#565B68]'}`}>
-                            {contagemPorSetor.TUDO || 0}
-                        </span>
-                    </button>
-                    {setoresPills.map((s) => {
-                        const ativo = setorFiltro === s.id;
-                        return (
-                            <button
-                                key={s.id}
-                                type="button"
-                                onClick={() => setSetorFiltro(s.id)}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
-                                    ativo
-                                        ? 'bg-[#D97D3D] text-[#111318]'
-                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                                }`}
-                            >
-                                <span>{s.curto}</span>
-                                <span className={`text-[10px] font-mono ${ativo ? 'opacity-80' : 'text-[#565B68]'}`}>
-                                    {contagemPorSetor[s.id] || 0}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-
-            {/* 3. KPIs compactos (padrão Ferramental) */}
+            {/* 2. KPIs compactos (padrão Ferramental) */}
             <div className={`grid grid-cols-2 ${isAdmin && kpis.temAlgumCusto ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2.5`}>
                 <button
                     type="button"
@@ -725,18 +728,41 @@ export default function Estoque() {
                     })}
                 </div>
 
-                {abaAtiva === 'estoque' && (
-                    <div className="relative w-full sm:w-64">
-                        <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                            type="search"
-                            value={busca}
-                            onChange={(e) => setBusca(e.target.value)}
-                            placeholder="Buscar insumo..."
-                            className="w-full pl-8 pr-3 py-1.5 bg-[#181B22] border border-[#262A33] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]"
-                        />
-                    </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    {isProgrammerLocked ? (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#181B22] text-xs font-medium text-[#E7E9ED]">
+                            <Lock className="w-3 h-3 text-[#D97D3D] shrink-0" />
+                            <span>{labelSetorCompleto(effectiveSector)}</span>
+                        </div>
+                    ) : setoresPills.length > 1 && (
+                        <AppSelect
+                            value={setorFiltro}
+                            onChange={(e) => setSetorFiltro(e.target.value)}
+                            sheetTitle="Filtrar por setor"
+                            className="px-2.5 py-1.5 bg-[#181B22] border border-[#262A33] rounded-[7px] text-xs text-[#E7E9ED] focus:outline-none focus:border-[#D97D3D] w-44"
+                        >
+                            <option value="TUDO">Todos os setores ({contagemPorSetor.TUDO || 0})</option>
+                            {setoresPills.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                    {s.curto} ({contagemPorSetor[s.id] || 0})
+                                </option>
+                            ))}
+                        </AppSelect>
+                    )}
+
+                    {abaAtiva === 'estoque' && (
+                        <div className="relative w-full sm:w-60">
+                            <Search className="w-3.5 h-3.5 text-[#565B68] absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="search"
+                                value={busca}
+                                onChange={(e) => setBusca(e.target.value)}
+                                placeholder="Buscar insumo..."
+                                className="w-full pl-8 pr-3 py-1.5 bg-[#181B22] border border-[#262A33] rounded-[7px] text-xs text-[#E7E9ED] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]"
+                            />
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* ABA 1: ESTOQUE DE INSUMOS */}
@@ -797,10 +823,7 @@ export default function Estoque() {
                                             <div className="flex items-center justify-end gap-1.5 pt-1">
                                                 {isAdmin ? (
                                                     <>
-                                                        <button type="button" onClick={() => setMovimentacao({ item, tipo: 'entrada' })} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.08)] text-[#4A9D74] text-xs font-semibold cursor-pointer">
-                                                            <ArrowDownCircle className="w-3.5 h-3.5" /> Entrada
-                                                        </button>
-                                                        <button type="button" onClick={() => setMovimentacao({ item, tipo: 'ajuste' })} className="p-1.5 rounded-[6px] border border-[#333844] bg-[#111318] text-[#9DA2AE] cursor-pointer" title="Ajustar contagem / saída manual">
+                                                        <button type="button" onClick={() => setMovimentacao({ item, tipo: 'ajuste' })} className="p-1.5 rounded-[6px] border border-[#333844] bg-[#111318] text-[#9DA2AE] cursor-pointer" title="Movimentar / Ajustar contagem">
                                                             <SlidersHorizontal className="w-3.5 h-3.5" />
                                                         </button>
                                                         <button type="button" onClick={() => setItemParaEditar(item)} className="p-1.5 rounded-[6px] border border-[#333844] bg-[#111318] text-[#7B808F] cursor-pointer" title="Editar">
@@ -933,18 +956,9 @@ export default function Estoque() {
                                                                 <>
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => setMovimentacao({ item, tipo: 'entrada' })}
-                                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.08)] hover:bg-[rgba(74,157,116,0.16)] text-[#4A9D74] text-xs font-semibold transition-colors cursor-pointer"
-                                                                        title="Dar entrada (compra, reposição)"
-                                                                    >
-                                                                        <ArrowDownCircle className="w-3.5 h-3.5" />
-                                                                        <span>Entrada</span>
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
                                                                         onClick={() => setMovimentacao({ item, tipo: 'ajuste' })}
                                                                         className="p-1.5 rounded-[6px] text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] transition-colors cursor-pointer"
-                                                                        title="Ajustar contagem ou lançar saída manual"
+                                                                        title="Movimentar estoque (entrada, saída ou ajuste)"
                                                                     >
                                                                         <SlidersHorizontal className="w-3.5 h-3.5" />
                                                                     </button>
@@ -1155,14 +1169,152 @@ export default function Estoque() {
                 </section>
             )}
 
-            {/* Modal: Novo Insumo */}
+            {/* Modal unificado: Nova Entrada (item já cadastrado ou novo cadastro) */}
             <Modal
                 isOpen={modalNovoAberto}
                 onClose={() => setModalNovoAberto(false)}
-                title="Novo Insumo"
+                title="Nova entrada de insumo"
                 maxWidth="max-w-lg"
                 noScroll
             >
+                <div className="space-y-4">
+                    {/* Seletor: Já cadastrado vs Novo cadastro */}
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px]">
+                        <button
+                            type="button"
+                            disabled={todosInsumos.length === 0}
+                            onClick={() => { setModoNovaEntrada('existente'); setErroModalNovo(''); }}
+                            className={`py-1.5 px-2.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                modoNovaEntrada === 'existente'
+                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                            }`}
+                        >
+                            Insumo já cadastrado ({todosInsumos.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { setModoNovaEntrada('novo'); setErroModalNovo(''); }}
+                            className={`py-1.5 px-2.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                modoNovaEntrada === 'novo'
+                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                            }`}
+                        >
+                            + Novo cadastro
+                        </button>
+                    </div>
+
+                    {modoNovaEntrada === 'existente' ? (
+                        <form onSubmit={handleRegistrarEntradaExistente} className="space-y-3.5">
+                            <div>
+                                <label className={labelCls}>Insumo *</label>
+                                <AppSelect
+                                    value={entradaItemId}
+                                    onChange={(e) => { setEntradaItemId(e.target.value); setErroModalNovo(''); }}
+                                    sheetTitle="Selecionar insumo"
+                                    className={inputCls}
+                                    required
+                                >
+                                    <option value="" disabled>Selecione o insumo...</option>
+                                    {todosInsumos.map((i) => {
+                                        const un = unidadeEstoque(i);
+                                        const s = qtdEstoque(i);
+                                        return (
+                                            <option key={i.id} value={i.id}>
+                                                {i.nome} · {labelSetorEstoque(i.setor)} ({formatarQtdEstoque(s, un)} {formatarUnidadeEstoque(un, s)})
+                                            </option>
+                                        );
+                                    })}
+                                </AppSelect>
+                            </div>
+
+                            {(() => {
+                                const un = unidadeEstoque(entradaItemObj);
+                                const atual = qtdEstoque(entradaItemObj);
+                                const qtd = parseQtdEstoque(entradaQtd, un);
+                                const final = Math.round((atual + qtd) * 1000) / 1000;
+                                return (
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className={labelCls}>Quantidade {entradaItemObj ? `(${un})` : ''} *</label>
+                                            <input
+                                                type="number"
+                                                min={entradaItemObj && unidadePermiteDecimal(un) ? '0.001' : '1'}
+                                                step={stepUnidadeEstoque(un)}
+                                                value={entradaQtd}
+                                                onChange={(e) => setEntradaQtd(e.target.value)}
+                                                placeholder={entradaItemObj && unidadePermiteDecimal(un) ? 'Ex: 5.0' : 'Ex: 10'}
+                                                className={`${inputCls} font-mono`}
+                                                required
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className={labelCls}>Estoque após</label>
+                                            <div className="px-3 py-2 bg-[#111318] border border-[#262A33] rounded-lg text-sm font-mono">
+                                                {entradaItemObj ? (
+                                                    <>
+                                                        <span className="text-[#7B808F]">{formatarQtdEstoque(atual, un)}</span>
+                                                        <span className="text-[#565B68] mx-1.5">→</span>
+                                                        <span className="text-[#4A9D74] font-semibold">
+                                                            {formatarQtdEstoque(final, un)} {formatarUnidadeEstoque(un, final)}
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <span className="text-[#565B68]">—</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className={labelCls}>Motivo</label>
+                                    <AppSelect value={entradaMotivo} onChange={(e) => setEntradaMotivo(e.target.value)} className={inputCls}>
+                                        <option value="Compra / recebimento">Compra / recebimento</option>
+                                        <option value="Devolução da produção">Devolução da produção</option>
+                                        <option value="Ajuste de inventário">Ajuste de inventário</option>
+                                    </AppSelect>
+                                </div>
+                                <div>
+                                    <label className={labelCls}>Observação (opcional)</label>
+                                    <input
+                                        type="text"
+                                        value={entradaObs}
+                                        onChange={(e) => setEntradaObs(e.target.value)}
+                                        placeholder="Ex: NF 1234"
+                                        className={inputCls}
+                                    />
+                                </div>
+                            </div>
+
+                            {erroModalNovo && (
+                                <p className="text-xs text-[#C85558] bg-[rgba(200,85,88,0.1)] border border-[#C85558]/30 rounded-lg px-3 py-2 font-semibold">
+                                    {erroModalNovo}
+                                </p>
+                            )}
+
+                            <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalNovoAberto(false)}
+                                    className="px-4 py-2 text-xs font-semibold text-[#7B808F] hover:text-[#E7E9ED] border border-[#333844] rounded-[7px] cursor-pointer"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={salvandoNovo || !entradaItemId || !entradaQtd}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                    <ArrowDownCircle className="w-3.5 h-3.5" />
+                                    <span>{salvandoNovo ? 'Salvando...' : 'Confirmar entrada'}</span>
+                                </button>
+                            </div>
+                        </form>
+                    ) : (
                 <form onSubmit={handleAddItem} className="space-y-4">
                     <p className="text-xs text-[#7B808F]">
                         Cadastre consumíveis do setor (fio, resina, filtro, óleo, graxa). Fresas, brocas e insertos ficam em Ferramental.
@@ -1350,6 +1502,8 @@ export default function Estoque() {
                         </button>
                     </div>
                 </form>
+                    )}
+                </div>
             </Modal>
 
             {/* Modal: Registrar Troca de Insumo na Máquina */}

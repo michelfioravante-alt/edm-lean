@@ -1,14 +1,46 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-    Briefcase, Calculator, FileSpreadsheet, HelpCircle, LogOut,
-    Moon, PanelLeftClose, PanelLeftOpen, Sun,
+    Briefcase, Calculator, ChevronDown, Cpu, GripVertical, HelpCircle, LogOut,
+    Moon, PanelLeftClose, PanelLeftOpen, Pin, Sun, Table2, Wrench, Zap,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAppStore } from '../../store/useAppStore';
-import ExportarDadosModal from '../common/ExportarDadosModal';
-import Modal from '../common/Modal';
-import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
+import UtilitariosModal, { UTILITARIOS_ITENS } from '../common/UtilitariosModal';
 import FilaOfflineModal from '../common/FilaOfflineModal';
+
+const STORAGE_ORDER_KEY = 'edm_utilitarios_order_v1';
+const STORAGE_PINNED_KEY = 'edm_utilitarios_pinned_v1';
+
+const UTIL_ICONS = {
+    calc: Calculator,
+    cnc: Cpu,
+    edm: Zap,
+    tabelas: Table2,
+};
+
+function lerOrdemInicial() {
+    const padrao = UTILITARIOS_ITENS.map((u) => u.id);
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_ORDER_KEY) || 'null');
+        if (!Array.isArray(saved)) return padrao;
+        const validos = saved.filter((id) => padrao.includes(id));
+        const faltantes = padrao.filter((id) => !validos.includes(id));
+        return [...validos, ...faltantes];
+    } catch {
+        return padrao;
+    }
+}
+
+function lerFixadosInicial() {
+    const padraoIds = new Set(UTILITARIOS_ITENS.map((u) => u.id));
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_PINNED_KEY) || '[]');
+        if (!Array.isArray(saved)) return [];
+        return saved.filter((id) => padraoIds.has(id));
+    } catch {
+        return [];
+    }
+}
 
 export default function Header({ isSidebarOpen, onMenuToggle }) {
     const { nomeEmpresa, logout } = useAuthStore();
@@ -18,9 +50,77 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
     const abrirAssistente = useAppStore((s) => s.abrirAssistente);
     const theme = useAppStore((s) => s.theme);
     const toggleTheme = useAppStore((s) => s.toggleTheme);
-    const [exportOpen, setExportOpen] = useState(false);
-    const [calcOpen, setCalcOpen] = useState(false);
+
+    const [menuUtilOpen, setMenuUtilOpen] = useState(false);
+    const [utilModalTab, setUtilModalTab] = useState(null); // null | 'calc' | 'cnc' | 'edm' | 'tabelas'
+    const [ordemUtils, setOrdemUtils] = useState(lerOrdemInicial);
+    const [fixadosUtils, setFixadosUtils] = useState(lerFixadosInicial);
+    const [dragId, setDragId] = useState(null);
+    const [dragOverId, setDragOverId] = useState(null);
     const [redeOpen, setRedeOpen] = useState(false);
+    const menuRef = useRef(null);
+
+    useEffect(() => {
+        if (!menuUtilOpen) return undefined;
+        const onClickFora = (e) => {
+            if (menuRef.current && !menuRef.current.contains(e.target)) {
+                setMenuUtilOpen(false);
+            }
+        };
+        const onEsc = (e) => {
+            if (e.key === 'Escape') setMenuUtilOpen(false);
+        };
+        document.addEventListener('mousedown', onClickFora);
+        document.addEventListener('keydown', onEsc);
+        return () => {
+            document.removeEventListener('mousedown', onClickFora);
+            document.removeEventListener('keydown', onEsc);
+        };
+    }, [menuUtilOpen]);
+
+    const itensOrdenados = ordemUtils
+        .map((id) => UTILITARIOS_ITENS.find((u) => u.id === id))
+        .filter(Boolean);
+
+    const itensFixadosOrdenados = itensOrdenados.filter((u) => fixadosUtils.includes(u.id));
+
+    const toggleFixar = (id, e) => {
+        e.stopPropagation();
+        setFixadosUtils((prev) => {
+            const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+            try { localStorage.setItem(STORAGE_PINNED_KEY, JSON.stringify(next)); } catch { /* noop */ }
+            return next;
+        });
+    };
+
+    const reordenar = (fromId, toId) => {
+        if (!fromId || !toId || fromId === toId) return;
+        setOrdemUtils((prev) => {
+            const next = prev.filter((x) => x !== fromId);
+            const idx = next.indexOf(toId);
+            if (idx === -1) return prev;
+            next.splice(idx, 0, fromId);
+            try { localStorage.setItem(STORAGE_ORDER_KEY, JSON.stringify(next)); } catch { /* noop */ }
+            return next;
+        });
+    };
+
+    const ordemPadrao = UTILITARIOS_ITENS.map((u) => u.id);
+    const temCustomizacaoUtils = fixadosUtils.length > 0 || ordemUtils.some((id, idx) => id !== ordemPadrao[idx]);
+
+    const restaurarPadraoUtils = () => {
+        setOrdemUtils(ordemPadrao);
+        setFixadosUtils([]);
+        try {
+            localStorage.removeItem(STORAGE_ORDER_KEY);
+            localStorage.removeItem(STORAGE_PINNED_KEY);
+        } catch { /* noop */ }
+    };
+
+    const abrirUtilitario = (id) => {
+        setMenuUtilOpen(false);
+        setUtilModalTab(id);
+    };
 
     const totalFila = (filaPendente || 0) + (filaErros || 0);
     const statusRede = filaErros > 0
@@ -66,29 +166,133 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                     )}
                 </div>
 
-                {/* Right side: Ferramentas rápidas + Tema + Rede + Sair mobile */}
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => setCalcOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] rounded-md cursor-pointer transition-colors"
-                        aria-label="Calculadora EDM"
-                        title="Calculadora de tempo e custo EDM"
-                    >
-                        <Calculator className="w-4 h-4 text-[#D97D3D]" />
-                        <span className="hidden lg:inline">Calculadora</span>
-                    </button>
+                {/* Right side: Atalhos fixados + Menu Utilitários + Ajuda + Tema + Rede */}
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    {/* Utilitários fixados pelo usuário (à esquerda de Utilitários) */}
+                    {itensFixadosOrdenados.length > 0 && (
+                        <div className="hidden sm:flex items-center gap-1 pr-1.5 mr-0.5 border-r border-[#262A33]">
+                            {itensFixadosOrdenados.map((item) => {
+                                const Icon = UTIL_ICONS[item.id] || Wrench;
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => abrirUtilitario(item.id)}
+                                        className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-[#9DA2AE] hover:text-[#E7E9ED] hover:bg-[#1F232B] rounded-md cursor-pointer transition-colors"
+                                        title={`${item.label} — ${item.desc}`}
+                                    >
+                                        <Icon className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                        <span className="hidden xl:inline">{item.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
 
-                    <button
-                        type="button"
-                        onClick={() => setExportOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] rounded-md cursor-pointer transition-colors"
-                        aria-label="Exportar dados"
-                        title="Exportar relatório em Excel / CSV"
-                    >
-                        <FileSpreadsheet className="w-4 h-4" />
-                        <span className="hidden lg:inline">Exportar</span>
-                    </button>
+                    {/* Botão Utilitários + Janelinha dropdown com drag & pin */}
+                    <div className="relative" ref={menuRef}>
+                        <button
+                            type="button"
+                            onClick={() => setMenuUtilOpen((o) => !o)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors ${
+                                menuUtilOpen
+                                    ? 'bg-[#1F232B] text-[#E7E9ED]'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B]'
+                            }`}
+                            aria-label="Utilitários de Ferramentaria"
+                            aria-expanded={menuUtilOpen}
+                            title="Calculadora, CNC, Eletrofio e Tabelas"
+                        >
+                            <Wrench className="w-4 h-4 text-[#D97D3D]" />
+                            <span className="hidden lg:inline">Utilitários</span>
+                            <ChevronDown className={`w-3 h-3 opacity-70 transition-transform ${menuUtilOpen ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {menuUtilOpen && (
+                            <div className="absolute right-0 mt-1.5 w-72 rounded-[10px] border border-[#262A33] bg-[#181B22] shadow-2xl overflow-hidden z-[60]">
+                                <div className="px-3 py-2 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between gap-2">
+                                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#9DA2AE]">
+                                        Utilitários
+                                    </span>
+                                    {temCustomizacaoUtils ? (
+                                        <button
+                                            type="button"
+                                            onClick={restaurarPadraoUtils}
+                                            className="text-[10.5px] font-medium text-[#D97D3D] hover:underline cursor-pointer"
+                                            title="Voltar ordem padrão e desfixar todos da barra"
+                                        >
+                                            Restaurar padrão
+                                        </button>
+                                    ) : (
+                                        <span className="text-[10px] text-[#565B68]">Arraste ou fixe na barra</span>
+                                    )}
+                                </div>
+
+                                <div className="p-1.5 space-y-1">
+                                    {itensOrdenados.map((item) => {
+                                        const Icon = UTIL_ICONS[item.id] || Wrench;
+                                        const fixado = fixadosUtils.includes(item.id);
+                                        const isOver = dragOverId === item.id && dragId !== item.id;
+                                        return (
+                                            <div
+                                                key={item.id}
+                                                draggable
+                                                onDragStart={() => setDragId(item.id)}
+                                                onDragOver={(e) => {
+                                                    e.preventDefault();
+                                                    if (dragOverId !== item.id) setDragOverId(item.id);
+                                                }}
+                                                onDrop={(e) => {
+                                                    e.preventDefault();
+                                                    reordenar(dragId, item.id);
+                                                    setDragId(null);
+                                                    setDragOverId(null);
+                                                }}
+                                                onDragEnd={() => {
+                                                    setDragId(null);
+                                                    setDragOverId(null);
+                                                }}
+                                                onClick={() => abrirUtilitario(item.id)}
+                                                className={`flex items-center gap-2 px-2 py-2 rounded-[7px] cursor-pointer transition-colors group ${
+                                                    isOver
+                                                        ? 'bg-[#D97D3D]/15 border border-[#D97D3D]/50'
+                                                        : 'hover:bg-[#1F232B] border border-transparent'
+                                                } ${dragId === item.id ? 'opacity-50' : ''}`}
+                                            >
+                                                <GripVertical
+                                                    className="w-3.5 h-3.5 text-[#565B68] group-hover:text-[#9DA2AE] shrink-0 cursor-grab active:cursor-grabbing"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                />
+                                                <div className="w-7 h-7 rounded-[6px] bg-[#111318] border border-[#262A33] flex items-center justify-center shrink-0">
+                                                    <Icon className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="text-xs font-semibold text-[#E7E9ED] leading-tight">
+                                                        {item.label}
+                                                    </div>
+                                                    <div className="text-[10.5px] text-[#7B808F] truncate">
+                                                        {item.desc}
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => toggleFixar(item.id, e)}
+                                                    className={`p-1.5 rounded-[6px] transition-colors cursor-pointer shrink-0 ${
+                                                        fixado
+                                                            ? 'text-[#D97D3D] bg-[#D97D3D]/15 hover:bg-[#D97D3D]/25'
+                                                            : 'text-[#565B68] hover:text-[#E7E9ED] hover:bg-[#111318]'
+                                                    }`}
+                                                    title={fixado ? 'Remover da barra superior' : 'Fixar à esquerda de Utilitários'}
+                                                >
+                                                    <Pin className={`w-3.5 h-3.5 ${fixado ? 'fill-current' : ''}`} />
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+                    </div>
 
                     <button
                         type="button"
@@ -142,11 +346,11 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                 </div>
             </div>
 
-            <ExportarDadosModal open={exportOpen} onClose={() => setExportOpen(false)} />
-
-            <Modal isOpen={calcOpen} onClose={() => setCalcOpen(false)} title="Calculadora EDM" maxWidth="max-w-sm" noScroll>
-                <CalculadoraTempoModal onClose={() => setCalcOpen(false)} />
-            </Modal>
+            <UtilitariosModal
+                isOpen={!!utilModalTab}
+                initialTab={utilModalTab || 'calc'}
+                onClose={() => setUtilModalTab(null)}
+            />
 
             <FilaOfflineModal isOpen={redeOpen} onClose={() => setRedeOpen(false)} />
         </header>

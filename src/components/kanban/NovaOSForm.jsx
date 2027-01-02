@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Button from '../common/Button';
 import Modal from '../common/Modal';
+import DuracaoInput from '../common/DuracaoInput';
 import AppSelect from '../common/AppSelect';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -63,21 +64,15 @@ function formatDuracaoTexto(h, m) {
     return '';
 }
 
-function CampoTempo({ label, value, onChange, placeholder, inputCls }) {
+function CampoTempo({ label, value, onChange }) {
+    const parsed = parseDuracaoTexto(value);
     return (
-        <div>
-            <label className="block text-[10px] font-semibold text-[#565B68] uppercase tracking-wider mb-1">{label}</label>
-            <div className="relative">
-                <Clock className="w-3.5 h-3.5 text-[#565B68] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                    type="text"
-                    value={value}
-                    onChange={(e) => onChange(e.target.value)}
-                    placeholder={placeholder}
-                    className={`${inputCls} pl-8 font-mono`}
-                />
-            </div>
-        </div>
+        <DuracaoInput
+            label={label}
+            horas={parsed.h}
+            minutos={parsed.m}
+            onChange={({ h, m }) => onChange(formatDuracaoTexto(h, m))}
+        />
     );
 }
 

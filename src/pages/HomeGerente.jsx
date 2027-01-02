@@ -248,39 +248,44 @@ export default function HomeGerente({ onNavigate }) {
 
     return (
         <div className="flex flex-col gap-4 pb-4">
-            <div className="flex flex-col gap-3 border-b border-[#262A33] pb-3">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                    <div>
-                        <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Início</h1>
-                        <p className="text-xs text-[#7B808F] mt-1">{hoje} · o que precisa da sua atenção agora</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setNovaOs(true)}
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
-                        >
-                            <Plus className="w-4 h-4" /> Nova O.S.
-                        </button>
-                    </div>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+                <div>
+                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Início</h1>
+                    <p className="text-xs text-[#7B808F] mt-0.5">{hoje} · o que precisa da sua atenção agora</p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    <button
+                        type="button"
+                        onClick={() => setNovaOs(true)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                        <Plus className="w-4 h-4" /> Nova O.S.
+                    </button>
+                </div>
+            </div>
 
-                {/* Filtro por setor (dinâmico conforme setores usados) */}
-                {filtrosSetor.length > 2 && (
-                    <div className="selector-bar py-0.5">
-                        {filtrosSetor.map((s) => (
+            {/* Filtro por setor (padrão segmentado) */}
+            {filtrosSetor.length > 2 && (
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
+                    {filtrosSetor.map((s) => {
+                        const ativo = setorFiltro === s.id;
+                        return (
                             <button
                                 key={s.id}
                                 type="button"
                                 onClick={() => setSetorFiltro(s.id)}
-                                className={`sel-btn ${setorFiltro === s.id ? 'active' : ''}`}
+                                className={`inline-flex items-center px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                    ativo
+                                        ? 'bg-[#D97D3D] text-[#111318]'
+                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                }`}
                             >
                                 {s.label}
                             </button>
-                        ))}
-                    </div>
-                )}
-            </div>
+                        );
+                    })}
+                </div>
+            )}
 
             <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
                 {painel.kpis.map((kpi) => {

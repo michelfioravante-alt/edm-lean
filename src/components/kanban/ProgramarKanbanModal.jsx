@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import AppSelect from '../common/AppSelect';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
+import DuracaoInput from '../common/DuracaoInput';
 import CalculadoraTempoModal from '../common/CalculadoraTempoModal';
 import { useAppStore } from '../../store/useAppStore';
 import { Calculator, Clock, Minus, Plus, Trash2, Link as LinkIcon } from 'lucide-react';
@@ -183,47 +184,39 @@ export default function ProgramarKanbanModal({ isOpen, onClose, osData }) {
                         />
                     </div>
 
-                    {/* Tempos previstos (formato compacto igual Nova O.S.) */}
+                    {/* Tempos previstos (estruturado h / min — igual Nova O.S.) */}
                     <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className={labelCls}>Setup previsto</label>
-                            <div className="relative">
-                                <Clock className="w-3.5 h-3.5 text-[#565B68] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                <input
-                                    type="text"
-                                    value={form.setupTexto}
-                                    onChange={(e) => setForm((p) => ({ ...p, setupTexto: e.target.value }))}
-                                    placeholder="Ex: 30m"
-                                    className={`${inputCls} pl-8 font-mono`}
-                                />
-                            </div>
-                        </div>
-                        <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                                <label className="text-[10.5px] font-semibold text-[#7B808F] uppercase tracking-wider">
-                                    {isEdm ? 'Corte a fio' : 'Usinagem prevista'}
-                                </label>
-                                {isEdm && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowCalc(true)}
-                                        className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#4A9D74] hover:underline cursor-pointer"
-                                    >
-                                        <Calculator className="w-3 h-3" /> Calcular
-                                    </button>
-                                )}
-                            </div>
-                            <div className="relative">
-                                <Clock className="w-3.5 h-3.5 text-[#565B68] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                <input
-                                    type="text"
-                                    value={form.corteTexto}
-                                    onChange={(e) => setForm((p) => ({ ...p, corteTexto: e.target.value }))}
-                                    placeholder="Ex: 2h30"
-                                    className={`${inputCls} pl-8 font-mono`}
-                                />
-                            </div>
-                        </div>
+                        {(() => {
+                            const sDur = parseDuracaoTexto(form.setupTexto);
+                            const cDur = parseDuracaoTexto(form.corteTexto);
+                            return (
+                                <>
+                                    <DuracaoInput
+                                        label="Setup previsto"
+                                        labelClassName="text-[10.5px] font-semibold text-[#7B808F] uppercase tracking-wider"
+                                        horas={sDur.h}
+                                        minutos={sDur.m}
+                                        onChange={({ h, m }) => setForm((p) => ({ ...p, setupTexto: formatarDuracaoInput(h, m) }))}
+                                    />
+                                    <DuracaoInput
+                                        label={isEdm ? 'Corte a fio' : 'Usinagem prevista'}
+                                        labelClassName="text-[10.5px] font-semibold text-[#7B808F] uppercase tracking-wider"
+                                        horas={cDur.h}
+                                        minutos={cDur.m}
+                                        onChange={({ h, m }) => setForm((p) => ({ ...p, corteTexto: formatarDuracaoInput(h, m) }))}
+                                        rightSlot={isEdm ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowCalc(true)}
+                                                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#4A9D74] hover:underline cursor-pointer"
+                                            >
+                                                <Calculator className="w-3 h-3" /> Calcular
+                                            </button>
+                                        ) : null}
+                                    />
+                                </>
+                            );
+                        })()}
                     </div>
 
                     {isCnc && (

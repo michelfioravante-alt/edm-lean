@@ -248,9 +248,9 @@ export default function Registros() {
                 </div>
             </div>
 
-            {/* Filtros de status + busca (padrão Ordens de Serviço) */}
+            {/* Filtros de status + busca (padrão segmentado) */}
             <div className="flex flex-col gap-2.5">
-                <div className="flex flex-wrap gap-1.5">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
                     {FILTROS_STATUS.map((f) => {
                         const count = contagensStatus[f.id] ?? 0;
                         const ativo = statusFilter === f.id;
@@ -259,15 +259,15 @@ export default function Registros() {
                                 key={f.id}
                                 type="button"
                                 onClick={() => { setStatusFilter(f.id); setPage(1); }}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer transition-colors ${
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold cursor-pointer transition-colors ${
                                     ativo
-                                        ? 'border-[#D97D3D] text-[#D97D3D] bg-[rgba(217,125,61,0.12)]'
-                                        : 'border-[#262A33] text-[#7B808F] bg-[#181B22] hover:text-[#E7E9ED]'
+                                        ? 'bg-[#D97D3D] text-[#111318]'
+                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
                                 }`}
                             >
                                 <span>{f.label}</span>
                                 <span className={`font-mono text-[10px] px-1 rounded ${
-                                    ativo ? 'bg-[#D97D3D]/20 text-[#D97D3D]' : 'bg-[#111318] text-[#565B68]'
+                                    ativo ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'
                                 }`}>
                                     {count}
                                 </span>

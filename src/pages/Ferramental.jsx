@@ -71,6 +71,7 @@ export default function Ferramental() {
         removeEstoqueItem,
         movimentacoesEstoque,
         fetchMovimentacoesEstoque,
+        movimentarEstoque,
         notificarApp,
     } = useAppStore();
 
@@ -106,8 +107,14 @@ export default function Ferramental() {
     const [quebraObs, setQuebraObs] = useState('');
     const [salvandoQuebra, setSalvandoQuebra] = useState(false);
 
-    // Modal Adicionar ferramenta (Estoque + opção de controlar vida útil)
+    // Modal Nova entrada (Ferramenta já cadastrada ou Novo cadastro + opção de controlar vida útil)
     const [modalNovoSku, setModalNovoSku] = useState(false);
+    const [modoNovaEntradaSku, setModoNovaEntradaSku] = useState('existente'); // 'existente' | 'novo'
+    const [entradaSkuId, setEntradaSkuId] = useState('');
+    const [entradaSkuQtd, setEntradaSkuQtd] = useState('');
+    const [entradaSkuMotivo, setEntradaSkuMotivo] = useState('Compra / recebimento');
+    const [entradaSkuObs, setEntradaSkuObs] = useState('');
+    const [erroEntradaSku, setErroEntradaSku] = useState('');
     const [novoSkuNome, setNovoSkuNome] = useState('');
     const [novoSkuSetor, setNovoSkuSetor] = useState('CNC');
     const [novoSkuQtd, setNovoSkuQtd] = useState('1');
@@ -120,6 +127,50 @@ export default function Ferramental() {
     const [novoSkuAlertaVida, setNovoSkuAlertaVida] = useState('');
     const [novoSkuCodigo, setNovoSkuCodigo] = useState('');
     const [salvandoSku, setSalvandoSku] = useState(false);
+
+    const abrirModalNovaEntrada = () => {
+        setModoNovaEntradaSku(skusFerramental.length > 0 ? 'existente' : 'novo');
+        setEntradaSkuId('');
+        setEntradaSkuQtd('');
+        setEntradaSkuMotivo('Compra / recebimento');
+        setEntradaSkuObs('');
+        setErroEntradaSku('');
+        setModalNovoSku(true);
+    };
+
+    const entradaSkuObj = useMemo(
+        () => skusFerramental.find((i) => i.id === entradaSkuId) || null,
+        [skusFerramental, entradaSkuId],
+    );
+
+    const handleRegistrarEntradaSkuExistente = async (e) => {
+        e.preventDefault();
+        if (!entradaSkuObj) {
+            setErroEntradaSku('Selecione uma ferramenta cadastrada.');
+            return;
+        }
+        const qtd = Number(String(entradaSkuQtd || '').replace(',', '.'));
+        if (!Number.isFinite(qtd) || qtd <= 0) {
+            setErroEntradaSku('Informe uma quantidade maior que zero.');
+            return;
+        }
+        setSalvandoSku(true);
+        setErroEntradaSku('');
+        try {
+            await movimentarEstoque({
+                itemId: entradaSkuObj.id,
+                tipo: 'entrada',
+                quantidade: qtd,
+                motivo: entradaSkuMotivo,
+                observacao: entradaSkuObs.trim() || null,
+            });
+            setModalNovoSku(false);
+            notificarApp(`Entrada registrada em "${entradaSkuObj.nome}".`, 'sucesso');
+        } catch (err) {
+            setErroEntradaSku(err?.message || 'Não foi possível registrar a entrada.');
+        }
+        setSalvandoSku(false);
+    };
 
     // Modais reutilizados de Estoque para SKUs
     const [movModal, setMovModal] = useState(null); // { item, tipo }
@@ -639,11 +690,11 @@ export default function Ferramental() {
                     ) : isAdmin ? (
                         <button
                             type="button"
-                            onClick={() => setModalNovoSku(true)}
+                            onClick={abrirModalNovaEntrada}
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
                         >
                             <Plus className="w-4 h-4" />
-                            Nova ferramenta
+                            Nova entrada
                         </button>
                     ) : (
                         <button
@@ -1108,12 +1159,7 @@ export default function Ferramental() {
                                                     </div>
                                                 )}
                                                 <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
-                                                    {isAdmin && (
-                                                        <button type="button" onClick={() => setMovModal({ item, tipo: 'entrada' })} className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.1)] text-[#4A9D74] text-xs font-semibold cursor-pointer">
-                                                            <ArrowDownToLine className="w-3.5 h-3.5" /> Entrada
-                                                        </button>
-                                                    )}
-                                                    <button type="button" disabled={saldo <= 0} onClick={() => setMovModal({ item, tipo: 'saida' })} className="p-1.5 rounded-[6px] border border-[#262A33] bg-[#111318] text-[#9DA2AE] disabled:opacity-40 cursor-pointer" title="Saída">
+                                                    <button type="button" disabled={saldo <= 0} onClick={() => setMovModal({ item, tipo: 'saida' })} className="p-1.5 rounded-[6px] border border-[#262A33] bg-[#111318] text-[#9DA2AE] disabled:opacity-40 cursor-pointer" title="Saída / Ajustar">
                                                         <ArrowUpFromLine className="w-3.5 h-3.5" />
                                                     </button>
                                                     {isAdmin && (
@@ -1241,23 +1287,12 @@ export default function Ferramental() {
                                                         </td>
                                                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
                                                             <div className="inline-flex items-center gap-1">
-                                                                {isAdmin && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setMovModal({ item, tipo: 'entrada' })}
-                                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.08)] hover:bg-[rgba(74,157,116,0.16)] text-[#4A9D74] text-xs font-semibold cursor-pointer transition-colors"
-                                                                        title="Dar entrada (compra/reposição)"
-                                                                    >
-                                                                        <ArrowDownToLine className="w-3.5 h-3.5" />
-                                                                        <span>Entrada</span>
-                                                                    </button>
-                                                                )}
                                                                 <button
                                                                     type="button"
                                                                     disabled={saldo <= 0}
                                                                     onClick={() => setMovModal({ item, tipo: 'saida' })}
                                                                     className="p-1.5 text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] disabled:opacity-40 rounded-[6px] cursor-pointer disabled:cursor-not-allowed transition-colors"
-                                                                    title="Registrar saída (consumo/troca)"
+                                                                    title="Movimentar estoque (saída ou ajuste)"
                                                                 >
                                                                     <ArrowUpFromLine className="w-3.5 h-3.5" />
                                                                 </button>
@@ -1534,13 +1569,143 @@ export default function Ferramental() {
                 </form>
             </Modal>
 
-            {/* MODAL: ADICIONAR FERRAMENTA (ESTOQUE + OPÇÃO DE CONTROLAR VIDA ÚTIL) */}
+            {/* MODAL UNIFICADO: NOVA ENTRADA (FERRAMENTA JÁ CADASTRADA OU NOVO CADASTRO) */}
             <Modal
                 isOpen={modalNovoSku}
                 onClose={() => setModalNovoSku(false)}
-                title="Adicionar ferramenta"
+                title="Nova entrada de ferramenta"
                 maxWidth="max-w-lg"
             >
+                <div className="space-y-4">
+                    {/* Seletor: Já cadastrada vs Novo cadastro */}
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px]">
+                        <button
+                            type="button"
+                            disabled={skusFerramental.length === 0}
+                            onClick={() => { setModoNovaEntradaSku('existente'); setErroEntradaSku(''); }}
+                            className={`py-1.5 px-2.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                modoNovaEntradaSku === 'existente'
+                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                            }`}
+                        >
+                            Ferramenta já cadastrada ({skusFerramental.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { setModoNovaEntradaSku('novo'); setErroEntradaSku(''); }}
+                            className={`py-1.5 px-2.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                modoNovaEntradaSku === 'novo'
+                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                            }`}
+                        >
+                            + Novo cadastro
+                        </button>
+                    </div>
+
+                    {modoNovaEntradaSku === 'existente' ? (
+                        <form onSubmit={handleRegistrarEntradaSkuExistente} className="space-y-3.5">
+                            <div>
+                                <label className={labelCls}>Ferramenta *</label>
+                                <AppSelect
+                                    value={entradaSkuId}
+                                    onChange={(e) => { setEntradaSkuId(e.target.value); setErroEntradaSku(''); }}
+                                    sheetTitle="Selecionar ferramenta"
+                                    className={inputCls}
+                                    required
+                                >
+                                    <option value="" disabled>Selecione a ferramenta...</option>
+                                    {skusFerramental.map((i) => {
+                                        const un = unidadeEstoque(i);
+                                        const s = qtdEstoque(i);
+                                        return (
+                                            <option key={i.id} value={i.id}>
+                                                {i.nome} · {labelSetorEstoque(i.setor)} ({formatarQtdEstoque(s, un)} {un})
+                                            </option>
+                                        );
+                                    })}
+                                </AppSelect>
+                            </div>
+
+                            {(() => {
+                                const un = unidadeEstoque(entradaSkuObj);
+                                const atual = qtdEstoque(entradaSkuObj);
+                                const qtd = Number(String(entradaSkuQtd || '').replace(',', '.')) || 0;
+                                const final = Math.round((atual + Math.max(0, qtd)) * 1000) / 1000;
+                                return (
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className={labelCls}>Quantidade {entradaSkuObj ? `(${un})` : ''} *</label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                value={entradaSkuQtd}
+                                                onChange={(e) => setEntradaSkuQtd(e.target.value)}
+                                                placeholder="Ex: 10"
+                                                className={`${inputCls} font-mono`}
+                                                required
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className={labelCls}>Estoque após</label>
+                                            <div className="px-3 py-2 bg-[#111318] border border-[#262A33] rounded-[7px] text-sm font-mono">
+                                                {entradaSkuObj ? (
+                                                    <>
+                                                        <span className="text-[#7B808F]">{formatarQtdEstoque(atual, un)}</span>
+                                                        <span className="text-[#565B68] mx-1.5">→</span>
+                                                        <span className="text-[#4A9D74] font-semibold">
+                                                            {formatarQtdEstoque(final, un)} {un}
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <span className="text-[#565B68]">—</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className={labelCls}>Motivo</label>
+                                    <AppSelect value={entradaSkuMotivo} onChange={(e) => setEntradaSkuMotivo(e.target.value)} className={inputCls}>
+                                        <option value="Compra / recebimento">Compra / recebimento</option>
+                                        <option value="Devolução da produção">Devolução da produção</option>
+                                        <option value="Ajuste de inventário">Ajuste de inventário</option>
+                                    </AppSelect>
+                                </div>
+                                <div>
+                                    <label className={labelCls}>Observação (opcional)</label>
+                                    <input
+                                        type="text"
+                                        value={entradaSkuObs}
+                                        onChange={(e) => setEntradaSkuObs(e.target.value)}
+                                        placeholder="Ex: NF 1234"
+                                        className={inputCls}
+                                    />
+                                </div>
+                            </div>
+
+                            {erroEntradaSku && (
+                                <p className="text-xs text-[#C85558] bg-[rgba(200,85,88,0.1)] border border-[#C85558]/30 rounded-lg px-3 py-2 font-semibold">
+                                    {erroEntradaSku}
+                                </p>
+                            )}
+
+                            <div className="flex justify-end gap-2 pt-2 border-t border-[#262A33]">
+                                <Button type="button" variant="secondary" size="sm" onClick={() => setModalNovoSku(false)}>
+                                    Cancelar
+                                </Button>
+                                <Button type="submit" variant="primary" size="sm" disabled={salvandoSku || !entradaSkuId || !entradaSkuQtd}>
+                                    <ArrowDownToLine className="w-3.5 h-3.5 mr-1 inline" />
+                                    {salvandoSku ? 'Salvando...' : 'Confirmar entrada'}
+                                </Button>
+                            </div>
+                        </form>
+                    ) : (
                 <form onSubmit={handleAddSku} className="space-y-3.5">
                     <p className="text-xs text-[#7B808F]">
                         Cadastre insertos, pastilhas, brocas ou fresas no estoque. Para ferramentas especiais, ative o controle de vida útil abaixo.
@@ -1690,10 +1855,12 @@ export default function Ferramental() {
                         </Button>
                         <Button type="submit" variant="primary" size="sm" disabled={salvandoSku}>
                             <Plus className="w-3.5 h-3.5 mr-1 inline" />
-                            {salvandoSku ? 'Salvando...' : 'Adicionar ferramenta'}
+                            {salvandoSku ? 'Salvando...' : 'Salvar ferramenta'}
                         </Button>
                     </div>
                 </form>
+                    )}
+                </div>
             </Modal>
 
             {/* MODAL DE DETALHES + CICLO DE VIDA DA FERRAMENTA */}
@@ -1701,272 +1868,264 @@ export default function Ferramental() {
                 isOpen={!!selectedTool}
                 onClose={() => setSelectedToolId(null)}
                 title={selectedTool ? `${selectedTool.nome}${selectedTool.codigo ? ` · ${selectedTool.codigo}` : ''}` : ''}
-                maxWidth="max-w-xl"
+                maxWidth="max-w-2xl"
             >
                 {selectedTool && (
                     <div className="space-y-4">
-                        <div className="bg-[#181B22] border border-[#262A33] p-4 rounded-xl space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-[#7B808F] uppercase tracking-wider">
-                                    Tipo: {selectedTool.tipo}
-                                </span>
-                                <span className={`text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md border ${
-                                    selectedTool.status === 'quebrado'
-                                        ? 'bg-[rgba(200,85,88,0.12)] text-[#C85558] border-[#C85558]/40'
-                                        : selectedTool.status === 'em_uso'
-                                            ? 'bg-kanban-teal/20 text-[#4A9D74] border-kanban-teal/40'
-                                            : 'bg-kanban-green/20 text-kanban-green border-kanban-green/40'
-                                }`}>
-                                    {STATUS_FERRAMENTAL[selectedTool.status]?.label || selectedTool.status}
-                                </span>
-                            </div>
-
-                            {!(selectedTool.estoque_item_id || selectedTool.estoqueItemId) && skusFerramental.length > 0 && (
-                                <div className="pt-1">
-                                    <label className={labelCls}>Vincular a um item do estoque (sem baixar saldo)</label>
-                                    <AppSelect
-                                        className={inputCls}
-                                        defaultValue=""
-                                        onChange={async (e) => {
-                                            if (!e.target.value) return;
-                                            try {
-                                                await vincularFerramentalAoSku(selectedTool.id, e.target.value);
-                                                notificarApp('Ferramenta vinculada ao estoque.', 'sucesso');
-                                            } catch (err) {
-                                                notificarApp(err.message || 'Não foi possível vincular ao estoque.');
-                                            }
-                                        }}
-                                    >
-                                        <option value="">Selecione o item do estoque…</option>
-                                        {skusFerramental.map((i) => (
-                                            <option key={i.id} value={i.id}>{i.nome} · {labelSetorEstoque(i.setor)}</option>
-                                        ))}
-                                    </AppSelect>
+                        {/* 1. Resumo compacto em 2 colunas: Localização + Vida útil */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3 space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F]">
+                                        {selectedTool.tipo} · Localização
+                                    </span>
+                                    <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                                        selectedTool.status === 'quebrado'
+                                            ? 'bg-[rgba(200,85,88,0.12)] text-[#C85558] border-[#C85558]/40'
+                                            : selectedTool.status === 'em_uso'
+                                                ? 'bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border-[#4A9D74]/40'
+                                                : 'bg-[#181B22] text-[#9DA2AE] border-[#262A33]'
+                                    }`}>
+                                        {STATUS_FERRAMENTAL[selectedTool.status]?.label || selectedTool.status}
+                                    </span>
                                 </div>
-                            )}
-
-                            <div className="flex flex-wrap gap-2 pt-1">
-                                {selectedTool.status === 'disponivel' && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setModoAcao(modoAcao === 'alocar' ? null : 'alocar')}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4A9D74]/15 text-[#4A9D74] border border-[#4A9D74]/40 hover:bg-[#4A9D74]/25 cursor-pointer"
-                                    >
-                                        <Cpu className="w-3.5 h-3.5" /> Alocar na máquina
-                                    </button>
+                                <div className="text-sm font-semibold text-[#E7E9ED] flex items-center gap-1.5">
+                                    <Cpu className="w-3.5 h-3.5 text-[#7B808F] shrink-0" />
+                                    <span className="truncate">{maquinaAlocada?.nome || 'Ferramentaria'}</span>
+                                </div>
+                                {osAtivaNaMaquina ? (
+                                    <div className="text-[11px] text-[#9DA2AE] truncate">
+                                        O.S. <strong className="text-[#E7E9ED]">{osAtivaNaMaquina.codigo_peca}</strong> · {osAtivaNaMaquina.status}
+                                        {osAtivaNaMaquina.operador_atual ? ` · ${osAtivaNaMaquina.operador_atual}` : ''}
+                                    </div>
+                                ) : (
+                                    <div className="text-[11px] text-[#565B68]">Sem O.S. ativa no momento</div>
                                 )}
-                                {selectedTool.status === 'em_uso' && (
-                                    <button
-                                        type="button"
-                                        disabled={salvandoAcao}
-                                        onClick={handleDevolver}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1F232B] text-[#E7E9ED] border border-[#333844] hover:border-[#9DA2AE] cursor-pointer disabled:opacity-50"
-                                    >
-                                        <ArrowRightLeft className="w-3.5 h-3.5" /> Devolver à ferramentaria
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setModoAcao(modoAcao === 'reafiar' ? null : 'reafiar')}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/40 hover:bg-kanban-amber/25 cursor-pointer"
-                                >
-                                    <RotateCcw className="w-3.5 h-3.5" /> {selectedTool.status === 'quebrado' ? 'Reafiar / recuperar' : 'Reafiar (zerar horas)'}
-                                </button>
-                                {selectedTool.status !== 'quebrado' && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            const tool = selectedTool;
-                                            setSelectedToolId(null);
-                                            abrirModalQuebra(tool);
-                                        }}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[rgba(200,85,88,0.12)] text-[#C85558] border border-[#C85558]/40 hover:bg-[rgba(200,85,88,0.2)] cursor-pointer"
-                                    >
-                                        <AlertTriangle className="w-3.5 h-3.5" /> Registrar quebra
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setModoAcao(modoAcao === 'editar' ? null : 'editar')}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#111318] text-[#9DA2AE] border border-[#262A33] hover:text-white cursor-pointer"
-                                >
-                                    <Pencil className="w-3.5 h-3.5" /> Editar
-                                </button>
                             </div>
 
-                            {modoAcao === 'alocar' && (
-                                <form onSubmit={handleAlocar} className="pt-3 border-t border-[#262A33] space-y-2.5">
-                                    <p className="text-xs font-semibold text-[#4A9D74]">Alocar em máquina (passa a somar horas de corte)</p>
-                                    <div className="grid grid-cols-2 gap-2.5">
-                                        <AppSelect
-                                            value={alocarMaqId}
-                                            onChange={(e) => setAlocarMaqId(e.target.value)}
-                                            required
-                                            className={inputCls}
-                                        >
-                                            <option value="">Máquina...</option>
-                                            {maquinasDisponiveisAloc.map((m) => (
-                                                <option key={m.id} value={m.id}>{m.nome}</option>
-                                            ))}
-                                        </AppSelect>
-                                        <AppSelect
-                                            value={alocarOp}
-                                            onChange={(e) => setAlocarOp(e.target.value)}
-                                            className={inputCls}
-                                        >
-                                            <option value="">Operador (opcional)</option>
-                                            {operadores.map((o) => (
-                                                <option key={o.id} value={o.nome}>{o.nome}</option>
-                                            ))}
-                                        </AppSelect>
-                                    </div>
-                                    <div className="flex justify-end gap-2">
-                                        <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
-                                        <button type="submit" disabled={salvandoAcao} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4A9D74] text-[#111318] cursor-pointer disabled:opacity-50">
-                                            Confirmar alocação
-                                        </button>
-                                    </div>
-                                </form>
-                            )}
-
-                            {modoAcao === 'reafiar' && (
-                                <form onSubmit={handleReafiar} className="pt-3 border-t border-[#262A33] space-y-2.5">
-                                    <p className="text-xs font-semibold text-kanban-amber">Registrar reafiação (zera horas usadas e libera ferramenta)</p>
-                                    <div className="grid grid-cols-2 gap-2.5">
-                                        <input
-                                            type="number"
-                                            step="0.1"
-                                            min="0"
-                                            value={reafiarVida}
-                                            onChange={(e) => setReafiarVida(e.target.value)}
-                                            placeholder="Nova vida útil (h) opcional"
-                                            className={inputCls}
-                                        />
-                                        <AppSelect
-                                            value={reafiarOp}
-                                            onChange={(e) => setReafiarOp(e.target.value)}
-                                            className={inputCls}
-                                        >
-                                            <option value="">Responsável (opcional)</option>
-                                            {operadores.map((o) => (
-                                                <option key={o.id} value={o.nome}>{o.nome}</option>
-                                            ))}
-                                        </AppSelect>
-                                    </div>
-                                    <input
-                                        type="text"
-                                        value={reafiarObs}
-                                        onChange={(e) => setReafiarObs(e.target.value)}
-                                        placeholder="Observação (ex: 1ª reafiação externa)"
-                                        className={inputCls}
-                                    />
-                                    <div className="flex justify-end gap-2">
-                                        <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
-                                        <button type="submit" disabled={salvandoAcao} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-kanban-amber text-[#111318] cursor-pointer disabled:opacity-50">
-                                            Confirmar reafiação
-                                        </button>
-                                    </div>
-                                </form>
-                            )}
-
-                            {modoAcao === 'editar' && (
-                                <form onSubmit={handleSalvarEdicao} className="pt-3 border-t border-[#262A33] space-y-2.5">
-                                    <div className="grid grid-cols-2 gap-2.5">
-                                        <input type="text" value={editNome} onChange={(e) => setEditNome(e.target.value)} required placeholder="Nome" className={inputCls} />
-                                        <AppSelect value={editTipo} onChange={(e) => setEditTipo(e.target.value)} className={inputCls}>
-                                            {TIPOS_FERRAMENTAL.map((t) => <option key={t} value={t}>{t}</option>)}
-                                        </AppSelect>
-                                        <input type="text" value={editCodigo} onChange={(e) => setEditCodigo(e.target.value)} placeholder="Código / ID" className={inputCls} />
-                                        <input type="text" value={editObs} onChange={(e) => setEditObs(e.target.value)} placeholder="Observação" className={inputCls} />
-                                        <input type="number" step="0.1" min="0" value={editVida} onChange={(e) => setEditVida(e.target.value)} placeholder="Vida útil (h)" className={inputCls} />
-                                        <input type="number" step="0.1" min="0" value={editAlerta} onChange={(e) => setEditAlerta(e.target.value)} placeholder="Alerta restando (h)" className={inputCls} />
-                                    </div>
-                                    <div className="flex justify-end gap-2">
-                                        <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
-                                        <button type="submit" disabled={salvandoAcao} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-kanban-amber text-[#111318] cursor-pointer disabled:opacity-50">
-                                            <CheckCircle2 className="w-3.5 h-3.5" /> Salvar
-                                        </button>
-                                    </div>
-                                </form>
-                            )}
-                        </div>
-
-                        <div className="bg-[#181B22]/80 border border-[#262A33] p-4 rounded-xl space-y-2.5">
-                            <h3 className="text-xs font-semibold text-[#7B808F] uppercase tracking-widest flex items-center gap-2">
-                                <MapPin className="w-4 h-4 text-[#4A9D74]" />
-                                Localização e O.S. Atual
-                            </h3>
-                            <div className="flex items-center gap-2 text-sm text-[#E7E9ED]">
-                                <Cpu className="w-4 h-4 text-[#7B808F]" />
-                                <span className="text-[#7B808F]">Máquina Alocada:</span>
-                                <strong className="text-white">{maquinaAlocada?.nome || 'Ferramentaria / Disponível'}</strong>
-                            </div>
-                            {osAtivaNaMaquina ? (
-                                <div className="bg-[#111318] p-3 rounded-lg border border-[#262A33] space-y-1">
-                                    <div className="flex justify-between text-xs text-[#7B808F]">
-                                        <span>O.S. em Execução:</span>
-                                        <span className="font-bold text-kanban-amber">{osAtivaNaMaquina.status}</span>
-                                    </div>
-                                    <div className="font-bold text-white text-sm">
-                                        {osAtivaNaMaquina.codigo_peca} — <span className="text-[#E7E9ED] font-normal">{osAtivaNaMaquina.cliente}</span>
-                                    </div>
-                                    {osAtivaNaMaquina.operador_atual && (
-                                        <div className="text-xs text-[#7B808F] flex items-center gap-1.5">
-                                            <User className="w-3.5 h-3.5 text-[#4A9D74]" /> Operador: <strong className="text-white">{osAtivaNaMaquina.operador_atual}</strong>
-                                        </div>
+                            <div className="bg-[#111318] border border-[#262A33] rounded-[8px] p-3 flex flex-col justify-between gap-2">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F]">
+                                        Vida útil
+                                    </span>
+                                    {Number(selectedTool.vida_util_horas || 0) > 0 && (
+                                        <span className="text-[10.5px] font-mono text-[#7B808F]">
+                                            {Math.round(pctVida(selectedTool))}%
+                                        </span>
                                     )}
                                 </div>
-                            ) : (
-                                <p className="text-xs text-[#565B68] italic">Nenhuma O.S. ativa nesta máquina no momento.</p>
-                            )}
+                                {Number(selectedTool.vida_util_horas || 0) > 0 ? (
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-baseline justify-between text-xs font-mono">
+                                            <span className="text-base font-semibold text-[#E7E9ED]">{formatarHoras(selectedTool.horas_usadas)}</span>
+                                            <span className="text-[#7B808F]">de {formatarHoras(selectedTool.vida_util_horas)}</span>
+                                        </div>
+                                        <div className="h-1.5 bg-[#181B22] rounded-full overflow-hidden border border-[#262A33]">
+                                            <div
+                                                className={`h-full rounded-full ${pctVida(selectedTool) >= 90 ? 'bg-[#C85558]' : pctVida(selectedTool) >= 70 ? 'bg-[#D97D3D]' : 'bg-[#4A9D74]'}`}
+                                                style={{ width: `${pctVida(selectedTool)}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="text-base font-mono font-semibold text-[#E7E9ED]">
+                                        {formatarHoras(selectedTool.horas_usadas)} <span className="text-xs font-normal text-[#7B808F]">usadas (sem limite)</span>
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
-                        {Number(selectedTool.vida_util_horas || 0) > 0 && (
-                            <div className="bg-[#181B22]/80 border border-[#262A33] p-4 rounded-xl space-y-2">
-                                <h3 className="text-xs font-semibold text-[#7B808F] uppercase tracking-widest flex items-center gap-2">
-                                    <Clock className="w-4 h-4 text-kanban-amber" />
-                                    Controle de Vida Útil
-                                </h3>
-                                <div className="flex justify-between text-xs text-[#E7E9ED]">
-                                    <span>Horas Usadas: <strong>{formatarHoras(selectedTool.horas_usadas)}</strong></span>
-                                    <span>Vida Útil Total: <strong>{formatarHoras(selectedTool.vida_util_horas)}</strong></span>
-                                </div>
-                                <div className="h-2 bg-[#111318] rounded-full overflow-hidden border border-[#262A33]">
-                                    <div
-                                        className={`h-full rounded-full ${pctVida(selectedTool) >= 90 ? 'bg-[#C85558]' : pctVida(selectedTool) >= 70 ? 'bg-kanban-amber' : 'bg-[#4A9D74]'}`}
-                                        style={{ width: `${pctVida(selectedTool)}%` }}
-                                    />
-                                </div>
+                        {/* 2. Faixa discreta de vínculo com estoque (somente se não vinculada) */}
+                        {!(selectedTool.estoque_item_id || selectedTool.estoqueItemId) && skusFerramental.length > 0 && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 rounded-[8px] bg-[#111318] border border-[#C99A4A]/30">
+                                <span className="text-[11px] font-medium text-[#C99A4A] shrink-0">
+                                    Sem vínculo de estoque:
+                                </span>
+                                <AppSelect
+                                    className="px-2.5 py-1 border border-[#333844] bg-[#181B22] rounded-[6px] text-xs text-[#E7E9ED] sm:w-64"
+                                    defaultValue=""
+                                    onChange={async (e) => {
+                                        if (!e.target.value) return;
+                                        try {
+                                            await vincularFerramentalAoSku(selectedTool.id, e.target.value);
+                                            notificarApp('Ferramenta vinculada ao estoque.', 'sucesso');
+                                        } catch (err) {
+                                            notificarApp(err.message || 'Não foi possível vincular ao estoque.');
+                                        }
+                                    }}
+                                >
+                                    <option value="">Vincular a um item (sem baixar saldo)…</option>
+                                    {skusFerramental.map((i) => (
+                                        <option key={i.id} value={i.id}>{i.nome} · {labelSetorEstoque(i.setor)}</option>
+                                    ))}
+                                </AppSelect>
                             </div>
                         )}
 
-                        <div className="bg-[#181B22]/80 border border-[#262A33] p-4 rounded-xl space-y-2.5">
-                            <h3 className="text-xs font-semibold text-[#7B808F] uppercase tracking-widest flex items-center gap-2">
-                                <History className="w-4 h-4 text-kanban-violet" />
-                                Histórico da Ferramenta
-                            </h3>
+                        {/* 3. Barra de ações em uma linha */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {selectedTool.status === 'disponivel' && (
+                                <button
+                                    type="button"
+                                    onClick={() => setModoAcao(modoAcao === 'alocar' ? null : 'alocar')}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] text-xs font-semibold bg-[#4A9D74]/15 text-[#4A9D74] border border-[#4A9D74]/40 hover:bg-[#4A9D74]/25 cursor-pointer transition-colors"
+                                >
+                                    <Cpu className="w-3.5 h-3.5" /> Alocar na máquina
+                                </button>
+                            )}
+                            {selectedTool.status === 'em_uso' && (
+                                <button
+                                    type="button"
+                                    disabled={salvandoAcao}
+                                    onClick={handleDevolver}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] text-xs font-semibold bg-[#1F232B] text-[#E7E9ED] border border-[#333844] hover:border-[#9DA2AE] cursor-pointer disabled:opacity-50 transition-colors"
+                                >
+                                    <ArrowRightLeft className="w-3.5 h-3.5" /> Devolver
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setModoAcao(modoAcao === 'reafiar' ? null : 'reafiar')}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] text-xs font-semibold bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/40 hover:bg-kanban-amber/25 cursor-pointer transition-colors"
+                                title="Registra a reafiação no histórico e zera o contador para um novo ciclo"
+                            >
+                                <RotateCcw className="w-3.5 h-3.5" /> {selectedTool.status === 'quebrado' ? 'Recuperar / Reafiar' : 'Reafiar'}
+                            </button>
+                            {selectedTool.status !== 'quebrado' && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const tool = selectedTool;
+                                        setSelectedToolId(null);
+                                        abrirModalQuebra(tool);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] text-xs font-semibold bg-[rgba(200,85,88,0.12)] text-[#C85558] border border-[#C85558]/40 hover:bg-[rgba(200,85,88,0.2)] cursor-pointer transition-colors"
+                                >
+                                    <AlertTriangle className="w-3.5 h-3.5" /> Quebra
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setModoAcao(modoAcao === 'editar' ? null : 'editar')}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[7px] text-xs font-semibold bg-[#111318] text-[#9DA2AE] border border-[#262A33] hover:text-[#E7E9ED] hover:border-[#333844] cursor-pointer transition-colors ml-auto"
+                            >
+                                <Pencil className="w-3.5 h-3.5" /> Editar
+                            </button>
+                        </div>
+
+                        {/* Formulários inline da ação selecionada */}
+                        {modoAcao === 'alocar' && (
+                            <form onSubmit={handleAlocar} className="p-3 rounded-[8px] bg-[#111318] border border-[#4A9D74]/35 space-y-2.5">
+                                <p className="text-xs font-semibold text-[#4A9D74]">Alocar em máquina (passa a somar horas de corte)</p>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <AppSelect value={alocarMaqId} onChange={(e) => setAlocarMaqId(e.target.value)} required className={inputCls}>
+                                        <option value="">Máquina...</option>
+                                        {maquinasDisponiveisAloc.map((m) => (
+                                            <option key={m.id} value={m.id}>{m.nome}</option>
+                                        ))}
+                                    </AppSelect>
+                                    <AppSelect value={alocarOp} onChange={(e) => setAlocarOp(e.target.value)} className={inputCls}>
+                                        <option value="">Operador (opcional)</option>
+                                        {operadores.map((o) => (
+                                            <option key={o.id} value={o.nome}>{o.nome}</option>
+                                        ))}
+                                    </AppSelect>
+                                </div>
+                                <div className="flex justify-end gap-2">
+                                    <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
+                                    <button type="submit" disabled={salvandoAcao} className="px-3 py-1.5 rounded-[7px] text-xs font-semibold bg-[#4A9D74] text-[#111318] cursor-pointer disabled:opacity-50">
+                                        Confirmar alocação
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
+                        {modoAcao === 'reafiar' && (
+                            <form onSubmit={handleReafiar} className="p-3 rounded-[8px] bg-[#111318] border border-kanban-amber/35 space-y-2.5">
+                                <p className="text-xs font-semibold text-kanban-amber">Registrar reafiação (salva horas do ciclo no histórico e inicia novo relógio)</p>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <input
+                                        type="number"
+                                        step="0.1"
+                                        min="0"
+                                        value={reafiarVida}
+                                        onChange={(e) => setReafiarVida(e.target.value)}
+                                        placeholder="Nova vida útil (h) opcional"
+                                        className={inputCls}
+                                    />
+                                    <AppSelect value={reafiarOp} onChange={(e) => setReafiarOp(e.target.value)} className={inputCls}>
+                                        <option value="">Responsável (opcional)</option>
+                                        {operadores.map((o) => (
+                                            <option key={o.id} value={o.nome}>{o.nome}</option>
+                                        ))}
+                                    </AppSelect>
+                                </div>
+                                <input
+                                    type="text"
+                                    value={reafiarObs}
+                                    onChange={(e) => setReafiarObs(e.target.value)}
+                                    placeholder="Observação (ex: 1ª reafiação externa)"
+                                    className={inputCls}
+                                />
+                                <div className="flex justify-end gap-2">
+                                    <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
+                                    <button type="submit" disabled={salvandoAcao} className="px-3 py-1.5 rounded-[7px] text-xs font-semibold bg-[#D97D3D] text-[#111318] cursor-pointer disabled:opacity-50">
+                                        Confirmar reafiação
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
+                        {modoAcao === 'editar' && (
+                            <form onSubmit={handleSalvarEdicao} className="p-3 rounded-[8px] bg-[#111318] border border-[#333844] space-y-2.5">
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <input type="text" value={editNome} onChange={(e) => setEditNome(e.target.value)} required placeholder="Nome" className={inputCls} />
+                                    <AppSelect value={editTipo} onChange={(e) => setEditTipo(e.target.value)} className={inputCls}>
+                                        {TIPOS_FERRAMENTAL.map((t) => <option key={t} value={t}>{t}</option>)}
+                                    </AppSelect>
+                                    <input type="text" value={editCodigo} onChange={(e) => setEditCodigo(e.target.value)} placeholder="Código / ID" className={inputCls} />
+                                    <input type="text" value={editObs} onChange={(e) => setEditObs(e.target.value)} placeholder="Observação" className={inputCls} />
+                                    <input type="number" step="0.1" min="0" value={editVida} onChange={(e) => setEditVida(e.target.value)} placeholder="Vida útil (h)" className={inputCls} />
+                                    <input type="number" step="0.1" min="0" value={editAlerta} onChange={(e) => setEditAlerta(e.target.value)} placeholder="Alerta restando (h)" className={inputCls} />
+                                </div>
+                                <div className="flex justify-end gap-2">
+                                    <button type="button" onClick={() => setModoAcao(null)} className="px-3 py-1.5 text-xs text-[#7B808F] cursor-pointer">Cancelar</button>
+                                    <button type="submit" disabled={salvandoAcao} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[7px] text-xs font-semibold bg-[#D97D3D] text-[#111318] cursor-pointer disabled:opacity-50">
+                                        <CheckCircle2 className="w-3.5 h-3.5" /> Salvar
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
+                        {/* 4. Histórico compacto */}
+                        <div className="border border-[#262A33] rounded-[8px] bg-[#111318] overflow-hidden">
+                            <div className="px-3 py-2 border-b border-[#262A33] bg-[#1F232B] flex items-center justify-between">
+                                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#6E7484] flex items-center gap-1.5">
+                                    <History className="w-3 h-3" /> Histórico ({historicoDaFerramenta.length})
+                                </span>
+                            </div>
                             {historicoDaFerramenta.length === 0 ? (
-                                <p className="text-xs text-[#565B68] italic">Nenhum evento registrado para esta ferramenta.</p>
+                                <p className="text-xs text-[#565B68] text-center py-6">Nenhum evento registrado para esta ferramenta.</p>
                             ) : (
-                                <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                                <div className="divide-y divide-[#262A33] max-h-48 overflow-y-auto">
                                     {historicoDaFerramenta.map((h) => {
                                         const ev = EVENTO_STYLE[h.evento] || { label: h.evento, cls: 'text-[#C85558]' };
                                         return (
-                                            <div key={h.id} className="bg-[#111318] p-2.5 rounded-lg border border-[#262A33] text-xs space-y-0.5">
-                                                <div className="flex justify-between items-center">
-                                                    <span className={`font-bold uppercase tracking-wider ${ev.cls}`}>{ev.label}</span>
-                                                    <span className="text-[#565B68] text-[11px]">{formatarDataBR(h.created_at)}</span>
+                                            <div key={h.id} className="px-3 py-2 text-xs flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                        <span className={`font-bold uppercase text-[10px] ${ev.cls}`}>{ev.label}</span>
+                                                        {h.maquina_nome && <span className="text-[#E7E9ED]">{h.maquina_nome}</span>}
+                                                        {h.operador_nome && <span className="text-[#7B808F]">· {h.operador_nome}</span>}
+                                                        {Number(h.horas_no_evento || 0) > 0 && (
+                                                            <span className="text-[#D97D3D] font-mono">· {formatarHoras(h.horas_no_evento)}</span>
+                                                        )}
+                                                    </div>
+                                                    {h.observacao && <div className="text-[11px] text-[#7B808F] mt-0.5">{h.observacao}</div>}
                                                 </div>
-                                                <div className="text-[#E7E9ED]">
-                                                    {h.operador_nome && <span>Operador: <strong className="text-white">{h.operador_nome}</strong></span>}
-                                                    {h.maquina_nome && <span className={h.operador_nome ? 'ml-2' : ''}>Máquina: <strong className="text-white">{h.maquina_nome}</strong></span>}
-                                                    {Number(h.horas_no_evento || 0) > 0 && (
-                                                        <span className="ml-2 text-[#D97D3D] font-mono">({formatarHoras(h.horas_no_evento)})</span>
-                                                    )}
-                                                </div>
-                                                {h.observacao && (
-                                                    <div className="text-[#7B808F] italic text-[11px]">&quot;{h.observacao}&quot;</div>
-                                                )}
+                                                <span className="text-[11px] font-mono text-[#565B68] shrink-0">
+                                                    {formatarDataBR(h.created_at)}
+                                                </span>
                                             </div>
                                         );
                                     })}
