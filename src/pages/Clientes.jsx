@@ -483,7 +483,7 @@ export default function Clientes() {
                     >
                         <Users className="w-3.5 h-3.5" />
                         Clientes
-                        <span className={`font-mono text-[10px] px-1 rounded ${abaAtiva === 'clientes' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                        <span className={`font-mono text-[11px] ${abaAtiva === 'clientes' ? 'opacity-75' : 'text-[#565B68]'}`}>
                             {clientes.length}
                         </span>
                     </button>
@@ -498,7 +498,7 @@ export default function Clientes() {
                     >
                         <Truck className="w-3.5 h-3.5" />
                         Fornecedores
-                        <span className={`font-mono text-[10px] px-1 rounded ${abaAtiva === 'fornecedores' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                        <span className={`font-mono text-[11px] ${abaAtiva === 'fornecedores' ? 'opacity-75' : 'text-[#565B68]'}`}>
                             {(fornecedores || []).length}
                         </span>
                     </button>

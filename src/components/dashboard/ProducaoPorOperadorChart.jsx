@@ -1,44 +1,102 @@
 import React from 'react';
-import { Bar } from 'react-chartjs-2';
+import {
+    ResponsiveContainer,
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    Legend,
+} from 'recharts';
 import { horasKanban } from '../../constants/osWorkflow';
-import { barOpts, hGradient } from '../../utils/chartTheme';
 import ChartCard, { ChartEmpty } from './ChartCard';
+import BiTooltip from './BiTooltip';
 
+const fmtH = (v) => `${(Number(v) || 0).toFixed(1).replace('.', ',')}h`;
+
+/**
+ * Colunas empilhadas estilo Power BI por operador: Usinagem + Set-up.
+ */
 export default function ProducaoPorOperadorChart({ concluidas = [] }) {
-    const horas = {};
-    const qtd = {};
+    const mapa = {};
+
     concluidas.forEach((os) => {
         const op = os.operador_atual || os.operador || 'Não informado';
         const h = horasKanban(os);
-        horas[op] = (horas[op] || 0) + h.setupReal + h.corteReal;
-        qtd[op] = (qtd[op] || 0) + 1;
+        if (!mapa[op]) {
+            mapa[op] = {
+                nome: op.replace(/\s*\[DEMO\]/i, ''),
+                usinagem: 0,
+                setup: 0,
+                os: 0,
+                pecas: 0,
+            };
+        }
+        mapa[op].usinagem += h.corteReal;
+        mapa[op].setup += h.setupReal;
+        mapa[op].os += 1;
+        mapa[op].pecas += Math.max(1, Number(os.quantidade) || 1);
     });
-    const sorted = Object.entries(horas).sort((a, b) => b[1] - a[1]).slice(0, 8);
 
-    const data = {
-        labels: sorted.map(([o]) => o),
-        datasets: [{
-            data: sorted.map(([, h]) => h),
-            backgroundColor: (c) => hGradient(c, 'rgba(74,157,116,0.95)', 'rgba(74,157,116,0.18)'),
-            barPercentage: 0.5,
-        }],
-    };
-    const options = {
-        ...barOpts({ horizontal: true, tickY: (v) => `${v}h` }),
-        plugins: {
-            legend: { display: false },
-            tooltip: {
-                callbacks: {
-                    label: (c) => ` ${c.parsed.x.toFixed(1)} h`,
-                    afterLabel: (c) => `${qtd[sorted[c.dataIndex][0]] || 0} peça(s)`,
-                },
-            },
-        },
-    };
+    const data = Object.values(mapa)
+        .map((r) => ({
+            ...r,
+            usinagem: Number(r.usinagem.toFixed(2)),
+            setup: Number(r.setup.toFixed(2)),
+            total: r.usinagem + r.setup,
+        }))
+        .filter((r) => r.total >= 0.05)
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 6);
 
     return (
-        <ChartCard title="Produção por operador" subtitle="Horas de setup + corte nas O.S. concluídas" badge="chão">
-            {sorted.length ? <Bar options={options} data={data} /> : <ChartEmpty>Sem operador registrado neste recorte.</ChartEmpty>}
+        <ChartCard
+            title="Produção por operador"
+            subtitle="Horas de usinagem e set-up nas O.S. concluídas"
+            badge="equipe"
+        >
+            {data.length ? (
+                <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data} margin={{ top: 8, right: 12, left: -14, bottom: 2 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(123,128,143,0.18)" vertical={false} />
+                        <XAxis
+                            dataKey="nome"
+                            tick={{ fill: '#7B808F', fontSize: 10.5 }}
+                            axisLine={{ stroke: 'rgba(123,128,143,0.25)' }}
+                            tickLine={false}
+                            interval={0}
+                            tickFormatter={(v) => (v.length > 14 ? `${v.slice(0, 13)}…` : v)}
+                        />
+                        <YAxis
+                            tick={{ fill: '#7B808F', fontSize: 10.5, fontFamily: 'IBM Plex Mono, monospace' }}
+                            axisLine={false}
+                            tickLine={false}
+                            tickFormatter={(v) => `${v}h`}
+                        />
+                        <Tooltip
+                            cursor={{ fill: 'rgba(74,157,116,0.08)' }}
+                            content={
+                                <BiTooltip
+                                    valueFormatter={(val) => fmtH(val)}
+                                    footerFormatter={(row) => (row ? `${row.os} O.S. · ${row.pecas} peça${row.pecas === 1 ? '' : 's'}` : null)}
+                                />
+                            }
+                        />
+                        <Legend
+                            verticalAlign="top"
+                            align="right"
+                            iconType="circle"
+                            iconSize={8}
+                            wrapperStyle={{ fontSize: '11px', paddingBottom: '8px' }}
+                        />
+                        <Bar dataKey="usinagem" name="Usinagem" stackId="op" fill="#4A9D74" maxBarSize={36} />
+                        <Bar dataKey="setup" name="Set-up" stackId="op" fill="#C99A4A" radius={[5, 5, 0, 0]} maxBarSize={36} />
+                    </BarChart>
+                </ResponsiveContainer>
+            ) : (
+                <ChartEmpty>Sem operador registrado neste recorte.</ChartEmpty>
+            )}
         </ChartCard>
     );
 }

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { isSameMonth, isSameWeek, isToday, parseISO } from 'date-fns';
+import { parseISO } from 'date-fns';
 import { useAppStore } from '../../store/useAppStore';
+import { noPeriodo } from '../../utils/dashboardMetrics';
 import { CHART } from '../../utils/chartTheme';
 import ChartCard, { ChartEmpty } from './ChartCard';
 
@@ -34,14 +35,7 @@ export default function MachineConsumptionChart({ periodo, setorFilter = 'TODOS'
             const parsed = parseISO(dt);
             if (Number.isNaN(parsed.getTime())) return false;
             if (periodo === '30d') return (now.getTime() - parsed.getTime()) <= trintaDiasMs;
-            if (periodo === 'mes') return isSameMonth(parsed, now);
-            if (periodo === 'semana') return isSameWeek(parsed, now);
-            if (periodo === 'hoje') return isToday(parsed);
-            if (/^\d{4}-\d{2}$/.test(periodo)) {
-                const [y, m] = periodo.split('-').map(Number);
-                return isSameMonth(parsed, new Date(y, m - 1, 1));
-            }
-            return true;
+            return noPeriodo(parsed, periodo);
         });
     }, [historicoConsumiveis, periodo, idsMaquinasSetor]);
 

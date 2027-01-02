@@ -1,87 +1,112 @@
 import React from 'react';
-import { Bar } from 'react-chartjs-2';
+import {
+    ResponsiveContainer,
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    Legend,
+} from 'recharts';
 import { horasKanban } from '../../constants/osWorkflow';
-import { barOpts, hGradient } from '../../utils/chartTheme';
-import { useAppStore } from '../../store/useAppStore';
+import { horasPausaOs } from '../../utils/dashboardMetrics';
 import ChartCard, { ChartEmpty } from './ChartCard';
+import BiTooltip from './BiTooltip';
 
-function diasUteisNoPeriodo(periodo) {
-    if (periodo === 'hoje') return 1;
-    if (periodo === 'semana') return 5;
-    if (periodo === 'mes') {
-        const now = new Date();
-        // Dias corridos no mês até hoje (proporcional a dias úteis ~5/7, mínimo 1)
-        return Math.max(1, Math.round(now.getDate() * (5 / 7)));
-    }
-    if (/^\d{4}-\d{2}$/.test(String(periodo || ''))) return 22;
-    return 22;
-}
+const fmtH = (v) => `${(Number(v) || 0).toFixed(1).replace('.', ',')}h`;
 
-function horasTurnosPorDia(turnos) {
-    const lista = Array.isArray(turnos) ? turnos : [];
-    let total = 0;
-    for (const t of lista) {
-        if (!t?.inicio || !t?.fim) continue;
-        const [sh, sm] = String(t.inicio).split(':').map(Number);
-        const [eh, em] = String(t.fim).split(':').map(Number);
-        if (!Number.isFinite(sh) || !Number.isFinite(eh)) continue;
-        let diff = (eh + (em || 0) / 60) - (sh + (sm || 0) / 60);
-        if (diff <= 0) diff += 24;
-        total += diff;
-    }
-    return total > 0 ? Math.min(24, Math.round(total * 10) / 10) : 8;
-}
+/**
+ * Colunas empilhadas estilo Power BI por máquina:
+ * Usinagem (âmbar) + Set-up (dourado) + Pausas (vermelho).
+ * Mostra de relance qual máquina produz e qual trava.
+ */
+export default function MachineHoursChart({ concluidas = [] }) {
+    const mapa = {};
 
-export default function MachineHoursChart({ concluidas = [], periodo = 'mes' }) {
-    const maquinas = useAppStore((s) => s.maquinas);
-    const turnos = useAppStore((s) => s.configuracoesGlobais?.turnos);
-    const horasTurnoDia = horasTurnosPorDia(turnos);
-    const maqPorNome = new Map((maquinas || []).map((m) => [m.nome, m]));
-    const dias = diasUteisNoPeriodo(periodo);
-
-    const ranking = {};
     concluidas.forEach((os) => {
         const name = os.maquina_nome;
         if (!name) return;
         const h = horasKanban(os);
-        ranking[name] = (ranking[name] || 0) + h.setupReal + h.corteReal;
+        const pausa = horasPausaOs(os);
+        if (!mapa[name]) {
+            mapa[name] = {
+                nome: name.replace(/\s*\(.*\)/, '').replace(/\s*\[DEMO\]/i, ''),
+                nomeFull: name,
+                usinagem: 0,
+                setup: 0,
+                pausas: 0,
+                os: 0,
+                pecas: 0,
+            };
+        }
+        mapa[name].usinagem += h.corteReal;
+        mapa[name].setup += h.setupReal;
+        mapa[name].pausas += pausa;
+        mapa[name].os += 1;
+        mapa[name].pecas += Math.max(1, Number(os.quantidade) || 1);
     });
-    const sorted = Object.entries(ranking).sort((a, b) => b[1] - a[1]).slice(0, 6);
 
-    const data = {
-        labels: sorted.map(([n]) => n.replace(/\s*\(.*\)/, '')),
-        datasets: [{
-            data: sorted.map(([, v]) => v),
-            backgroundColor: (c) => hGradient(c, 'rgba(217,125,61,0.95)', 'rgba(217,125,61,0.2)'),
-            barPercentage: 0.55,
-        }],
-    };
-    const options = {
-        ...barOpts({ horizontal: true, tickY: (v) => `${v}h` }),
-        plugins: {
-            legend: { display: false },
-            tooltip: {
-                callbacks: {
-                    label: (c) => ` ${c.parsed.x.toFixed(1)} h de setup + corte`,
-                    afterLabel: (c) => {
-                        const nomeReal = sorted[c.dataIndex]?.[0];
-                        const maq = maqPorNome.get(nomeReal);
-                        const capCustom = Number(maq?.horas_disponiveis_dia);
-                        const capDia = Number.isFinite(capCustom) && capCustom > 0 && capCustom !== 8
-                            ? capCustom
-                            : horasTurnoDia;
-                        const capTotal = capDia * dias;
-                        const pct = capTotal > 0 ? Math.min(999, Math.round((c.parsed.x / capTotal) * 100)) : 0;
-                        return `Ocupação est.: ${pct}% (${capTotal.toFixed(0)}h disp. · ${capDia}h/dia${maq?.roda_noturno ? ' · noturno' : ''})`;
-                    },
-                },
-            },
-        },
-    };
+    const data = Object.values(mapa)
+        .map((r) => ({
+            ...r,
+            usinagem: Number(r.usinagem.toFixed(2)),
+            setup: Number(r.setup.toFixed(2)),
+            pausas: Number(r.pausas.toFixed(2)),
+            total: r.usinagem + r.setup + r.pausas,
+        }))
+        .filter((r) => r.total >= 0.05)
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 6);
 
     return (
-        <ChartCard title="Carga e ocupação por máquina" subtitle="Horas reais de setup + corte e % da capacidade" badge="top 6">
-            {sorted.length ? <Bar options={options} data={data} /> : <ChartEmpty>Sem horas de máquina neste recorte.</ChartEmpty>}
+        <ChartCard
+            title="Uso por máquina (Usinagem · Set-up · Pausas)"
+            subtitle="Colunas empilhadas mostrando onde cada máquina gastou o tempo"
+            badge="top 6"
+        >
+            {data.length ? (
+                <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data} margin={{ top: 8, right: 12, left: -14, bottom: 2 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(123,128,143,0.18)" vertical={false} />
+                        <XAxis
+                            dataKey="nome"
+                            tick={{ fill: '#7B808F', fontSize: 10.5 }}
+                            axisLine={{ stroke: 'rgba(123,128,143,0.25)' }}
+                            tickLine={false}
+                            interval={0}
+                            tickFormatter={(v) => (v.length > 14 ? `${v.slice(0, 13)}…` : v)}
+                        />
+                        <YAxis
+                            tick={{ fill: '#7B808F', fontSize: 10.5, fontFamily: 'IBM Plex Mono, monospace' }}
+                            axisLine={false}
+                            tickLine={false}
+                            tickFormatter={(v) => `${v}h`}
+                        />
+                        <Tooltip
+                            cursor={{ fill: 'rgba(217,125,61,0.07)' }}
+                            content={
+                                <BiTooltip
+                                    valueFormatter={(val) => fmtH(val)}
+                                    footerFormatter={(row) => (row ? `${row.os} O.S. · ${row.pecas} peça${row.pecas === 1 ? '' : 's'}` : null)}
+                                />
+                            }
+                        />
+                        <Legend
+                            verticalAlign="top"
+                            align="right"
+                            iconType="circle"
+                            iconSize={8}
+                            wrapperStyle={{ fontSize: '11px', paddingBottom: '8px' }}
+                        />
+                        <Bar dataKey="usinagem" name="Usinagem" stackId="a" fill="#D97D3D" maxBarSize={38} />
+                        <Bar dataKey="setup" name="Set-up" stackId="a" fill="#C99A4A" maxBarSize={38} />
+                        <Bar dataKey="pausas" name="Pausas" stackId="a" fill="#C85558" radius={[5, 5, 0, 0]} maxBarSize={38} />
+                    </BarChart>
+                </ResponsiveContainer>
+            ) : (
+                <ChartEmpty>Sem horas de máquina neste recorte.</ChartEmpty>
+            )}
         </ChartCard>
     );
 }

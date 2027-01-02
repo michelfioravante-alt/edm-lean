@@ -1,23 +1,15 @@
 import React, { useMemo } from 'react';
-import { Bar } from 'react-chartjs-2';
-import { isSameMonth, isSameWeek, isToday, parseISO } from 'date-fns';
+import { parseISO } from 'date-fns';
 import { useAppStore } from '../../store/useAppStore';
-import { barOpts, hGradient } from '../../utils/chartTheme';
+import { noPeriodo } from '../../utils/dashboardMetrics';
 import ChartCard, { ChartEmpty } from './ChartCard';
+import HorizontalRankBars from './HorizontalRankBars';
 
 function dentroDoPeriodo(iso, periodo) {
     if (!periodo || !iso) return true;
     const dt = parseISO(iso);
     if (Number.isNaN(dt.getTime())) return false;
-    const now = new Date();
-    if (periodo === 'mes') return isSameMonth(dt, now);
-    if (periodo === 'semana') return isSameWeek(dt, now);
-    if (periodo === 'hoje') return isToday(dt);
-    if (/^\d{4}-\d{2}$/.test(periodo)) {
-        const [y, m] = periodo.split('-').map(Number);
-        return isSameMonth(dt, new Date(y, m - 1, 1));
-    }
-    return true;
+    return noPeriodo(dt, periodo);
 }
 
 export default function QuebrasFerramentaChart({ periodo, setorFilter = 'TODOS' }) {
@@ -31,7 +23,7 @@ export default function QuebrasFerramentaChart({ periodo, setorFilter = 'TODOS' 
         return new Set((maquinas || []).filter((m) => (m.setor || m.tipo || 'CNC') === setorFilter).map((m) => m.nome));
     }, [maquinas, setorFilter]);
 
-    const sorted = useMemo(() => {
+    const items = useMemo(() => {
         const counts = {};
         const nomeFerr = new Map((ferramental || []).map((f) => [f.id, f.nome]));
 
@@ -44,7 +36,6 @@ export default function QuebrasFerramentaChart({ periodo, setorFilter = 'TODOS' 
 
         (historicoFerramental || []).forEach((h) => {
             if (h.evento !== 'quebra') return;
-            // Evita contagem dupla quando a quebra veio do Kanban (já registrada em historico_quebras_estoque)
             if (h.quebra_estoque_id) return;
             if (!dentroDoPeriodo(h.created_at, periodo)) return;
             if (nomesMaqSetor && h.maquina_nome && !nomesMaqSetor.has(h.maquina_nome)) return;
@@ -52,7 +43,15 @@ export default function QuebrasFerramentaChart({ periodo, setorFilter = 'TODOS' 
             counts[label] = (counts[label] || 0) + 1;
         });
 
-        return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        return Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6)
+            .map(([label, n]) => ({
+                key: label,
+                label,
+                value: n,
+                valueText: `${n} quebra${n === 1 ? '' : 's'}`,
+            }));
     }, [historicoQuebrasEstoque, historicoFerramental, ferramental, periodo, nomesMaqSetor]);
 
     const emAlertaCount = useMemo(
@@ -65,34 +64,24 @@ export default function QuebrasFerramentaChart({ periodo, setorFilter = 'TODOS' 
         [ferramental],
     );
 
-    const data = {
-        labels: sorted.map(([n]) => (n.length > 22 ? `${n.slice(0, 21)}…` : n)),
-        datasets: [{
-            data: sorted.map(([, c]) => c),
-            backgroundColor: (c) => hGradient(c, 'rgba(200,85,88,0.95)', 'rgba(200,85,88,0.2)'),
-            barPercentage: 0.5,
-        }],
-    };
-    const options = {
-        ...barOpts({ horizontal: true, tickY: (v) => (Number.isInteger(v) ? v : '') }),
-        plugins: {
-            legend: { display: false },
-            tooltip: {
-                callbacks: {
-                    title: (items) => sorted[items[0]?.dataIndex]?.[0] || '',
-                    label: (c) => ` ${c.parsed.x} quebra(s)`,
-                },
-            },
-        },
-    };
+    const totalQuebras = items.reduce((s, i) => s + i.value, 0);
 
     return (
         <ChartCard
             title="Quebras de ferramenta"
-            subtitle={emAlertaCount > 0 ? `Kanban + Ferramental · ${emAlertaCount} ferramenta(s) em alerta de vida útil` : 'Ocorrências registradas no Kanban e Ferramental'}
+            subtitle={emAlertaCount > 0 ? `${emAlertaCount} ferramenta(s) próxima(s) do limite de vida útil` : 'Ocorrências registradas no recorte'}
             badge="ferramental"
         >
-            {sorted.length ? <Bar options={options} data={data} /> : <ChartEmpty>Nenhuma quebra de ferramenta neste recorte.</ChartEmpty>}
+            {items.length ? (
+                <HorizontalRankBars
+                    items={items}
+                    tone="alert"
+                    footerLeft="Total de quebras no recorte"
+                    footerRight={`${totalQuebras} ocorrência${totalQuebras === 1 ? '' : 's'}`}
+                />
+            ) : (
+                <ChartEmpty>Nenhuma quebra de ferramenta neste recorte.</ChartEmpty>
+            )}
         </ChartCard>
     );
 }

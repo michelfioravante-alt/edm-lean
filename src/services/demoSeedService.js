@@ -136,15 +136,13 @@ export const demoSeedService = {
             },
         ]);
 
-        // 5. Ordens de Serviço (dentro do mês atual para acender todos os gráficos do Dashboard!)
-        const diaMes = new Date().getDate();
-        const clampDia = (d) => Math.min(d, Math.max(1, diaMes - 1));
-        const d1 = clampDia(1);
-        const d2 = clampDia(2);
-        const d3 = clampDia(4);
-        const d4 = clampDia(6);
-        const d5 = clampDia(8);
-        const d6 = clampDia(10);
+        // 5. Ordens de Serviço (distribuídas nos últimos 14 dias para acender curvas e tendências em qualquer dia do mês)
+        const d1 = 1;
+        const d2 = 3;
+        const d3 = 5;
+        const d4 = 8;
+        const d5 = 11;
+        const d6 = 14;
 
         const osRows = [
             // --- CONCLUÍDAS ---

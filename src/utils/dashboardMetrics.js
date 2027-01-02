@@ -26,6 +26,10 @@ export function noPeriodo(data, periodo) {
         const diff = Math.abs(now.getTime() - data.getTime());
         return diff / (1000 * 60 * 60 * 24) <= 7;
     }
+    if (periodo === '30d') {
+        const diff = Math.abs(now.getTime() - data.getTime());
+        return diff / (1000 * 60 * 60 * 24) <= 30;
+    }
     if (periodo === 'mes') return data.getFullYear() === now.getFullYear() && data.getMonth() === now.getMonth();
     if (/^\d{4}-\d{2}$/.test(periodo)) {
         const [y, m] = periodo.split('-').map(Number);
@@ -173,11 +177,14 @@ export function agregarKpis(concluidas, ativas, config) {
         const qtd = Math.max(1, Number(os.quantidade) || 1);
         pecasConcluidas += qtd;
 
-        // Só entra em eficiência CAM os setores que usam CAM (CNC / EDM_FIO)
+        // Eficiência: compara tempo previsto vs real de máquina em todos os setores internos (exclui Externo)
+        // Só entra no cálculo agregado quando a O.S. tem AMBOS (previsto > 0 e real > 0), evitando distorcer o %
         const sOs = setorDaOs(os);
-        if (sOs !== 'CONVENCIONAL' && sOs !== 'EXTERNO') {
-            planH += h.estimadas;
-            realCamH += realCam;
+        if (sOs !== 'EXTERNO') {
+            if (h.estimadas > 0 && realCam > 0) {
+                planH += h.estimadas;
+                realCamH += realCam;
+            }
             if (h.estimadas > 0 || realCam > 0) {
                 camSeries.push({
                     label: os.codigo_peca || String(os.id).slice(-4),
@@ -189,7 +196,7 @@ export function agregarKpis(concluidas, ativas, config) {
         }
 
         custoMaquina += $.custo;
-        horasMaquina += h.totalReal;
+        horasMaquina += h.reais;
         const vo = Number(os.valor_orcado);
         if (Number.isFinite(vo) && vo > 0) {
             orcado += vo;
@@ -205,7 +212,7 @@ export function agregarKpis(concluidas, ativas, config) {
         if (os.is_retrabalho) {
             retrabalhoN += 1;
             custoRetrabalho += $.custo;
-            horasRetrabalho += h.totalReal;
+            horasRetrabalho += h.reais;
         }
 
         if (ehAprovada(os)) {
@@ -242,14 +249,21 @@ export function agregarKpis(concluidas, ativas, config) {
             }
         }
 
-        // Evolução diária
+        // Evolução diária (agrupada por data — escala para centenas de O.S. sem poluir o eixo)
         if (dtFim) {
             const chave = `${dtFim.getFullYear()}-${String(dtFim.getMonth() + 1).padStart(2, '0')}-${String(dtFim.getDate()).padStart(2, '0')}`;
             const label = `${String(dtFim.getDate()).padStart(2, '0')}/${String(dtFim.getMonth() + 1).padStart(2, '0')}`;
-            const prev = evolucaoMapa.get(chave) || { chave, label, os: 0, pecas: 0, horas: 0 };
+            const prev = evolucaoMapa.get(chave) || { chave, label, os: 0, pecas: 0, horas: 0, previsto: 0, prevEf: 0, realEf: 0 };
             prev.os += 1;
             prev.pecas += qtd;
             prev.horas += realCam;
+            if (sOs !== 'EXTERNO') {
+                prev.previsto += h.estimadas;
+                if (h.estimadas > 0 && realCam > 0) {
+                    prev.prevEf += h.estimadas;
+                    prev.realEf += realCam;
+                }
+            }
             evolucaoMapa.set(chave, prev);
         }
     });
@@ -262,6 +276,7 @@ export function agregarKpis(concluidas, ativas, config) {
     });
 
     const aprovadas = concluidas.filter(ehAprovada).length;
+    const refugoN = concluidas.filter(ehRefugo).length;
     const aferidas = concluidas.filter((o) => resultadoAfericao(o)).length;
     const fpy = aferidas > 0 ? (aprovadas / aferidas) * 100 : null;
     const oee = planH > 0 && realCamH > 0 ? Math.min((planH / realCamH) * 100, 999) : null;
@@ -290,13 +305,23 @@ export function agregarKpis(concluidas, ativas, config) {
     const evolucaoSerie = Array.from(evolucaoMapa.values())
         .sort((a, b) => a.chave.localeCompare(b.chave))
         .slice(-14)
-        .map((r) => ({ ...r, horas: Number(r.horas.toFixed(2)) }));
+        .map((r) => ({
+            chave: r.chave,
+            label: r.label,
+            os: r.os,
+            pecas: r.pecas,
+            horas: Number(r.horas.toFixed(2)),
+            previsto: Number(r.previsto.toFixed(2)),
+            eficiencia: r.prevEf > 0 && r.realEf > 0 ? Math.min((r.prevEf / r.realEf) * 100, 999) : null,
+        }));
 
     return {
         planH,
         realCamH,
         oee,
         fpy,
+        aprovadasN: aprovadas,
+        refugoN,
         otd,
         noPrazoN,
         atrasadasConcluidasN,

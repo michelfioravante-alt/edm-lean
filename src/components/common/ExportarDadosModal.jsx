@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import AppSelect from './AppSelect';
 import { Check, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -26,26 +27,11 @@ const PERIODOS = [
 const IDS_TODOS = RELATORIOS_EXPORT.map((r) => r.id);
 const IDS_UTEIS = ['resumo', 'ordens', 'carteira', 'concluidas', 'estoque'];
 
-function Chip({ ativo, onClick, children }) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className={`rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
-                ativo
-                    ? 'bg-[#D97D3D] text-[#111318]'
-                    : 'border border-[#333844] bg-[#111318] text-[#9DA2AE] hover:text-[#E7E9ED]'
-            }`}
-        >
-            {children}
-        </button>
-    );
-}
-
 export default function ExportarDadosModal({ open, onClose }) {
     const nomeEmpresa = useAuthStore((s) => s.nomeEmpresa);
     const isGestor = useAuthStore((s) => s.role) === 'admin';
     const kanban = useAppStore((s) => s.kanban);
+    const maquinas = useAppStore((s) => s.maquinas);
     const estoque = useAppStore((s) => s.estoque);
     const movimentacoesEstoque = useAppStore((s) => s.movimentacoesEstoque);
     const clientes = useAppStore((s) => s.clientes);
@@ -83,7 +69,7 @@ export default function ExportarDadosModal({ open, onClose }) {
             return;
         }
         if (!escolhidos.length) {
-            setErro('Escolha ao menos um relatório.');
+            setErro('Escolha ao menos uma aba para exportar.');
             return;
         }
         setErro('');
@@ -114,7 +100,7 @@ export default function ExportarDadosModal({ open, onClose }) {
                 movimentacoes: movimentacoesEstoque,
                 clientes,
                 ferramental,
-                configHora: configuracoesGlobais,
+                configHora: { ...configuracoesGlobais, maquinas },
                 de: d0,
                 ate: d1,
                 setor,
@@ -129,121 +115,165 @@ export default function ExportarDadosModal({ open, onClose }) {
         }
     };
 
-    return (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center p-0 sm:p-4">
-            <button type="button" className="absolute inset-0 bg-black/70" aria-label="Fechar" onClick={onClose} />
-            <div className="relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[#262A33] bg-[#181B22] sm:rounded-xl">
-                <div className="flex items-start justify-between gap-3 border-b border-[#262A33] px-5 py-4">
-                    <div>
-                        <p className="font-['Space_Grotesk'] text-[15px] text-[#E7E9ED]">Levar dados para a planilha</p>
-                        <p className="mt-0.5 text-[12px] text-[#7B808F]">
-                            Planilha no visual do app. Datas e reais no padrão brasileiro.
-                        </p>
+    const modal = (
+        <div
+            className="fixed inset-0 z-[90] flex items-start justify-center bg-black/70 backdrop-blur-[2px] p-4 pt-[8vh] sm:pt-[10vh]"
+            onClick={onClose}
+        >
+            <div
+                className={`relative flex max-h-[82vh] w-full flex-col overflow-hidden rounded-[12px] border border-[#262A33] bg-[#181B22] shadow-2xl transition-all ${
+                    modo === 'escolher' ? 'max-w-2xl' : 'max-w-lg'
+                }`}
+                onClick={(e) => e.stopPropagation()}
+            >
+                {/* Cabeçalho compacto */}
+                <div className="flex items-center justify-between gap-3 border-b border-[#262A33] bg-[#1F232B]/70 px-5 py-3.5 shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="p-1.5 rounded-[7px] bg-[#D97D3D]/12 border border-[#D97D3D]/30 text-[#D97D3D] shrink-0">
+                            <FileSpreadsheet className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                            <h3 className="font-['Space_Grotesk'] text-[15px] font-semibold text-[#E7E9ED] leading-tight">
+                                Exportar planilha Excel
+                            </h3>
+                            <p className="text-[11px] text-[#7B808F] mt-0.5">
+                                Arquivo `.xlsx` formatado no padrão brasileiro
+                            </p>
+                        </div>
                     </div>
-                    <button type="button" onClick={onClose} className="rounded-md p-1 text-[#7B808F] hover:text-[#E7E9ED]" aria-label="Fechar">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-md p-1 text-[#7B808F] hover:text-[#E7E9ED] cursor-pointer transition-colors"
+                        aria-label="Fechar"
+                    >
                         <X className="h-4 w-4" />
                     </button>
                 </div>
 
-                <div className="overflow-y-auto px-5 py-4 space-y-5">
-                    <div className="grid grid-cols-2 gap-2">
+                {/* Corpo rolável com flex-1 min-h-0 (rodapé sempre visível) */}
+                <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4 custom-scrollbar">
+                    {/* Linha 1: Conteúdo */}
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-[8px] bg-[#111318] border border-[#262A33]">
                         <button
                             type="button"
                             onClick={() => setModo('completo')}
-                            className={`rounded-lg border p-3 text-left ${
-                                modo === 'completo' ? 'border-[#D97D3D] bg-[#D97D3D]/10' : 'border-[#333844] bg-[#111318]'
+                            className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                modo === 'completo'
+                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
                             }`}
                         >
-                            <p className="text-[13px] font-semibold text-[#E7E9ED]">Relatório completo</p>
-                            <p className="mt-1 text-[11px] text-[#7B808F]">Todas as abas, no período.</p>
+                            Relatório completo ({IDS_TODOS.length} abas)
                         </button>
                         <button
                             type="button"
                             onClick={() => setModo('escolher')}
-                            className={`rounded-lg border p-3 text-left ${
-                                modo === 'escolher' ? 'border-[#D97D3D] bg-[#D97D3D]/10' : 'border-[#333844] bg-[#111318]'
+                            className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                modo === 'escolher'
+                                    ? 'bg-[#D97D3D] text-[#111318]'
+                                    : 'text-[#7B808F] hover:text-[#E7E9ED]'
                             }`}
                         >
-                            <p className="text-[13px] font-semibold text-[#E7E9ED]">Escolher o que entra</p>
-                            <p className="mt-1 text-[11px] text-[#7B808F]">Só o que você vai planilhar.</p>
+                            Escolher abas ({ids.length})
                         </button>
                     </div>
 
-                    <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7B808F] mb-2">Período</p>
-                        <div className="flex flex-wrap gap-1.5">
-                            {PERIODOS.map((p) => (
-                                <Chip key={p.id} ativo={periodo === p.id} onClick={() => setPeriodo(p.id)}>
-                                    {p.label}
-                                </Chip>
-                            ))}
+                    {/* Linha 2: Período + Setor lado a lado (enxuto e sem desperdiçar altura) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-[#7B808F] mb-1.5">
+                                Período
+                            </label>
+                            <AppSelect
+                                value={periodo}
+                                onChange={(e) => setPeriodo(e.target.value)}
+                                className="w-full rounded-[7px] border border-[#262A33] bg-[#111318] px-3 py-2 text-xs font-medium text-[#E7E9ED] focus:outline-none focus:border-[#D97D3D]"
+                            >
+                                {PERIODOS.map((p) => (
+                                    <option key={p.id} value={p.id}>{p.label}</option>
+                                ))}
+                            </AppSelect>
                         </div>
-                        {periodo === 'intervalo' && (
-                            <div className="mt-2 grid grid-cols-2 gap-2">
-                                <label className="text-[11px] text-[#7B808F]">
-                                    De
-                                    <input
-                                        type="date"
-                                        value={de}
-                                        onChange={(e) => setDe(e.target.value)}
-                                        className="mt-1 w-full rounded-md border border-[#333844] bg-[#111318] p-2 text-[13px] text-[#E7E9ED]"
-                                    />
-                                </label>
-                                <label className="text-[11px] text-[#7B808F]">
-                                    Até
-                                    <input
-                                        type="date"
-                                        value={ate}
-                                        onChange={(e) => setAte(e.target.value)}
-                                        className="mt-1 w-full rounded-md border border-[#333844] bg-[#111318] p-2 text-[13px] text-[#E7E9ED]"
-                                    />
-                                </label>
-                            </div>
-                        )}
-                        <p className="mt-2 text-[11px] text-[#565B68]">
-                            Ordens usam abertura, prazo ou conclusão. Estoque é o saldo de agora. Carteira é o quadro aberto.
-                        </p>
+
+                        <div>
+                            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-[#7B808F] mb-1.5">
+                                Setor
+                            </label>
+                            <AppSelect
+                                value={setor}
+                                onChange={(e) => setSetor(e.target.value)}
+                                className="w-full rounded-[7px] border border-[#262A33] bg-[#111318] px-3 py-2 text-xs font-medium text-[#E7E9ED] focus:outline-none focus:border-[#D97D3D]"
+                            >
+                                <option value="TODOS">Toda a fábrica</option>
+                                <option value="CNC">CNC</option>
+                                <option value="EDM_FIO">Eletrofio</option>
+                                <option value="CONVENCIONAL">Máquinas Convencionais</option>
+                                <option value="EXTERNO">Externo</option>
+                            </AppSelect>
+                        </div>
                     </div>
 
-                    <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7B808F] mb-2">Setor</p>
-                        <AppSelect
-                            value={setor}
-                            onChange={(e) => setSetor(e.target.value)}
-                            className="w-full rounded-md border border-[#333844] bg-[#111318] p-2.5 text-sm font-medium text-[#E7E9ED]"
-                        >
-                            <option value="TODOS">Toda a fábrica</option>
-                            <option value="CNC">CNC</option>
-                            <option value="EDM_FIO">Eletrofio</option>
-                            <option value="CONVENCIONAL">Máquinas Convencionais</option>
-                            <option value="EXTERNO">Serviço fora</option>
-                        </AppSelect>
-                    </div>
+                    {/* Datas customizadas (só aparece quando escolhe Intervalo) */}
+                    {periodo === 'intervalo' && (
+                        <div className="grid grid-cols-2 gap-3">
+                            <label className="text-[11px] font-medium text-[#7B808F]">
+                                De
+                                <input
+                                    type="date"
+                                    value={de}
+                                    onChange={(e) => setDe(e.target.value)}
+                                    className="mt-1 w-full rounded-[7px] border border-[#262A33] bg-[#111318] px-3 py-1.5 text-xs text-[#E7E9ED] focus:outline-none focus:border-[#D97D3D]"
+                                />
+                            </label>
+                            <label className="text-[11px] font-medium text-[#7B808F]">
+                                Até
+                                <input
+                                    type="date"
+                                    value={ate}
+                                    onChange={(e) => setAte(e.target.value)}
+                                    className="mt-1 w-full rounded-[7px] border border-[#262A33] bg-[#111318] px-3 py-1.5 text-xs text-[#E7E9ED] focus:outline-none focus:border-[#D97D3D]"
+                                />
+                            </label>
+                        </div>
+                    )}
 
+                    {/* Grade compacta 3 colunas quando escolhe abas (cabe tudo sem scroll!) */}
                     {modo === 'escolher' && (
                         <div>
-                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7B808F] mb-2">Relatórios</p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#7B808F]">
+                                    Abas incluídas ({ids.length}/{RELATORIOS_EXPORT.length})
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setIds(ids.length === IDS_TODOS.length ? [] : IDS_TODOS)}
+                                    className="text-[11px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
+                                >
+                                    {ids.length === IDS_TODOS.length ? 'Desmarcar tudo' : 'Selecionar tudo'}
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                                 {RELATORIOS_EXPORT.map((r) => {
                                     const on = ids.includes(r.id);
                                     return (
                                         <button
                                             key={r.id}
                                             type="button"
+                                            title={r.dica}
                                             onClick={() => toggleId(r.id)}
-                                            className={`flex items-start gap-2 rounded-md border px-3 py-2 text-left ${
-                                                on ? 'border-[#D97D3D]/50 bg-[#D97D3D]/10' : 'border-[#333844] bg-[#111318]'
+                                            className={`flex items-center gap-2 rounded-[7px] border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                                                on
+                                                    ? 'border-[#D97D3D]/60 bg-[#D97D3D]/10 text-[#E7E9ED]'
+                                                    : 'border-[#262A33] bg-[#111318] text-[#7B808F] hover:text-[#E7E9ED] hover:border-[#333844]'
                                             }`}
                                         >
-                                            <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                            <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                                                 on ? 'border-[#D97D3D] bg-[#D97D3D] text-[#111318]' : 'border-[#565B68]'
                                             }`}>
                                                 {on ? <Check className="h-3 w-3" /> : null}
                                             </span>
-                                            <span>
-                                                <span className="block text-[12px] font-medium text-[#E7E9ED]">{r.titulo}</span>
-                                                <span className="block text-[11px] text-[#7B808F]">{r.dica}</span>
-                                            </span>
+                                            <span className="text-xs font-medium truncate">{r.titulo}</span>
                                         </button>
                                     );
                                 })}
@@ -251,24 +281,40 @@ export default function ExportarDadosModal({ open, onClose }) {
                         </div>
                     )}
 
-                    {erro ? <p className="text-[12px] text-[#C85558]">{erro}</p> : null}
+                    {erro ? (
+                        <p className="rounded-[7px] border border-[#C85558]/40 bg-[#C85558]/10 px-3 py-2 text-xs text-[#C85558]">
+                            {erro}
+                        </p>
+                    ) : null}
                 </div>
 
-                <div className="flex gap-2 border-t border-[#262A33] px-5 py-3">
-                    <button
-                        type="button"
-                        onClick={gerar}
-                        disabled={busy}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[#D97D3D] py-2 text-[13px] font-medium text-[#111318] hover:bg-[#c46d32] disabled:opacity-60"
-                    >
-                        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-                        Baixar Excel
-                    </button>
-                    <button type="button" onClick={onClose} className="rounded-md border border-[#333844] px-4 py-2 text-[13px] text-[#E7E9ED]">
-                        Fechar
-                    </button>
+                {/* Rodapé fixo sempre visível */}
+                <div className="flex items-center justify-between gap-2 border-t border-[#262A33] bg-[#1F232B]/40 px-5 py-3 shrink-0">
+                    <span className="text-[11px] text-[#7B808F] hidden sm:inline">
+                        Estoque sai com o saldo atual.
+                    </span>
+                    <div className="flex items-center gap-2 ml-auto">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="px-3.5 py-2 rounded-[7px] border border-[#333844] bg-[#181B22] hover:bg-[#1F232B] text-xs font-semibold text-[#9DA2AE] hover:text-[#E7E9ED] transition-colors cursor-pointer"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            onClick={gerar}
+                            disabled={busy}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] disabled:opacity-50 text-xs font-semibold text-[#111318] transition-colors cursor-pointer"
+                        >
+                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                            {busy ? 'Gerando…' : 'Baixar Excel'}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
     );
+
+    return createPortal(modal, document.body);
 }

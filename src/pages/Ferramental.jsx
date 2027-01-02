@@ -809,7 +809,7 @@ export default function Ferramental() {
                     >
                         <Package className="w-3.5 h-3.5" />
                         Todas
-                        <span className={`font-mono text-[10px] px-1 rounded ${filtroVisao === 'todas' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                        <span className={`font-mono text-[11px] ${filtroVisao === 'todas' ? 'opacity-75' : 'text-[#565B68]'}`}>
                             {skusFerramental.length}
                         </span>
                     </button>
@@ -824,7 +824,7 @@ export default function Ferramental() {
                     >
                         <Wrench className="w-3.5 h-3.5" />
                         Vida útil
-                        <span className={`font-mono text-[10px] px-1 rounded ${filtroVisao === 'vida_util' ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'}`}>
+                        <span className={`font-mono text-[11px] ${filtroVisao === 'vida_util' ? 'opacity-75' : 'text-[#565B68]'}`}>
                             {stats.total}
                         </span>
                     </button>
@@ -839,12 +839,12 @@ export default function Ferramental() {
                     >
                         <AlertTriangle className="w-3.5 h-3.5" />
                         Repor estoque
-                        <span className={`font-mono text-[10px] px-1 rounded ${
+                        <span className={`font-mono text-[11px] ${
                             filtroVisao === 'repor'
-                                ? 'bg-black/15'
+                                ? 'opacity-75'
                                 : stats.skusRepor > 0
-                                    ? 'bg-[rgba(200,85,88,0.18)] text-[#C85558]'
-                                    : 'bg-[#181B22] text-[#565B68]'
+                                    ? 'text-[#C85558] font-bold'
+                                    : 'text-[#565B68]'
                         }`}>
                             {stats.skusRepor}
                         </span>

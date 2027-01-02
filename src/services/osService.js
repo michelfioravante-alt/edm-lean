@@ -172,6 +172,8 @@ export const osService = {
             inicio = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
         } else if (periodo === 'semana') {
             inicio = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        } else if (periodo === '30d') {
+            inicio = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
         } else if (periodo === 'mes') {
             inicio = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
         } else if (/^\d{4}-\d{2}$/.test(String(periodo))) {

@@ -443,8 +443,8 @@ export default function Carteira({ onNavigate }) {
                             >
                                 <span>{f.label}</span>
                                 {mostrarCount && (
-                                    <span className={`font-mono text-[10px] px-1 rounded ${
-                                        ativo ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'
+                                    <span className={`font-mono text-[11px] ${
+                                        ativo ? 'opacity-75' : 'text-[#565B68]'
                                     }`}>
                                         {count}
                                     </span>

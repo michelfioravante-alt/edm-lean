@@ -52,7 +52,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
 
                 {/* Grupo 1: Operação & Produção */}
                 <div className="space-y-0.5">
-                    <div className="px-3 pb-2 text-[10px] font-semibold text-[#565B68] uppercase tracking-[0.15em]">
+                    <div className="px-3 pb-2 text-[11px] font-semibold text-[#565B68] uppercase tracking-[0.14em]">
                         Operação & Produção
                     </div>
 
@@ -60,35 +60,35 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                     <>
                     <button
                         onClick={() => handleNavigate('home')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'home'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <Home className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <Home className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Início</span>
                     </button>
                     <button
                         onClick={() => handleNavigate('carteira')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'carteira'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <Briefcase className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <Briefcase className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Ordens de Serviço</span>
                     </button>
                     <button
                         onClick={() => handleNavigate('moldes')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'moldes'
                                 ? 'bg-[#1F232B] border-[#D97D3D]/40 text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <FolderKanban className="h-4 w-4 shrink-0 text-[#D97D3D]" />
+                        <FolderKanban className="h-[18px] w-[18px] shrink-0 text-[#D97D3D]" />
                         <span>Moldes</span>
                     </button>
                     </>
@@ -96,64 +96,64 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
 
                     <button
                         onClick={() => handleNavigate('kanban')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'kanban'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <ListTodo className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <ListTodo className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Kanban</span>
                     </button>
 
                     {!isAdmin && (
                     <button
                         onClick={() => handleNavigate('dashboard')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'dashboard'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <LayoutDashboard className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <LayoutDashboard className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Indicadores</span>
                     </button>
                     )}
 
                     <button
                         onClick={() => handleNavigate('registros')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'registros'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <History className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <History className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Histórico de O.S.</span>
                     </button>
 
                     <button
                         onClick={() => handleNavigate('estoque')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'estoque'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <Package className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <Package className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Insumos</span>
                     </button>
 
                     {mostrarFerramental && (
                     <button
                         onClick={() => handleNavigate('ferramental')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'ferramental'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <Wrench className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <Wrench className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Ferramental</span>
                     </button>
                     )}
@@ -161,13 +161,13 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                     {isAdmin && (
                     <button
                         onClick={() => handleNavigate('clientes')}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                             activeView === 'clientes'
                                 ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                 : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                         }`}
                     >
-                        <Briefcase className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                        <Briefcase className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                         <span>Clientes &amp; Fornecedores</span>
                     </button>
                     )}
@@ -176,7 +176,7 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
                 {/* Grupo 2: Gestão Executiva */}
                 {isAdmin && (
                     <div className="space-y-0.5 pt-3 border-t border-[#262A33]">
-                        <div className="px-3 pb-2 text-[10px] font-semibold text-[#565B68] uppercase tracking-[0.15em] flex items-center justify-between">
+                        <div className="px-3 pb-2 text-[11px] font-semibold text-[#565B68] uppercase tracking-[0.14em] flex items-center justify-between">
                             <span>Gestão & Estratégia</span>
                             <span className="text-[8px] bg-[#1F232B] text-[#9DA2AE] px-1.5 py-0.5 rounded-[4px] font-mono">
                                 ADMIN
@@ -185,25 +185,25 @@ export default function Sidebar({ isOpen, onClose, activeView, onViewChange }) {
 
                         <button
                             onClick={() => handleNavigate('dashboard')}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                                 activeView === 'dashboard'
                                     ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                     : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                             }`}
                         >
-                            <LayoutDashboard className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                            <LayoutDashboard className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                             <span>Indicadores</span>
                         </button>
 
                         <button
                             onClick={() => handleNavigate('configuracoes')}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-xs font-medium transition-all border cursor-pointer ${
+                            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[7px] text-sm font-medium transition-all border cursor-pointer ${
                                 activeView === 'configuracoes'
                                     ? 'bg-[#1F232B] border-[#333844] text-[#E7E9ED] font-semibold'
                                     : 'border-transparent text-[#7B808F] hover:bg-[#181B22] hover:text-[#E7E9ED]'
                             }`}
                         >
-                            <Settings className="h-4 w-4 shrink-0 text-[#7B808F]" />
+                            <Settings className="h-[18px] w-[18px] shrink-0 text-[#7B808F]" />
                             <span>Configurações</span>
                         </button>
                     </div>
