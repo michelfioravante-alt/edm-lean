@@ -44,7 +44,7 @@ export default function LeadTimeChart({ composicao }) {
         >
             <div className="h-full flex flex-col justify-between gap-4 py-0.5">
                 {/* Destaque principal */}
-                <div className="flex items-baseline justify-between gap-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div>
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F]">
                             {ativo ? ativo.label : 'Tempo médio total por O.S.'}

@@ -117,11 +117,11 @@ export default function ExportarDadosModal({ open, onClose }) {
 
     const modal = (
         <div
-            className="fixed inset-0 z-[90] flex items-start justify-center bg-black/70 backdrop-blur-[2px] p-4 pt-[8vh] sm:pt-[10vh]"
+            className="fixed inset-0 z-[90] flex items-start justify-center bg-black/70 backdrop-blur-[2px] p-3 pt-[6vh] sm:p-4 sm:pt-[10vh]"
             onClick={onClose}
         >
             <div
-                className={`relative flex max-h-[82vh] w-full flex-col overflow-hidden rounded-[12px] border border-[#262A33] bg-[#181B22] shadow-2xl transition-all ${
+                className={`relative flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-[12px] border border-[#262A33] bg-[#181B22] shadow-2xl transition-all ${
                     modo === 'escolher' ? 'max-w-2xl' : 'max-w-lg'
                 }`}
                 onClick={(e) => e.stopPropagation()}
@@ -158,18 +158,18 @@ export default function ExportarDadosModal({ open, onClose }) {
                         <button
                             type="button"
                             onClick={() => setModo('completo')}
-                            className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`px-2 sm:px-3 py-1.5 rounded-[6px] text-[11.5px] sm:text-xs font-semibold transition-colors cursor-pointer ${
                                 modo === 'completo'
                                     ? 'bg-[#D97D3D] text-[#111318]'
                                     : 'text-[#7B808F] hover:text-[#E7E9ED]'
                             }`}
                         >
-                            Relatório completo ({IDS_TODOS.length} abas)
+                            Relatório completo ({IDS_TODOS.length})
                         </button>
                         <button
                             type="button"
                             onClick={() => setModo('escolher')}
-                            className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`px-2 sm:px-3 py-1.5 rounded-[6px] text-[11.5px] sm:text-xs font-semibold transition-colors cursor-pointer ${
                                 modo === 'escolher'
                                     ? 'bg-[#D97D3D] text-[#111318]'
                                     : 'text-[#7B808F] hover:text-[#E7E9ED]'

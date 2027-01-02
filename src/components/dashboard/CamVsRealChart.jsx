@@ -28,6 +28,7 @@ export default function CamVsRealChart({ series = [] }) {
             badge="por dia"
         >
             {pontos.length ? (
+                <div className="w-full h-[230px] sm:h-full">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={pontos} margin={{ top: 8, right: 12, left: -14, bottom: 2 }} barGap={4}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(123,128,143,0.18)" vertical={false} />
@@ -80,6 +81,7 @@ export default function CamVsRealChart({ series = [] }) {
                         />
                     </BarChart>
                 </ResponsiveContainer>
+                </div>
             ) : (
                 <ChartEmpty>Sem O.S. concluída com horas no período.</ChartEmpty>
             )}

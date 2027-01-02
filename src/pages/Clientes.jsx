@@ -1412,7 +1412,7 @@ export default function Clientes() {
                     : (osAtivasPorCliente.get(String(confirmDelete.nome || '').trim().toLowerCase()) || 0);
                 const bloqueado = ehForn && qtdPend > 0;
                 return (
-                    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] p-4 bg-black/60 backdrop-blur-sm font-sans">
+                    <div className="fixed inset-0 z-[90] flex items-start justify-center pt-[6vh] sm:pt-[10vh] p-3 sm:p-4 bg-black/60 backdrop-blur-sm font-sans">
                         <div className="bg-[#181B22] border border-[#333844] rounded-2xl shadow-2xl p-5 w-full max-w-sm">
                             <div className="flex items-start gap-3.5 mb-4">
                                 <div className="p-2 bg-[rgba(200,85,88,0.1)] rounded-xl border border-[#C85558]/20 shrink-0">

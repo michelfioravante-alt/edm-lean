@@ -163,7 +163,7 @@ export default function Dashboard() {
                 {/* 2. Barra de navegação + filtros globais */}
                 <div className="rounded-[10px] border border-[#262A33] bg-[#181B22] px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
                     {/* Visões (esquerda) */}
-                    <div className="inline-flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                         {VISOES.map((v) => {
                             const Icon = v.icon;
                             const ativo = visao === v.id;
@@ -387,7 +387,7 @@ export default function Dashboard() {
                                     {isGerente && temTarifa ? 'Custo de produção' : 'Horas produzidas'}
                                 </p>
                                 <div className="flex items-baseline gap-2 mt-1.5 flex-wrap">
-                                    <span className="font-['Space_Grotesk'] text-3xl font-bold tracking-tight text-[#E7E9ED]">
+                                    <span className="font-['Space_Grotesk'] text-2xl sm:text-3xl font-bold tracking-tight text-[#E7E9ED] truncate">
                                         {isGerente && temTarifa ? brl(kpis.custoMaquina) : fmtH(kpis.horasMaquina)}
                                     </span>
                                     {isGerente && margemPct != null && (
@@ -420,7 +420,7 @@ export default function Dashboard() {
                                     {isGerente && temTarifa ? 'Perdas (pausas + refugo)' : 'Tempo perdido'}
                                 </p>
                                 <div className="flex items-baseline gap-2 mt-1.5">
-                                    <span className={`font-['Space_Grotesk'] text-3xl font-bold tracking-tight ${
+                                    <span className={`font-['Space_Grotesk'] text-2xl sm:text-3xl font-bold tracking-tight truncate ${
                                         (isGerente && temTarifa ? perdasReais : perdasHoras) > 0
                                             ? 'text-[#C85558]'
                                             : 'text-[#4A9D74]'

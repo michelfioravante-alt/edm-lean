@@ -152,7 +152,7 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                         <div className="w-[26px] h-[26px] rounded-[6px] bg-[#D97D3D] flex items-center justify-center font-['Space_Grotesk'] font-bold text-[#111318] text-[13px] leading-none select-none shrink-0">
                             E
                         </div>
-                        <span className="font-['Space_Grotesk'] font-semibold text-[14px] text-[#E7E9ED] tracking-[0.1px] leading-tight truncate">
+                        <span className={`font-['Space_Grotesk'] font-semibold text-[14px] text-[#E7E9ED] tracking-[0.1px] leading-tight truncate ${realRole === 'admin' && previewRole === 'programmer' ? 'hidden sm:inline' : ''}`}>
                             EDM Lean
                         </span>
                     </div>
@@ -254,7 +254,7 @@ export default function Header({ isSidebarOpen, onMenuToggle }) {
                         </button>
 
                         {menuUtilOpen && (
-                            <div className="absolute right-0 mt-1.5 w-72 rounded-[10px] border border-[#262A33] bg-[#181B22] shadow-2xl overflow-hidden z-[60]">
+                            <div className="fixed left-3 right-3 top-[58px] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-1.5 sm:w-72 rounded-[10px] border border-[#262A33] bg-[#181B22] shadow-2xl overflow-hidden z-[60]">
                                 <div className="px-3 py-2 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between gap-2">
                                     <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#9DA2AE]">
                                         Utilitários

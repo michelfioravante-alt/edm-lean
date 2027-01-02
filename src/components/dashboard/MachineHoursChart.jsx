@@ -66,6 +66,7 @@ export default function MachineHoursChart({ concluidas = [] }) {
             badge="top 6"
         >
             {data.length ? (
+                <div className="w-full h-[230px] sm:h-full">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data} margin={{ top: 8, right: 12, left: -14, bottom: 2 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(123,128,143,0.18)" vertical={false} />
@@ -104,6 +105,7 @@ export default function MachineHoursChart({ concluidas = [] }) {
                         <Bar dataKey="pausas" name="Pausas" stackId="a" fill="#C85558" radius={[5, 5, 0, 0]} maxBarSize={38} />
                     </BarChart>
                 </ResponsiveContainer>
+                </div>
             ) : (
                 <ChartEmpty>Sem horas de máquina neste recorte.</ChartEmpty>
             )}

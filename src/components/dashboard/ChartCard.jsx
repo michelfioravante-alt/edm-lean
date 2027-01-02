@@ -2,13 +2,13 @@ import React from 'react';
 
 export default function ChartCard({ title, subtitle, badge, children, className = '', tall = false, compact = false }) {
     const heightCls = tall
-        ? 'min-h-[380px] h-[380px]'
+        ? 'min-h-[340px] sm:h-[380px]'
         : compact
-            ? 'min-h-[260px] h-[260px]'
-            : 'min-h-[320px] h-[320px]';
+            ? 'min-h-[250px] sm:h-[260px]'
+            : 'min-h-[300px] sm:h-[320px]';
     return (
         <div
-            className={`chart-card flex flex-col ${heightCls} ${className}`}
+            className={`chart-card min-w-0 flex flex-col ${heightCls} ${className}`}
         >
             <div className="flex items-start justify-between gap-3 mb-3.5 shrink-0">
                 <div className="min-w-0">

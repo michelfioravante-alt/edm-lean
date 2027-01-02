@@ -30,6 +30,7 @@ export default function ProducaoEvolucaoChart({ series = [] }) {
             badge="combo"
         >
             {series.length ? (
+                <div className="w-full h-[230px] sm:h-full">
                 <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={series} margin={{ top: 10, right: temEficiencia ? 6 : 12, left: -14, bottom: 2 }}>
                         <defs>
@@ -97,6 +98,7 @@ export default function ProducaoEvolucaoChart({ series = [] }) {
                         )}
                     </ComposedChart>
                 </ResponsiveContainer>
+                </div>
             ) : (
                 <ChartEmpty>Sem produção concluída no período selecionado.</ChartEmpty>
             )}

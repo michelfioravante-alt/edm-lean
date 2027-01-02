@@ -283,6 +283,14 @@ html {
   border-radius: 10px;
   overflow: hidden;
 }
+@media (max-width: 640px) {
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .chart-card {
+    padding: 14px !important;
+  }
+}
 .kpi-cell {
   padding: 12px 14px;
   border-right: 1px solid var(--border);

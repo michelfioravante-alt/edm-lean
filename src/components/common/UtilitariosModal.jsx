@@ -387,36 +387,36 @@ export default function UtilitariosModal({ isOpen, onClose, initialTab = 'calc' 
                 {aba === 'cnc' && (
                     <div className="space-y-3.5">
                         {/* Resultados em destaque no topo */}
-                        <div className="grid grid-cols-3 gap-2.5">
-                            <div className="rounded-[9px] border border-[#D97D3D]/40 bg-[#111318] p-3">
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] block">Rotação (S)</span>
-                                <span className="text-2xl font-mono font-bold text-[#D97D3D]">
+                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                            <div className="min-w-0 rounded-[9px] border border-[#D97D3D]/40 bg-[#111318] p-2 sm:p-3">
+                                <span className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] block truncate">Rotação (S)</span>
+                                <span className="text-lg sm:text-2xl font-mono font-bold text-[#D97D3D] block truncate">
                                     {cncCalc ? cncCalc.rpm.toLocaleString('pt-BR') : '—'}
                                 </span>
                                 <span className="text-[10px] font-mono text-[#7B808F] block">RPM</span>
                             </div>
 
-                            <div className="rounded-[9px] border border-[#4A9D74]/40 bg-[#111318] p-3">
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] block">Avanço (F)</span>
-                                <span className="text-2xl font-mono font-bold text-[#4A9D74]">
+                            <div className="min-w-0 rounded-[9px] border border-[#4A9D74]/40 bg-[#111318] p-2 sm:p-3">
+                                <span className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] block truncate">Avanço (F)</span>
+                                <span className="text-lg sm:text-2xl font-mono font-bold text-[#4A9D74] block truncate">
                                     {cncCalc?.vf != null ? cncCalc.vf.toLocaleString('pt-BR') : '—'}
                                 </span>
                                 <span className="text-[10px] font-mono text-[#7B808F] block">mm/min</span>
                             </div>
 
-                            <div className="rounded-[9px] border border-[#262A33] bg-[#111318] p-3">
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] block">Avanço / volta</span>
-                                <span className="text-2xl font-mono font-bold text-[#E7E9ED]">
+                            <div className="min-w-0 rounded-[9px] border border-[#262A33] bg-[#111318] p-2 sm:p-3">
+                                <span className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] block truncate">Avanço / volta</span>
+                                <span className="text-lg sm:text-2xl font-mono font-bold text-[#E7E9ED] block truncate">
                                     {cncCalc?.fn != null ? fmtNum(cncCalc.fn, 3) : '—'}
                                 </span>
                                 <span className="text-[10px] font-mono text-[#7B808F] block">mm/rot</span>
                             </div>
                         </div>
 
-                        {/* Presets de material — grade 3x2 simétrica */}
+                        {/* Presets de material — grade 2x3 mobile / 3x2 desktop */}
                         <div>
                             <span className={labelCls}>Atalho por material (fresa metal duro)</span>
-                            <div className="grid grid-cols-3 gap-1.5">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                                 {PRESETS_MATERIAIS.map((mat) => {
                                     const ativo = presetAtivo === mat.id;
                                     return (

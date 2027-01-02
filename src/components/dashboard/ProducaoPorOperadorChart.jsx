@@ -57,6 +57,7 @@ export default function ProducaoPorOperadorChart({ concluidas = [] }) {
             badge="equipe"
         >
             {data.length ? (
+                <div className="w-full h-[230px] sm:h-full">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data} margin={{ top: 8, right: 12, left: -14, bottom: 2 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(123,128,143,0.18)" vertical={false} />
@@ -94,6 +95,7 @@ export default function ProducaoPorOperadorChart({ concluidas = [] }) {
                         <Bar dataKey="setup" name="Set-up" stackId="op" fill="#C99A4A" radius={[5, 5, 0, 0]} maxBarSize={36} />
                     </BarChart>
                 </ResponsiveContainer>
+                </div>
             ) : (
                 <ChartEmpty>Sem operador registrado neste recorte.</ChartEmpty>
             )}
