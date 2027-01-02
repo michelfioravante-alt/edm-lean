@@ -1515,55 +1515,114 @@ export default function ConfigSettings({ onNavigate }) {
                     {usuarios?.length > 0 && (
                     <div className={cardClasses}>
                         <div className={headerClasses}>
-                            <div className="flex items-center gap-3">
-                                <Users className="text-[#7B808F] w-5 h-5" />
-                                <h3 className="text-sm font-semibold text-white">Contas já vinculadas</h3>
+                            <div className="flex items-center gap-2.5">
+                                <Users className="text-[#7B808F] w-4 h-4" />
+                                <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Contas já vinculadas</h3>
                             </div>
+                            <span className="text-[11px] text-[#7B808F]">
+                                {usuarios.length} {usuarios.length === 1 ? 'conta' : 'contas'}
+                            </span>
                         </div>
 
-                        <div className="p-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {(usuarios || []).map((u) => (
-                                    <div key={u.id} className="p-4 bg-[#111318]/80 border border-[#262A33]/80 rounded-xl flex items-center justify-between hover:border-[#333844] transition-all">
-                                        <div className="flex items-center gap-3">
-                                            <div className={`p-2.5 rounded-lg ${u.funcao === 'admin' ? 'bg-amber-500/15 text-[#D97D3D] border border-amber-500/30' : 'bg-[#1F232B] text-[#7B808F]'}`}>
+                        <div className="divide-y divide-[#262A33]">
+                            {(usuarios || []).map((u) => {
+                                const ehProprio = u.id === user?.id;
+                                const ehGestor = u.funcao === 'admin';
+                                return (
+                                    <div key={u.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#1F232B]/40 transition-colors">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className={`p-2 rounded-lg shrink-0 ${ehGestor ? 'bg-amber-500/15 text-[#D97D3D] border border-amber-500/30' : 'bg-[#1F232B] text-[#7B808F] border border-[#262A33]'}`}>
                                                 <Users className="w-4 h-4" />
                                             </div>
-                                            <div className="overflow-hidden">
-                                                <p className="text-xs font-bold text-white truncate max-w-[140px]">{u.nome || u.email || 'Usuário'}</p>
-                                                <p className="text-[9px] font-semibold text-[#565B68] uppercase tracking-widest">{u.funcao === 'admin' ? 'Gestor' : 'Programador'}</p>
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-1.5">
+                                                    <p className="text-xs font-semibold text-[#E7E9ED] truncate">
+                                                        {u.nome || u.email || 'Usuário'}
+                                                    </p>
+                                                    {ehProprio && (
+                                                        <span className="text-[10px] font-mono text-[#D97D3D] bg-[#D97D3D]/10 border border-[#D97D3D]/30 px-1.5 py-0.5 rounded shrink-0">
+                                                            você
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[11px] text-[#7B808F] truncate">
+                                                    {ehGestor ? 'Gestão (acesso completo)' : 'Programador (sem custos nem config.)'}
+                                                </p>
                                             </div>
                                         </div>
 
-                                        {u.id !== user?.id && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setConfirmacao({
-                                                    title: 'Remover conta da equipe',
-                                                    description: 'Tem certeza que deseja remover',
-                                                    itemName: u.email || u.nome,
-                                                    warning: 'O usuário perderá acesso à empresa imediatamente.',
-                                                    confirmLabel: 'Remover conta',
-                                                    onConfirm: async () => {
-                                                        const { removeUserFromEquipe } = useAppStore.getState();
+                                        {!ehProprio && (
+                                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                                <AppSelect
+                                                    value={ehGestor ? 'admin' : 'programmer'}
+                                                    onChange={async (e) => {
+                                                        const novaFuncao = e.target.value;
                                                         try {
-                                                            await removeUserFromEquipe(u.id);
-                                                            setToastMsg('Conta removida!');
+                                                            await useAppStore.getState().updateUserRole(u.id, novaFuncao);
+                                                            setToastMsg(`Perfil de ${u.nome || 'usuário'} atualizado!`);
                                                         } catch (err) {
-                                                            setToastMsg('Erro ao remover conta: ' + err.message);
+                                                            setToastMsg('Erro ao atualizar perfil: ' + err.message);
                                                         }
                                                         setTimeout(() => setToastMsg(''), 3000);
-                                                    },
-                                                })}
-                                                className="p-1.5 text-[#565B68] hover:text-[#C85558] rounded-lg transition-colors cursor-pointer"
-                                                title="Remover conta"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
+                                                    }}
+                                                    className="px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#111318] text-xs font-medium text-[#E7E9ED] outline-none focus:border-[#D97D3D] cursor-pointer"
+                                                    aria-label="Perfil de acesso"
+                                                >
+                                                    <option value="admin">Gestor</option>
+                                                    <option value="programmer">Programador</option>
+                                                </AppSelect>
+
+                                                {!ehGestor && (
+                                                    <AppSelect
+                                                        value={u.setor_padrao && u.setor_padrao !== 'TODOS' ? u.setor_padrao : 'CNC'}
+                                                        onChange={async (e) => {
+                                                            const novoSetor = e.target.value;
+                                                            try {
+                                                                await useAppStore.getState().updateUserSetor(u.id, novoSetor);
+                                                                setToastMsg(`Setor de ${u.nome || 'usuário'} atualizado!`);
+                                                            } catch (err) {
+                                                                setToastMsg('Erro ao atualizar setor: ' + err.message);
+                                                            }
+                                                            setTimeout(() => setToastMsg(''), 3000);
+                                                        }}
+                                                        className="px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#111318] text-xs font-medium text-[#E7E9ED] outline-none focus:border-[#D97D3D] cursor-pointer"
+                                                        aria-label="Setor padrão do programador"
+                                                    >
+                                                        <option value="CNC">CNC</option>
+                                                        <option value="EDM_FIO">Eletrofio</option>
+                                                        <option value="CONVENCIONAL">Máquinas Convencionais</option>
+                                                    </AppSelect>
+                                                )}
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setConfirmacao({
+                                                        title: 'Remover conta da equipe',
+                                                        description: 'Tem certeza que deseja remover',
+                                                        itemName: u.email || u.nome,
+                                                        warning: 'O usuário perderá acesso à empresa imediatamente.',
+                                                        confirmLabel: 'Remover conta',
+                                                        onConfirm: async () => {
+                                                            const { removeUserFromEquipe } = useAppStore.getState();
+                                                            try {
+                                                                await removeUserFromEquipe(u.id);
+                                                                setToastMsg('Conta removida!');
+                                                            } catch (err) {
+                                                                setToastMsg('Erro ao remover conta: ' + err.message);
+                                                            }
+                                                            setTimeout(() => setToastMsg(''), 3000);
+                                                        },
+                                                    })}
+                                                    className="p-1.5 text-[#565B68] hover:text-[#C85558] rounded-lg transition-colors cursor-pointer"
+                                                    title="Remover conta"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
                                         )}
                                     </div>
-                                ))}
-                            </div>
+                                );
+                            })}
                         </div>
                     </div>
                     )}

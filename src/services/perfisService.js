@@ -21,11 +21,23 @@ export const perfisService = {
         return data;
     },
 
-    // Atualiza cargo do usuário
-    async updateRole(userId, newRole) {
+    // Atualiza cargo (e opcionalmente setor padrão) do usuário
+    async updateRole(userId, newRole, setorPadrao) {
+        const payload = { funcao: newRole };
+        if (setorPadrao !== undefined) payload.setor_padrao = setorPadrao;
         const { error } = await supabase
             .from('perfis')
-            .update({ funcao: newRole })
+            .update(payload)
+            .eq('id', userId);
+
+        if (error) throw error;
+    },
+
+    // Atualiza setor padrão do usuário (CNC | EDM_FIO | CONVENCIONAL | TODOS)
+    async updateSetorPadrao(userId, setorPadrao) {
+        const { error } = await supabase
+            .from('perfis')
+            .update({ setor_padrao: setorPadrao })
             .eq('id', userId);
 
         if (error) throw error;

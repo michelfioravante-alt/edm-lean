@@ -1033,9 +1033,19 @@ export const useAppStore = create((set, get) => ({
         }
     },
     updateUserRole: async (userId, newRole) => {
-        await perfisService.updateRole(userId, newRole);
+        const atual = (get().usuarios || []).find((u) => u.id === userId);
+        const novoSetor = newRole === 'admin'
+            ? 'TODOS'
+            : (!atual?.setor_padrao || atual.setor_padrao === 'TODOS' ? 'CNC' : atual.setor_padrao);
+        await perfisService.updateRole(userId, newRole, novoSetor);
         set((state) => ({
-            usuarios: state.usuarios.map(u => u.id === userId ? { ...u, funcao: newRole } : u)
+            usuarios: state.usuarios.map((u) => (u.id === userId ? { ...u, funcao: newRole, setor_padrao: novoSetor } : u)),
+        }));
+    },
+    updateUserSetor: async (userId, setorPadrao) => {
+        await perfisService.updateSetorPadrao(userId, setorPadrao);
+        set((state) => ({
+            usuarios: state.usuarios.map((u) => (u.id === userId ? { ...u, setor_padrao: setorPadrao } : u)),
         }));
     },
     removeUserFromEquipe: async (userId) => {
