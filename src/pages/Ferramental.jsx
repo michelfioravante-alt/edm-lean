@@ -627,14 +627,23 @@ export default function Ferramental() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                    {isAdmin ? (
+                    {filtroVisao === 'vida_util' ? (
+                        <button
+                            type="button"
+                            onClick={() => abrirModalSerializar()}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                            <Plus className="w-4 h-4" />
+                            Controlar vida útil
+                        </button>
+                    ) : isAdmin ? (
                         <button
                             type="button"
                             onClick={() => setModalNovoSku(true)}
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
                         >
                             <Plus className="w-4 h-4" />
-                            Adicionar ferramenta
+                            Nova ferramenta
                         </button>
                     ) : (
                         <button
@@ -783,13 +792,10 @@ export default function Ferramental() {
             {filtroVisao === 'vida_util' ? (
                 <>
                     <section className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
-                        <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                            <div>
-                                <h2 className="text-[13px] font-semibold text-[#E7E9ED]">
-                                    Ferramentas com controle de vida útil ({ferramentalFiltrado.length}/{ferramental.length})
-                                </h2>
-                                <span className="text-[11px] text-[#7B808F]">Clique na linha para alocar em máquina, devolver, reafiar, registrar quebra ou editar</span>
-                            </div>
+                        <div className="px-4 py-2.5 border-b border-[#262A33] flex flex-col md:flex-row md:items-center justify-between gap-2">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#9DA2AE]">
+                                Controle de vida útil ({ferramentalFiltrado.length}/{ferramental.length})
+                            </span>
                             <div className="flex flex-wrap bg-[#111318] p-1 rounded-[7px] border border-[#262A33] text-[11px] font-semibold gap-1 self-start md:self-auto">
                                 {[
                                     { id: 'TODOS', label: 'Todas', count: stats.total },
@@ -803,11 +809,11 @@ export default function Ferramental() {
                                         type="button"
                                         onClick={() => setStatusFiltro(t.id)}
                                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-[5px] transition-colors cursor-pointer ${
-                                            statusFiltro === t.id ? 'bg-[#1F232B] text-white' : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                            statusFiltro === t.id ? 'bg-[#D97D3D] text-[#111318]' : 'text-[#7B808F] hover:text-[#E7E9ED]'
                                         }`}
                                     >
                                         <span>{t.label}</span>
-                                        <span className="font-mono text-[10px] text-[#565B68]">{t.count}</span>
+                                        <span className={`font-mono text-[10px] ${statusFiltro === t.id ? 'opacity-80' : 'text-[#565B68]'}`}>{t.count}</span>
                                     </button>
                                 ))}
                             </div>
@@ -815,35 +821,32 @@ export default function Ferramental() {
 
                         {ferramentalFiltrado.length === 0 ? (
                             <p className="p-8 text-[#565B68] text-xs text-center">
-                                Nenhuma ferramenta neste filtro. Clique em <strong>+ Adicionar ferramenta</strong> acima (marcando <em>Controlar vida útil</em>) ou clique em <strong>Controlar vida</strong> em qualquer item da lista <strong>Todas</strong>.
+                                Nenhuma ferramenta neste filtro. Clique em <strong>+ Nova ferramenta</strong> acima (marcando <em>Controlar vida útil</em>) ou use <strong>+ Controlar vida útil</strong> acima.
                             </p>
                         ) : (
-                            <div className="divide-y divide-[#262A33]">
-                                {ferramentalFiltrado.map((f) => {
-                                    const statusInfo = STATUS_FERRAMENTAL[f.status] || STATUS_FERRAMENTAL.disponivel;
-                                    const pct = pctVida(f);
-                                    const emAlerta = emAlertaVida(f);
-                                    const sku = estoque.find((i) => i.id === (f.estoque_item_id || f.estoqueItemId));
-                                    const maq = f.maquina_id ? maquinas.find((m) => m.id === f.maquina_id) : null;
-                                    return (
-                                        <div
-                                            key={f.id}
-                                            onClick={() => abrirDetalhes(f)}
-                                            className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-colors hover:bg-[#1F232B]/50 group ${
-                                                emAlerta ? 'bg-[rgba(201,154,74,0.04)]' : ''
-                                            }`}
-                                        >
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-semibold text-[13px] text-[#E7E9ED] group-hover:text-kanban-amber transition-colors truncate">
-                                                        {f.nome}
-                                                    </span>
-                                                    {f.codigo && (
-                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/30">
-                                                            {f.codigo}
-                                                        </span>
-                                                    )}
-                                                    <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                            <>
+                                {/* Mobile */}
+                                <div className="md:hidden divide-y divide-[#262A33]">
+                                    {ferramentalFiltrado.map((f) => {
+                                        const statusInfo = STATUS_FERRAMENTAL[f.status] || STATUS_FERRAMENTAL.disponivel;
+                                        const pct = pctVida(f);
+                                        const emAlerta = emAlertaVida(f);
+                                        const maq = f.maquina_id ? maquinas.find((m) => m.id === f.maquina_id) : null;
+                                        return (
+                                            <div
+                                                key={f.id}
+                                                onClick={() => abrirDetalhes(f)}
+                                                className={`p-3.5 space-y-2 cursor-pointer hover:bg-[#1F232B]/50 ${emAlerta ? 'bg-[rgba(201,154,74,0.04)]' : ''}`}
+                                            >
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="font-semibold text-sm text-[#E7E9ED] truncate">{f.nome}</div>
+                                                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                            {f.codigo && <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/30">{f.codigo}</span>}
+                                                            <span className="text-[11px] text-[#7B808F]">{f.tipo}{maq ? ` · ${maq.nome}` : ''}</span>
+                                                        </div>
+                                                    </div>
+                                                    <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border shrink-0 ${
                                                         f.status === 'quebrado'
                                                             ? 'bg-[rgba(200,85,88,0.12)] text-[#C85558] border-[#C85558]/40'
                                                             : emAlerta
@@ -852,100 +855,199 @@ export default function Ferramental() {
                                                                     ? 'bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border-[#4A9D74]/40'
                                                                     : 'bg-[#111318] text-[#9DA2AE] border-[#262A33]'
                                                     }`}>
-                                                        {emAlerta ? 'Alerta vida útil' : statusInfo.label}
+                                                        {emAlerta ? 'Alerta' : statusInfo.label}
                                                     </span>
                                                 </div>
-                                                <div className="text-[11px] text-[#7B808F] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                                    <span>{f.tipo}</span>
-                                                    {f.setor && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] text-[#9DA2AE]">
-                                                            {labelSetorEstoque(f.setor)}
-                                                        </span>
-                                                    )}
-                                                    {maq && (
-                                                        <span className="text-[#E7E9ED] font-medium inline-flex items-center gap-1">
-                                                            · <Cpu className="w-3 h-3 text-[#4A9D74]" /> {maq.nome}
-                                                        </span>
-                                                    )}
-                                                    {sku ? (
-                                                        <span className="text-[#4A9D74]">· Estoque: {sku.nome}</span>
-                                                    ) : (
-                                                        <span className="text-[#C99A4A]">· Sem vínculo de estoque</span>
-                                                    )}
-                                                    {f.observacao && (
-                                                        <span className="text-[#565B68] truncate max-w-xs">· {f.observacao}</span>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-3 shrink-0">
-                                                {Number(f.vida_util_horas || 0) > 0 ? (
-                                                    <div className="w-36 sm:w-44">
+                                                {Number(f.vida_util_horas || 0) > 0 && (
+                                                    <div>
                                                         <div className="flex justify-between text-[10px] font-mono text-[#7B808F] mb-1">
-                                                            <span className={pct >= 90 ? 'text-[#C85558] font-semibold' : 'text-[#E7E9ED]'}>
-                                                                {formatarHoras(f.horas_usadas)}
-                                                            </span>
+                                                            <span className={pct >= 90 ? 'text-[#C85558] font-semibold' : 'text-[#E7E9ED]'}>{formatarHoras(f.horas_usadas)}</span>
                                                             <span>{formatarHoras(f.vida_util_horas)}</span>
                                                         </div>
                                                         <div className="h-1.5 bg-[#111318] border border-[#262A33] rounded-full overflow-hidden">
-                                                            <div
-                                                                className={`h-full rounded-full ${pct >= 90 ? 'bg-[#C85558]' : pct >= 70 ? 'bg-kanban-amber' : 'bg-[#4A9D74]'}`}
-                                                                style={{ width: `${pct}%` }}
-                                                            />
+                                                            <div className={`h-full rounded-full ${pct >= 90 ? 'bg-[#C85558]' : pct >= 70 ? 'bg-kanban-amber' : 'bg-[#4A9D74]'}`} style={{ width: `${pct}%` }} />
                                                         </div>
                                                     </div>
-                                                ) : (
-                                                    <span className="text-[11px] font-mono text-[#565B68]">
-                                                        {formatarHoras(f.horas_usadas)} usadas
-                                                    </span>
-                                                )}
-
-                                                <span className="text-[11px] text-[#565B68] group-hover:text-[#E7E9ED] transition-colors inline-flex items-center gap-1 font-medium">
-                                                    <Info className="w-3.5 h-3.5" /> Gerenciar
-                                                </span>
-
-                                                {isAdmin && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => abrirExclusao(f, e)}
-                                                        className="text-[#565B68] hover:text-[#C85558] p-1 cursor-pointer"
-                                                        title="Remover ferramenta (somente Gestor)"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
                                                 )}
                                             </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Desktop — Tabela padronizada */}
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full text-[13px] text-left">
+                                        <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                            <tr>
+                                                <th className="px-4 py-2.5 font-semibold">Ferramenta</th>
+                                                <th className="px-4 py-2.5 font-semibold">Status</th>
+                                                <th className="px-4 py-2.5 font-semibold">Setor / Máquina</th>
+                                                <th className="px-4 py-2.5 font-semibold">Vínculo estoque</th>
+                                                <th className="px-4 py-2.5 font-semibold">Vida útil</th>
+                                                <th className="px-4 py-2.5 font-semibold text-right">Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#262A33]">
+                                            {ferramentalFiltrado.map((f) => {
+                                                const statusInfo = STATUS_FERRAMENTAL[f.status] || STATUS_FERRAMENTAL.disponivel;
+                                                const pct = pctVida(f);
+                                                const emAlerta = emAlertaVida(f);
+                                                const sku = estoque.find((i) => i.id === (f.estoque_item_id || f.estoqueItemId));
+                                                const maq = f.maquina_id ? maquinas.find((m) => m.id === f.maquina_id) : null;
+
+                                                return (
+                                                    <tr
+                                                        key={f.id}
+                                                        onClick={() => abrirDetalhes(f)}
+                                                        className={`hover:bg-[#1F232B]/70 transition-colors cursor-pointer group ${
+                                                            emAlerta ? 'bg-[rgba(201,154,74,0.04)]' : ''
+                                                        }`}
+                                                    >
+                                                        <td className="px-4 py-2.5">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-semibold text-[#E7E9ED] group-hover:text-[#D97D3D] transition-colors">
+                                                                    {f.nome}
+                                                                </span>
+                                                                {f.codigo && (
+                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-kanban-amber/15 text-kanban-amber border border-kanban-amber/30">
+                                                                        {f.codigo}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div className="text-[11px] text-[#7B808F] mt-0.5">
+                                                                {f.tipo}{f.observacao ? ` · ${f.observacao}` : ''}
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap">
+                                                            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                                                                f.status === 'quebrado'
+                                                                    ? 'bg-[rgba(200,85,88,0.12)] text-[#C85558] border-[#C85558]/40'
+                                                                    : emAlerta
+                                                                        ? 'bg-[rgba(201,154,74,0.14)] text-[#C99A4A] border-[#C99A4A]/40'
+                                                                        : f.status === 'em_uso'
+                                                                            ? 'bg-[rgba(74,157,116,0.12)] text-[#4A9D74] border-[#4A9D74]/40'
+                                                                            : 'bg-[#111318] text-[#9DA2AE] border-[#262A33]'
+                                                            }`}>
+                                                                {emAlerta ? 'Alerta vida útil' : statusInfo.label}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                                                            {maq ? (
+                                                                <span className="text-[#E7E9ED] font-medium inline-flex items-center gap-1">
+                                                                    <Cpu className="w-3 h-3 text-[#4A9D74]" /> {maq.nome}
+                                                                </span>
+                                                            ) : f.setor ? (
+                                                                <span className="px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] font-semibold uppercase text-[#9DA2AE]">
+                                                                    {labelSetorEstoque(f.setor)}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-[#565B68]">—</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                                                            {sku ? (
+                                                                <span className="text-[#4A9D74]">{sku.nome}</span>
+                                                            ) : (
+                                                                <span className="text-[#C99A4A]">Sem vínculo</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap">
+                                                            {Number(f.vida_util_horas || 0) > 0 ? (
+                                                                <div className="w-36">
+                                                                    <div className="flex justify-between text-[10.5px] font-mono text-[#7B808F] mb-1">
+                                                                        <span className={pct >= 90 ? 'text-[#C85558] font-semibold' : 'text-[#E7E9ED]'}>
+                                                                            {formatarHoras(f.horas_usadas)}
+                                                                        </span>
+                                                                        <span>{formatarHoras(f.vida_util_horas)}</span>
+                                                                    </div>
+                                                                    <div className="h-1.5 bg-[#111318] border border-[#262A33] rounded-full overflow-hidden">
+                                                                        <div
+                                                                            className={`h-full rounded-full ${pct >= 90 ? 'bg-[#C85558]' : pct >= 70 ? 'bg-kanban-amber' : 'bg-[#4A9D74]'}`}
+                                                                            style={{ width: `${pct}%` }}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-xs font-mono text-[#7B808F]">
+                                                                    {formatarHoras(f.horas_usadas)} usadas
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                            <div className="inline-flex items-center gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => abrirDetalhes(f)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#262A33] bg-[#111318] hover:border-[#D97D3D]/50 text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium cursor-pointer transition-colors"
+                                                                >
+                                                                    <Info className="w-3.5 h-3.5" /> Gerenciar
+                                                                </button>
+                                                                {isAdmin && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => abrirExclusao(f, e)}
+                                                                        className="p-1.5 text-[#7B808F] hover:text-[#C85558] hover:bg-[#1F232B] rounded-[6px] cursor-pointer transition-colors"
+                                                                        title="Remover ferramenta (somente Gestor)"
+                                                                    >
+                                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
                         )}
                     </section>
 
                     {historicoFerramental.length > 0 && (
                         <section className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
-                            <div className="px-4 py-2.5 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center gap-2">
-                                <History className="w-4 h-4 text-kanban-violet" />
-                                <h2 className="text-[13px] font-semibold text-[#E7E9ED]">Histórico recente de ferramentas</h2>
+                            <div className="px-4 py-2.5 border-b border-[#262A33] flex items-center gap-2">
+                                <History className="w-3.5 h-3.5 text-[#9DA2AE]" />
+                                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9DA2AE]">Histórico recente de ferramentas</h2>
                             </div>
-                            <div className="p-4 space-y-2">
-                                {historicoFerramental.slice(0, 12).map((h) => {
-                                    const ev = EVENTO_STYLE[h.evento] || { label: h.evento, cls: 'text-[#C85558]' };
-                                    const nomeFerr = h.ferramental_nome || nomeFerramentaPorId.get(h.ferramental_id) || 'Ferramenta removida';
-                                    return (
-                                        <div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs border-b border-[#262A33]/60 pb-2 last:border-b-0 last:pb-0">
-                                            <span className={`font-bold uppercase text-[10.5px] ${ev.cls}`}>{ev.label}</span>
-                                            <span className="font-semibold text-[#E7E9ED]">{nomeFerr}</span>
-                                            <span className="text-[#7B808F] text-[11px]">{formatarDataBR(h.created_at)}</span>
-                                            {h.maquina_nome && <span className="text-[#9DA2AE] text-[11px]">· {h.maquina_nome}</span>}
-                                            {h.operador_nome && <span className="text-[#565B68] text-[11px]">· {h.operador_nome}</span>}
-                                            {Number(h.horas_no_evento || 0) > 0 && (
-                                                <span className="text-[#D97D3D] text-[11px] font-mono">· {formatarHoras(h.horas_no_evento)}</span>
-                                            )}
-                                            {h.observacao && <span className="text-[#565B68] w-full text-[11px]">{h.observacao}</span>}
-                                        </div>
-                                    );
-                                })}
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-xs text-left">
+                                    <thead className="text-[10px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                        <tr>
+                                            <th className="px-4 py-2 font-semibold">Data</th>
+                                            <th className="px-4 py-2 font-semibold">Evento</th>
+                                            <th className="px-4 py-2 font-semibold">Ferramenta</th>
+                                            <th className="px-4 py-2 font-semibold">Máquina / Operador</th>
+                                            <th className="px-4 py-2 font-semibold text-right">Horas</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#262A33]">
+                                        {historicoFerramental.slice(0, 15).map((h) => {
+                                            const ev = EVENTO_STYLE[h.evento] || { label: h.evento, cls: 'text-[#C85558]' };
+                                            const nomeFerr = h.ferramental_nome || nomeFerramentaPorId.get(h.ferramental_id) || 'Ferramenta removida';
+                                            return (
+                                                <tr key={h.id} className="hover:bg-[#1F232B]/70 transition-colors">
+                                                    <td className="px-4 py-2 whitespace-nowrap font-mono text-[#7B808F]">
+                                                        {formatarDataBR(h.created_at)}
+                                                    </td>
+                                                    <td className="px-4 py-2 whitespace-nowrap">
+                                                        <span className={`font-bold uppercase text-[10px] ${ev.cls}`}>{ev.label}</span>
+                                                    </td>
+                                                    <td className="px-4 py-2">
+                                                        <div className="font-semibold text-[#E7E9ED]">{nomeFerr}</div>
+                                                        {h.observacao && <div className="text-[11px] text-[#565B68]">{h.observacao}</div>}
+                                                    </td>
+                                                    <td className="px-4 py-2 whitespace-nowrap text-[#9DA2AE]">
+                                                        {[h.maquina_nome, h.operador_nome].filter(Boolean).join(' · ') || <span className="text-[#565B68]">—</span>}
+                                                    </td>
+                                                    <td className="px-4 py-2 whitespace-nowrap text-right font-mono text-[#D97D3D]">
+                                                        {Number(h.horas_no_evento || 0) > 0 ? formatarHoras(h.horas_no_evento) : <span className="text-[#565B68]">—</span>}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
                             </div>
                         </section>
                     )}
@@ -954,20 +1056,6 @@ export default function Ferramental() {
                 /* ========== VISÃO PRINCIPAL: ESTOQUE DE FERRAMENTAS (TODAS / REPOR) ========== */
                 <>
                     <section className="bg-[#181B22] border border-[#262A33] rounded-[10px] overflow-hidden">
-                        <div className="px-4 py-3 border-b border-[#262A33] bg-[#1F232B]/70 flex items-center justify-between gap-2">
-                            <div>
-                                <h2 className="text-[13px] font-semibold text-[#E7E9ED]">
-                                    {filtroVisao === 'repor' ? 'Ferramentas para repor estoque' : 'Estoque de ferramentas'}
-                                </h2>
-                                <p className="text-[11px] text-[#7B808F]">
-                                    {filtroVisao === 'repor'
-                                        ? 'Itens com saldo abaixo do mínimo configurado ou zerado.'
-                                        : 'Insertos, pastilhas, brocas e fresas com saldo, consumo mensal e ciclo de recompra.'}
-                                </p>
-                            </div>
-                            <span className="text-[11px] font-mono text-[#7B808F]">{skusFiltrados.length}</span>
-                        </div>
-
                         {skusFiltrados.length === 0 ? (
                             <p className="p-8 text-xs text-[#565B68] text-center">
                                 {filtroVisao === 'repor'
@@ -975,167 +1063,233 @@ export default function Ferramental() {
                                     : busca
                                         ? 'Nenhuma ferramenta encontrada para essa busca.'
                                         : isAdmin
-                                            ? 'Nenhuma ferramenta cadastrada no estoque. Clique em "+ Adicionar ferramenta" acima.'
+                                            ? 'Nenhuma ferramenta cadastrada no estoque. Clique em "+ Nova ferramenta" acima.'
                                             : 'Nenhuma ferramenta cadastrada no estoque. Peça ao gestor para cadastrar.'}
                             </p>
                         ) : (
-                            <div className="divide-y divide-[#262A33]">
-                                {skusFiltrados.map((item) => {
-                                    const saldo = qtdEstoque(item);
-                                    const un = unidadeEstoque(item);
-                                    const min = alertaEstoque(item);
-                                    const baixo = precisaPedirEstoque(item);
-                                    const custo = custoUnitarioEstoque(item);
-                                    const giro = giroPorSku.get(item.id) || {};
-                                    const unidadesVida = ferramentalPorSku.get(item.id) || [];
-                                    return (
-                                        <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-[#1F232B]/40 transition-colors">
-                                            <div className="min-w-0">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-semibold text-[13px] text-[#E7E9ED] truncate">{item.nome}</span>
-                                                    <span className="px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] font-semibold uppercase text-[#9DA2AE]">
-                                                        {labelSetorEstoque(item.setor)}
-                                                    </span>
-                                                    {baixo && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-[rgba(200,85,88,0.12)] border border-[#C85558]/40 text-[10px] font-semibold uppercase text-[#C85558]">
-                                                            {saldo <= 0 ? 'Zerado' : 'Repor'}
-                                                        </span>
-                                                    )}
+                            <>
+                                {/* Mobile */}
+                                <div className="md:hidden divide-y divide-[#262A33]">
+                                    {skusFiltrados.map((item) => {
+                                        const saldo = qtdEstoque(item);
+                                        const un = unidadeEstoque(item);
+                                        const min = alertaEstoque(item);
+                                        const baixo = precisaPedirEstoque(item);
+                                        const giro = giroPorSku.get(item.id) || {};
+                                        const unidadesVida = ferramentalPorSku.get(item.id) || [];
+                                        return (
+                                            <div key={item.id} className={`p-3.5 space-y-2.5 ${baixo ? 'border-l-2 border-l-[#C85558]' : ''}`}>
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="font-semibold text-sm text-[#E7E9ED] truncate">{item.nome}</div>
+                                                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                            <span className="px-1.5 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] font-semibold uppercase text-[#9DA2AE]">
+                                                                {labelSetorEstoque(item.setor)}
+                                                            </span>
+                                                            <span className="text-[11px] font-mono text-[#7B808F]">
+                                                                {formatarQtdEstoque(giro.saidas30dQtd || 0, un)} {un}/mês
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-right shrink-0">
+                                                        <div className={`font-mono text-base font-bold ${baixo ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
+                                                            {formatarQtdEstoque(saldo, un)} <span className="text-xs font-normal text-[#7B808F]">{un}</span>
+                                                        </div>
+                                                        {min > 0 && <div className="text-[10.5px] font-mono text-[#7B808F]">mín. {formatarQtdEstoque(min, un)}</div>}
+                                                    </div>
                                                 </div>
-                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] text-[#7B808F]">
-                                                    <span>
-                                                        Saldo: <strong className={`font-mono ${baixo ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>{formatarQtdEstoque(saldo, un)} {un}</strong>
-                                                    </span>
-                                                    {min > 0 && <span className="font-mono">Mín.: {formatarQtdEstoque(min, un)}</span>}
-                                                    {item.especificacao && <span>· {item.especificacao}</span>}
-                                                    {isAdmin && custo != null && (
-                                                        <span className="font-mono text-[#9DA2AE]">· {formatarMoedaBRL(custo)}/{un}</span>
-                                                    )}
-                                                </div>
-                                                {/* Indicadores de giro / consumo mensal / ciclo de compra */}
-                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px]">
-                                                    <span className="inline-flex items-center gap-1 text-[#9DA2AE]">
-                                                        <Clock className="w-3 h-3 text-[#565B68]" />
-                                                        Consumo 30d:{' '}
-                                                        <strong className="font-mono text-[#E7E9ED]">
-                                                            {formatarQtdEstoque(giro.saidas30dQtd || 0, un)} {un}/mês
-                                                        </strong>
-                                                    </span>
-                                                    {giro.mediaDiasEntreCompras != null && (
-                                                        <span className="text-[#9DA2AE]">
-                                                            · Recompra a cada <strong className="font-mono text-[#E7E9ED]">~{giro.mediaDiasEntreCompras}d</strong>
-                                                        </span>
-                                                    )}
-                                                    {giro.diasDesdeUltimaCompra != null ? (
-                                                        <span className="text-[#7B808F]">
-                                                            · Última compra: <span className="font-mono text-[#9DA2AE]">+{formatarQtdEstoque(giro.ultimaCompraQtd, un)} {un}</span> ({textoDiasAtras(giro.diasDesdeUltimaCompra)})
-                                                        </span>
-                                                    ) : giro.diasDesdeCadastro != null && (
-                                                        <span className="text-[#565B68]">
-                                                            · Cadastrado {textoDiasAtras(giro.diasDesdeCadastro)}
-                                                        </span>
-                                                    )}
-                                                    {giro.diasAutonomia != null && (
-                                                        <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
-                                                            giro.diasAutonomia <= 7
-                                                                ? 'bg-[rgba(201,154,74,0.14)] text-[#C99A4A] border border-[#C99A4A]/35'
-                                                                : 'bg-[#111318] text-[#4A9D74] border border-[#262A33]'
-                                                        }`}>
-                                                            Dura ~{giro.diasAutonomia}d
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                {/* Unidades vinculadas com controle de vida útil (clicáveis para gerenciar) */}
                                                 {unidadesVida.length > 0 && (
-                                                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                                                        {unidadesVida.map((u) => {
-                                                            const maqU = u.maquina_id ? maquinas.find((m) => m.id === u.maquina_id) : null;
-                                                            const alertaU = emAlertaVida(u);
-                                                            return (
-                                                                <button
-                                                                    key={u.id}
-                                                                    type="button"
-                                                                    onClick={() => abrirDetalhes(u)}
-                                                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] border text-[10.5px] font-medium cursor-pointer transition-colors ${
-                                                                        u.status === 'quebrado'
-                                                                            ? 'border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]'
-                                                                            : alertaU
-                                                                                ? 'border-[#C99A4A]/50 bg-[rgba(201,154,74,0.12)] text-[#C99A4A] hover:border-[#C99A4A]'
-                                                                                : u.status === 'em_uso'
-                                                                                    ? 'border-[#4A9D74]/40 bg-[rgba(74,157,116,0.1)] text-[#4A9D74] hover:border-[#4A9D74]'
-                                                                                    : 'border-[#262A33] bg-[#111318] text-[#9DA2AE] hover:text-[#E7E9ED]'
-                                                                    }`}
-                                                                    title="Clique para gerenciar esta ferramenta (alocar, devolver, reafiar ou quebrar)"
-                                                                >
-                                                                    <Wrench className="w-3 h-3 shrink-0" />
-                                                                    <span className="font-mono">{u.codigo || u.nome}</span>
-                                                                    {Number(u.vida_util_horas || 0) > 0 && (
-                                                                        <span className="font-mono opacity-85">
-                                                                            · {formatarHoras(u.horas_usadas)}/{formatarHoras(u.vida_util_horas)}
-                                                                        </span>
-                                                                    )}
-                                                                    {maqU && <span>· {maqU.nome}</span>}
-                                                                </button>
-                                                            );
-                                                        })}
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {unidadesVida.map((u) => (
+                                                            <button key={u.id} type="button" onClick={() => abrirDetalhes(u)} className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#262A33] bg-[#111318] text-[10.5px] font-mono text-[#9DA2AE] cursor-pointer">
+                                                                <Wrench className="w-3 h-3" /> {u.codigo || u.nome}
+                                                            </button>
+                                                        ))}
                                                     </div>
                                                 )}
-                                            </div>
-
-                                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                                <button
-                                                    type="button"
-                                                    disabled={saldo < 1}
-                                                    onClick={() => abrirModalSerializar(item)}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#D97D3D]/40 bg-[rgba(217,125,61,0.1)] hover:bg-[rgba(217,125,61,0.18)] disabled:opacity-40 text-[#D97D3D] text-xs font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
-                                                    title={saldo < 1 ? 'Sem saldo disponível' : 'Retirar 1 un. do estoque para controlar vida útil em horas'}
-                                                >
-                                                    <Layers className="w-3.5 h-3.5" /> Controlar vida
-                                                </button>
-                                                {isAdmin && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setMovModal({ item, tipo: 'entrada' })}
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.1)] hover:bg-[rgba(74,157,116,0.18)] text-[#4A9D74] text-xs font-semibold cursor-pointer transition-colors"
-                                                        title="Dar entrada no saldo (compra/reposição)"
-                                                    >
-                                                        <ArrowDownToLine className="w-3.5 h-3.5" /> Entrada
+                                                <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                                                    {isAdmin && (
+                                                        <button type="button" onClick={() => setMovModal({ item, tipo: 'entrada' })} className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.1)] text-[#4A9D74] text-xs font-semibold cursor-pointer">
+                                                            <ArrowDownToLine className="w-3.5 h-3.5" /> Entrada
+                                                        </button>
+                                                    )}
+                                                    <button type="button" disabled={saldo <= 0} onClick={() => setMovModal({ item, tipo: 'saida' })} className="p-1.5 rounded-[6px] border border-[#262A33] bg-[#111318] text-[#9DA2AE] disabled:opacity-40 cursor-pointer" title="Saída">
+                                                        <ArrowUpFromLine className="w-3.5 h-3.5" />
                                                     </button>
-                                                )}
-                                                <button
-                                                    type="button"
-                                                    disabled={saldo <= 0}
-                                                    onClick={() => setMovModal({ item, tipo: 'saida' })}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] border border-[#262A33] bg-[#111318] hover:border-[#333844] disabled:opacity-40 text-[#9DA2AE] hover:text-[#E7E9ED] text-xs font-medium cursor-pointer disabled:cursor-not-allowed transition-colors"
-                                                    title="Registrar saída (consumo/troca)"
-                                                >
-                                                    <ArrowUpFromLine className="w-3.5 h-3.5" /> Saída
-                                                </button>
-                                                {isAdmin && (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setEditSkuItem(item)}
-                                                            className="p-1.5 text-[#7B808F] hover:text-[#E7E9ED] border border-[#262A33] rounded-[7px] cursor-pointer"
-                                                            title="Editar ferramenta"
-                                                        >
-                                                            <Pencil className="w-3.5 h-3.5" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setDeleteSkuItem(item)}
-                                                            className="p-1.5 text-[#7B808F] hover:text-[#C85558] border border-[#262A33] rounded-[7px] cursor-pointer"
-                                                            title="Remover ferramenta"
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </>
-                                                )}
+                                                    {isAdmin && (
+                                                        <>
+                                                            <button type="button" onClick={() => setEditSkuItem(item)} className="p-1.5 rounded-[6px] border border-[#262A33] bg-[#111318] text-[#7B808F] cursor-pointer" title="Editar">
+                                                                <Pencil className="w-3.5 h-3.5" />
+                                                            </button>
+                                                            <button type="button" onClick={() => setDeleteSkuItem(item)} className="p-1.5 rounded-[6px] border border-[#262A33] bg-[#111318] text-[#C85558] cursor-pointer" title="Remover">
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </div>
                                             </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Desktop — Tabela padronizada */}
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full text-[13px] text-left">
+                                        <thead className="text-[10.5px] uppercase tracking-wider text-[#6E7484] bg-[#1F232B] border-b border-[#262A33]">
+                                            <tr>
+                                                <th className="px-4 py-2.5 font-semibold">Ferramenta</th>
+                                                <th className="px-4 py-2.5 font-semibold">Setor</th>
+                                                <th className="px-4 py-2.5 font-semibold">Situação</th>
+                                                <th className="px-4 py-2.5 font-semibold">Estoque / Mín.</th>
+                                                <th className="px-4 py-2.5 font-semibold">Consumo (30d)</th>
+                                                <th className="px-4 py-2.5 font-semibold">Última compra</th>
+                                                <th className="px-4 py-2.5 font-semibold text-right">Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#262A33]">
+                                            {skusFiltrados.map((item) => {
+                                                const saldo = qtdEstoque(item);
+                                                const un = unidadeEstoque(item);
+                                                const min = alertaEstoque(item);
+                                                const baixo = precisaPedirEstoque(item);
+                                                const custo = custoUnitarioEstoque(item);
+                                                const giro = giroPorSku.get(item.id) || {};
+                                                const unidadesVida = ferramentalPorSku.get(item.id) || [];
+
+                                                return (
+                                                    <tr
+                                                        key={item.id}
+                                                        className={`hover:bg-[#1F232B]/70 transition-colors ${baixo ? 'bg-[rgba(200,85,88,0.04)]' : ''}`}
+                                                    >
+                                                        <td className="px-4 py-2.5">
+                                                            <div className="font-semibold text-[#E7E9ED]">{item.nome}</div>
+                                                            {(item.especificacao || (isAdmin && custo != null)) && (
+                                                                <div className="text-[11px] text-[#7B808F] flex flex-wrap items-center gap-x-2 mt-0.5">
+                                                                    {item.especificacao && <span>{item.especificacao}</span>}
+                                                                    {isAdmin && custo != null && (
+                                                                        <span className="font-mono text-[#9DA2AE]">{formatarMoedaBRL(custo)}/{un}</span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                            {unidadesVida.length > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => (unidadesVida.length === 1 ? abrirDetalhes(unidadesVida[0]) : setFiltroVisao('vida_util'))}
+                                                                    className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#D97D3D] hover:underline cursor-pointer"
+                                                                >
+                                                                    <Wrench className="w-3 h-3 shrink-0" />
+                                                                    <span>
+                                                                        {unidadesVida.length === 1
+                                                                            ? `1 unidade em vida útil (${unidadesVida[0].codigo || 'ver'})`
+                                                                            : `${unidadesVida.length} unidades em vida útil →`}
+                                                                    </span>
+                                                                </button>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap">
+                                                            <span className="px-2 py-0.5 rounded bg-[#111318] border border-[#262A33] text-[10px] font-semibold uppercase text-[#9DA2AE]">
+                                                                {labelSetorEstoque(item.setor)}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap">
+                                                            {baixo ? (
+                                                                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded border border-[#C85558]/40 bg-[rgba(200,85,88,0.1)] text-[#C85558]">
+                                                                    <AlertTriangle className="w-3 h-3" /> {saldo <= 0 ? 'Zerado' : 'Repor'}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded border border-[#4A9D74]/30 bg-[rgba(74,157,116,0.08)] text-[#4A9D74]">
+                                                                    <CheckCircle2 className="w-3 h-3" /> OK
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap">
+                                                            <div className={`font-mono font-semibold tabular-nums ${baixo ? 'text-[#C85558]' : 'text-[#E7E9ED]'}`}>
+                                                                {formatarQtdEstoque(saldo, un)} {un}
+                                                            </div>
+                                                            {min > 0 && (
+                                                                <div className="text-[11px] font-mono text-[#7B808F]">
+                                                                    Mín. {formatarQtdEstoque(min, un)} {un}
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap">
+                                                            <div className="font-mono text-xs text-[#E7E9ED]">
+                                                                {giro.saidas30dQtd > 0 ? `${formatarQtdEstoque(giro.saidas30dQtd, un)} ${un}/mês` : <span className="text-[#565B68]">—</span>}
+                                                            </div>
+                                                            {giro.diasAutonomia != null && (
+                                                                <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
+                                                                    giro.diasAutonomia <= 7
+                                                                        ? 'bg-[rgba(201,154,74,0.14)] text-[#C99A4A] border border-[#C99A4A]/35'
+                                                                        : 'bg-[#111318] text-[#4A9D74] border border-[#262A33]'
+                                                                }`}>
+                                                                    Dura ~{giro.diasAutonomia}d
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                                                            {giro.diasDesdeUltimaCompra != null ? (
+                                                                <div>
+                                                                    <div className="font-mono text-[#E7E9ED]">+{formatarQtdEstoque(giro.ultimaCompraQtd, un)} {un}</div>
+                                                                    <div className="text-[11px] text-[#7B808F]">
+                                                                        {textoDiasAtras(giro.diasDesdeUltimaCompra)}
+                                                                        {giro.mediaDiasEntreCompras != null ? ` · ~${giro.mediaDiasEntreCompras}d` : ''}
+                                                                    </div>
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-[#565B68]">—</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                                                            <div className="inline-flex items-center gap-1">
+                                                                {isAdmin && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setMovModal({ item, tipo: 'entrada' })}
+                                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#4A9D74]/40 bg-[rgba(74,157,116,0.08)] hover:bg-[rgba(74,157,116,0.16)] text-[#4A9D74] text-xs font-semibold cursor-pointer transition-colors"
+                                                                        title="Dar entrada (compra/reposição)"
+                                                                    >
+                                                                        <ArrowDownToLine className="w-3.5 h-3.5" />
+                                                                        <span>Entrada</span>
+                                                                    </button>
+                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={saldo <= 0}
+                                                                    onClick={() => setMovModal({ item, tipo: 'saida' })}
+                                                                    className="p-1.5 text-[#7B808F] hover:text-[#E7E9ED] hover:bg-[#1F232B] disabled:opacity-40 rounded-[6px] cursor-pointer disabled:cursor-not-allowed transition-colors"
+                                                                    title="Registrar saída (consumo/troca)"
+                                                                >
+                                                                    <ArrowUpFromLine className="w-3.5 h-3.5" />
+                                                                </button>
+                                                                {isAdmin && (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setEditSkuItem(item)}
+                                                                            className="p-1.5 text-[#7B808F] hover:text-[#D97D3D] hover:bg-[#1F232B] rounded-[6px] cursor-pointer transition-colors"
+                                                                            title="Editar ferramenta"
+                                                                        >
+                                                                            <Pencil className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setDeleteSkuItem(item)}
+                                                                            className="p-1.5 text-[#7B808F] hover:text-[#C85558] hover:bg-[#1F232B] rounded-[6px] cursor-pointer transition-colors"
+                                                                            title="Remover ferramenta"
+                                                                        >
+                                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
                         )}
                     </section>
 
