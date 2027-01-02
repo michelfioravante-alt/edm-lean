@@ -153,6 +153,34 @@ export const useAuthStore = create((set, get) => ({
         set({ setorPadrao: setor });
     },
 
+    updateUserName: async (novoNome) => {
+        const limpo = String(novoNome || '').trim();
+        if (!limpo) throw new Error('Informe seu nome.');
+        const authUser = get().user;
+        if (!authUser?.id) throw new Error('Usuário não autenticado.');
+
+        const { error } = await supabase
+            .from('perfis')
+            .update({ nome: limpo })
+            .eq('id', authUser.id);
+        if (error) throw error;
+
+        const st = get();
+        salvarPerfilCache({
+            userId: authUser.id,
+            userName: limpo,
+            role: st.role,
+            setorPadrao: st.setorPadrao,
+            empresaId: st.empresaId,
+            nomeEmpresa: st.nomeEmpresa,
+            codigoConvite: st.codigoConvite,
+            plano: st.plano,
+            dataCriacao: st.dataCriacao,
+        });
+        set({ userName: limpo });
+        return limpo;
+    },
+
     login: async (email, password) => {
         try {
             const throttle = checarThrottleAuth('login');

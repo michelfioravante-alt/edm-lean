@@ -116,20 +116,19 @@ export default function Dashboard() {
     return (
         <ErrorBoundary>
             <div className="min-h-full flex flex-col gap-6 w-full pb-8">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 bg-[#181B22] p-4 sm:p-5 rounded-[10px] border border-[#262A33]">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2.5 bg-[rgba(217,125,61,0.1)] rounded-[8px] border border-[#D97D3D]/20 text-[#D97D3D] shrink-0">
-                            <LayoutDashboard className="w-5 h-5" />
-                        </div>
-                        <div>
-                            <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">
-                                {isProgrammerLocked ? 'Indicadores do setor' : 'Indicadores'}
-                            </h2>
-                            <p className="text-[#565B68] mt-0.5 text-xs max-w-xl">
-                                Concluídas direto do banco no período e turno escolhidos. Passe o mouse sobre cada KPI para ver a fórmula.
-                                {carregandoPeriodo ? ' Atualizando período…' : ''}
-                            </p>
-                        </div>
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-[#262A33] pb-3.5">
+                    <div className="relative pl-3.5">
+                        <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-0 top-0.5 bottom-0.5 w-1 rounded-full bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/65 to-transparent"
+                        />
+                        <h1 className="font-['Space_Grotesk'] text-[22px] sm:text-2xl font-bold tracking-tight text-[#E7E9ED] leading-tight">
+                            {isProgrammerLocked ? 'Indicadores do setor' : 'Indicadores'}
+                        </h1>
+                        <p className="text-[#7B808F] mt-1 text-xs max-w-xl">
+                            Concluídas direto do banco no período e turno escolhidos. Passe o mouse sobre cada KPI para ver a fórmula.
+                            {carregandoPeriodo ? ' Atualizando período…' : ''}
+                        </p>
                     </div>
 
                     <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">

@@ -724,7 +724,7 @@ export default function Moldes({ onNavigate }) {
             {/* ==================== VISÃO 2: DETALHE DO MOLDE EM LARGURA TOTAL ==================== */}
             {detalhe ? (
                 <>
-                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3.5">
                         <div className="min-w-0">
                             <button
                                 type="button"
@@ -733,10 +733,15 @@ export default function Moldes({ onNavigate }) {
                             >
                                 <ChevronLeft className="w-3.5 h-3.5" /> Voltar para Moldes
                             </button>
-                            <div className="flex flex-wrap items-center gap-2.5">
-                                <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">
-                                    {detalhe.codigo}
-                                </h1>
+                            <div className="relative pl-3.5">
+                                <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute left-0 top-0.5 bottom-0.5 w-1 rounded-full bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/65 to-transparent"
+                                />
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <h1 className="font-['Space_Grotesk'] text-[22px] sm:text-2xl font-bold tracking-tight text-[#E7E9ED] leading-tight">
+                                        {detalhe.codigo}
+                                    </h1>
                                 <span className={`font-mono text-[11px] font-semibold px-2 py-0.5 rounded border ${
                                     detalhe.entregue
                                         ? 'border-[#4A9D74]/40 bg-[#4A9D74]/12 text-[#4A9D74]'
@@ -769,6 +774,7 @@ export default function Moldes({ onNavigate }) {
                                 )}
                                 {isAdmin && Number(detalhe.valorOrcado) > 0 ? ` · Orçado: ${formatarMoedaBRL(detalhe.valorOrcado)}` : ''}
                             </p>
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0 self-start lg:self-end">
@@ -1057,9 +1063,13 @@ export default function Moldes({ onNavigate }) {
                 /* ==================== VISÃO 1: LISTA PRINCIPAL DE MOLDES ==================== */
                 <>
                     {/* Cabeçalho enxuto no mesmo padrão de Ordens de Serviço */}
-                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
-                        <div>
-                            <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Moldes</h1>
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3.5">
+                        <div className="relative pl-3.5">
+                            <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-0 top-0.5 bottom-0.5 w-1 rounded-full bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/65 to-transparent"
+                            />
+                            <h1 className="font-['Space_Grotesk'] text-[22px] sm:text-2xl font-bold tracking-tight text-[#E7E9ED] leading-tight">Moldes</h1>
                             <p className="text-xs text-[#7B808F] mt-1">
                                 {contagens.ativos} ativo{contagens.ativos !== 1 ? 's' : ''} · {contagens.entregues} entregue{contagens.entregues !== 1 ? 's' : ''} — clique no molde para gerenciar suas peças.
                             </p>

@@ -6,7 +6,7 @@ import Modal from '../components/common/Modal';
 import ConfirmActionModal from '../components/common/ConfirmActionModal';
 import { 
     Plus, Trash2, Settings2, Zap, ShieldCheck, Users, Monitor, 
-    DollarSign, Copy, Wrench, Clock, RefreshCw, Cpu, Layers, Sparkles, Database, Pencil, Moon,
+    DollarSign, Copy, Wrench, Clock, RefreshCw, Cpu, Layers, Sparkles, Database, Pencil, Moon, UserCheck, Save,
 } from 'lucide-react';
 import { demoSeedService } from '../services/demoSeedService';
 import { TIPOS_SERVICO_EXTERNO, listaEtapasRoteiro, rotuloTipoServicoExterno, slugEtapaPersonalizada } from '../constants/osWorkflow';
@@ -26,7 +26,27 @@ export default function ConfigSettings({ onNavigate }) {
         fornecedores, addFornecedor, removeFornecedor, fetchFornecedores,
     } = useAppStore();
 
-    const { user, codigoConvite } = useAuthStore();
+    const { user, userName, updateUserName, codigoConvite } = useAuthStore();
+    const [meuNomeLocal, setMeuNomeLocal] = useState(userName || '');
+    const [salvandoMeuNome, setSalvandoMeuNome] = useState(false);
+
+    useEffect(() => {
+        setMeuNomeLocal(userName || '');
+    }, [userName]);
+
+    const handleSalvarMeuNome = async (e) => {
+        e.preventDefault();
+        if (!meuNomeLocal.trim() || salvandoMeuNome) return;
+        setSalvandoMeuNome(true);
+        try {
+            await updateUserName(meuNomeLocal.trim());
+            showToast('Seu nome foi atualizado!');
+        } catch (err) {
+            showToast(`Erro ao salvar nome: ${err?.message || 'tente novamente'}`);
+        } finally {
+            setSalvandoMeuNome(false);
+        }
+    };
 
     const [activeTab, setActiveTab] = useState('geral'); // 'geral' | 'recursos' | 'equipe' | 'automacao'
 
@@ -505,13 +525,16 @@ export default function ConfigSettings({ onNavigate }) {
     return (
         <div className="max-w-6xl mx-auto space-y-4 pb-10">
             {/* Header da Página — padrão unificado com botão contextual */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
-                <div>
-                    <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED] flex items-center gap-2">
-                        <Settings2 className="w-4 h-4 text-kanban-amber" />
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3.5">
+                <div className="relative pl-3.5">
+                    <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-0 top-0.5 bottom-0.5 w-1 rounded-full bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/65 to-transparent"
+                    />
+                    <h1 className="font-['Space_Grotesk'] text-[22px] sm:text-2xl font-bold tracking-tight text-[#E7E9ED] leading-tight">
                         Configurações da fábrica
-                    </h2>
-                    <p className="text-[#7B808F] mt-0.5 text-xs">
+                    </h1>
+                    <p className="text-[#7B808F] mt-1 text-xs">
                         Turnos, etapas do roteiro, máquinas, equipe e rotinas de manutenção.
                     </p>
                 </div>
@@ -1115,6 +1138,42 @@ export default function ConfigSettings({ onNavigate }) {
             {/* ========== ABA 3: EQUIPE & ACESSOS ========== */}
             {activeTab === 'equipe' && (
                 <div className="space-y-4 animate-modal-in">
+                    {/* Seu perfil / Nome de exibição */}
+                    <div className={cardClasses}>
+                        <div className={headerClasses}>
+                            <div className="flex items-center gap-2">
+                                <UserCheck className="text-kanban-amber w-4 h-4" />
+                                <div>
+                                    <h3 className="text-[13px] font-semibold text-[#E7E9ED]">Seu perfil</h3>
+                                    <p className="text-[11px] text-[#7B808F]">Como você aparece na saudação da tela inicial e nos registros de movimentação</p>
+                                </div>
+                            </div>
+                        </div>
+                        <form onSubmit={handleSalvarMeuNome} className="p-4 flex flex-col sm:flex-row sm:items-end gap-3">
+                            <div className="flex-1 max-w-sm">
+                                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#7B808F] mb-1">
+                                    Seu nome
+                                </label>
+                                <input
+                                    type="text"
+                                    value={meuNomeLocal}
+                                    onChange={(e) => setMeuNomeLocal(e.target.value)}
+                                    placeholder="Ex: Michel"
+                                    className="w-full px-3 py-2 border border-[#262A33] bg-[#111318] rounded-[7px] text-[#E7E9ED] text-[13px] placeholder-[#565B68] focus:outline-none focus:border-[#D97D3D]"
+                                    required
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={salvandoMeuNome || !meuNomeLocal.trim() || meuNomeLocal.trim() === (userName || '').trim()}
+                                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed self-start sm:self-auto"
+                            >
+                                <Save className="w-3.5 h-3.5" />
+                                {salvandoMeuNome ? 'Salvando...' : 'Salvar nome'}
+                            </button>
+                        </form>
+                    </div>
+
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                         {/* Operadores do Chão de Fábrica */}
                         <div className={cardClasses}>

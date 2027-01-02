@@ -626,7 +626,6 @@ export default function Board({ onNavigate }) {
     return (
         <ErrorBoundary>
             <div className="h-full flex flex-col relative">
-                <div className="flex flex-col space-y-4 kanban-col-animate">
                 {transitionError && (
                     <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] bg-[#C85558] text-white px-4 py-2.5 rounded-[7px] shadow-2xl text-xs font-semibold animate-in fade-in duration-200 max-w-[90vw] border border-[#C85558]">
                         {transitionError}
@@ -642,11 +641,17 @@ export default function Board({ onNavigate }) {
                     <Plus className="w-6 h-6 stroke-[2.5]" />
                 </button>
 
+                <div className="flex flex-col gap-4 kanban-col-animate">
+
                 {/* 1. CABEÇALHO PADRÃO */}
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
-                    <div>
-                        <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Kanban de Produção</h1>
-                        <p className="text-xs text-[#7B808F] mt-0.5">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3.5">
+                    <div className="relative pl-3.5">
+                        <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-0 top-0.5 bottom-0.5 w-1 rounded-full bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/65 to-transparent"
+                        />
+                        <h1 className="font-['Space_Grotesk'] text-[22px] sm:text-2xl font-bold tracking-tight text-[#E7E9ED] leading-tight">Kanban de Produção</h1>
+                        <p className="text-xs text-[#7B808F] mt-1">
                             Acompanhamento em tempo real · {sectorLabelShort}
                         </p>
                     </div>

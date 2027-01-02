@@ -448,10 +448,14 @@ export default function Clientes() {
         <div className="min-h-full flex flex-col gap-5 w-full pb-8 font-sans">
 
             {/* Header no mesmo padrão de Ordens de Serviço */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
-                <div>
-                    <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Clientes &amp; Fornecedores</h2>
-                    <p className="text-[#7B808F] text-xs mt-0.5">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3.5">
+                <div className="relative pl-3.5">
+                    <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-0 top-0.5 bottom-0.5 w-1 rounded-full bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/65 to-transparent"
+                    />
+                    <h1 className="font-['Space_Grotesk'] text-[22px] sm:text-2xl font-bold tracking-tight text-[#E7E9ED] leading-tight">Clientes &amp; Fornecedores</h1>
+                    <p className="text-[#7B808F] text-xs mt-1">
                         {clientes.length} cliente{clientes.length !== 1 ? 's' : ''} · {(fornecedores || []).length} fornecedor{(fornecedores || []).length !== 1 ? 'es' : ''} externo{(fornecedores || []).length !== 1 ? 's' : ''}
                     </p>
                 </div>

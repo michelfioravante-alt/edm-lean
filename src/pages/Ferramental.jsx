@@ -690,10 +690,14 @@ export default function Ferramental() {
     return (
         <div className="w-full flex flex-col gap-5 pb-10">
             {/* Header no mesmo padrão de Ordens de Serviço e Clientes */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
-                <div>
-                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Ferramental</h1>
-                    <p className="text-[#7B808F] text-xs mt-0.5">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3.5">
+                <div className="relative pl-3.5">
+                    <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-0 top-0.5 bottom-0.5 w-1 rounded-full bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/65 to-transparent"
+                    />
+                    <h1 className="font-['Space_Grotesk'] text-[22px] sm:text-2xl font-bold tracking-tight text-[#E7E9ED] leading-tight">Ferramental</h1>
+                    <p className="text-[#7B808F] text-xs mt-1">
                         {stats.total} em controle de vida útil · {skusFerramental.length} {skusFerramental.length === 1 ? 'item' : 'itens'} no estoque de ferramentas
                     </p>
                 </div>

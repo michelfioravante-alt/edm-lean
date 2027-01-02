@@ -1,27 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     AlertTriangle, ArrowRight, Bell, CheckCircle2, Clock,
-    CircleHelp, Cpu, Moon, Package, PauseCircle, Plus, Wrench,
+    CircleHelp, Cpu, Moon, Package, PauseCircle, Plus, Sun, Sunset, Truck, Wrench,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
 import NovaOSForm from '../components/kanban/NovaOSForm';
-import { kanbanEmFila, kanbanPrecisaProgramar, labelSetor } from '../constants/osWorkflow';
+import { diasEntre, kanbanEmFila, kanbanPrecisaProgramar, labelSetor } from '../constants/osWorkflow';
 import { formatarMoedaBRL } from '../utils/formatters';
 import { formatarDuracaoCurta, montarFiltrosSetorHome, montarHomeGerente, montarMaquinasAoVivo } from '../utils/homeGerente';
 
-const TONE_CLS = {
-    danger: 'border-[#C85558]/40 bg-[rgba(200,85,88,0.08)]',
-    warn: 'border-[#C99A4A]/40 bg-[rgba(201,154,74,0.08)]',
-    info: 'border-[#4A8EEF]/35 bg-[rgba(74,142,239,0.08)]',
-    ok: 'border-[#262A33] bg-[#181B22]',
-    neutral: 'border-[#262A33] bg-[#181B22]',
-};
-
 const VALUE_CLS = {
     danger: 'text-[#C85558]',
-    warn: 'text-[#C99A4A]',
+    warn: 'text-[#D97D3D]',
     info: 'text-[#6AA6F0]',
-    ok: 'text-[#E7E9ED]',
+    ok: 'text-[#4A9D74]',
     neutral: 'text-[#E7E9ED]',
 };
 
@@ -31,6 +24,23 @@ const MAQ_ESTADO_CLS = {
     pausada: { dot: 'bg-[#C85558]', badge: 'text-[#C85558] border-[#C85558]/40 bg-[#C85558]/10' },
     livre: { dot: 'bg-[#565B68]', badge: 'text-[#7B808F] border-[#262A33] bg-[#111318]' },
 };
+
+function saudacaoAtual() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 12) return { texto: 'Bom dia', Icon: Sun };
+    if (h >= 12 && h < 18) return { texto: 'Boa tarde', Icon: Sunset };
+    return { texto: 'Boa noite', Icon: Moon };
+}
+
+function primeiroNome(userName, email) {
+    const raw = String(userName || '').trim();
+    if (raw) return raw.split(/\s+/)[0];
+    if (email) {
+        const prefix = String(email).split('@')[0].split(/[._-]/)[0];
+        if (prefix) return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+    }
+    return '';
+}
 
 function gargaloCurto(row) {
     if (row.tudoPronto) return 'Conjunto pronto';
@@ -48,69 +58,6 @@ function motivoTrava(row) {
     return null;
 }
 
-function QueueCard({ titulo, vazio, itens, modo = 'prazo', onOpen, onVerTodas }) {
-    return (
-        <div className="border border-[#262A33] rounded-[10px] bg-[#181B22] flex flex-col min-h-[220px]">
-            <div className="px-3.5 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">{titulo}</h3>
-                <button type="button" onClick={onVerTodas} className="text-[10px] text-[#D97D3D] font-semibold cursor-pointer hover:underline">
-                    Ver todas
-                </button>
-            </div>
-            {itens.length === 0 ? (
-                <p className="p-4 text-sm text-[#7B808F]">{vazio}</p>
-            ) : (
-                <ul className="divide-y divide-[#262A33]">
-                    {itens.map((row) => {
-                        const trava = motivoTrava(row);
-                        return (
-                            <li key={row.grupoId}>
-                                <button
-                                    type="button"
-                                    onClick={() => onOpen(row)}
-                                    className="w-full text-left px-3.5 py-2.5 hover:bg-[#1F232B] cursor-pointer"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <span className="text-sm text-[#E7E9ED] font-medium truncate">{row.titulo || 'S/N'}</span>
-                                        <div className="shrink-0 flex items-center gap-1.5">
-                                            {modo === 'prazo' && trava ? (
-                                                <span className={`text-[9px] uppercase font-semibold px-1.5 py-0.5 rounded border ${trava.cls}`}>
-                                                    {trava.label}
-                                                </span>
-                                            ) : null}
-                                            {modo === 'prazo' && (
-                                                row.atrasada ? (
-                                                    <span className="text-[9px] uppercase font-mono font-semibold text-[#C85558]">
-                                                        {row.diasAtraso > 0 ? `+${row.diasAtraso}d` : 'Atraso'}
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-[9px] uppercase font-semibold text-[#C99A4A]">Hoje</span>
-                                                )
-                                            )}
-                                            {modo === 'travadas' && trava ? (
-                                                <span className={`text-[9px] uppercase font-semibold px-1.5 py-0.5 rounded border ${trava.cls}`}>
-                                                    {trava.label}
-                                                </span>
-                                            ) : null}
-                                            {modo === 'prontas' ? (
-                                                <span className={`text-[9px] uppercase font-semibold ${row.tudoPronto ? 'text-[#4A9D74]' : 'text-[#6AA6F0]'}`}>
-                                                    {row.tudoPronto ? 'Completo' : 'Parcial'}
-                                                </span>
-                                            ) : null}
-                                        </div>
-                                    </div>
-                                    <p className="text-[11px] text-[#7B808F] truncate mt-0.5">{row.cliente || '—'}</p>
-                                    <p className="text-[11px] text-[#9DA2AE] truncate mt-0.5">{gargaloCurto(row)}</p>
-                                </button>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
-        </div>
-    );
-}
-
 export default function HomeGerente({ onNavigate }) {
     const kanban = useAppStore((s) => s.kanban);
     const estoque = useAppStore((s) => s.estoque);
@@ -123,8 +70,13 @@ export default function HomeGerente({ onNavigate }) {
     const setMoldeDeepLinkCodigo = useAppStore((s) => s.setMoldeDeepLinkCodigo);
     const setOsDeepLinkId = useAppStore((s) => s.setOsDeepLinkId);
     const setProgramarOsDeepLinkId = useAppStore((s) => s.setProgramarOsDeepLinkId);
+
+    const userName = useAuthStore((s) => s.userName);
+    const userEmail = useAuthStore((s) => s.user?.email);
+
     const [novaOs, setNovaOs] = useState(false);
     const [setorFiltro, setSetorFiltro] = useState('TODOS');
+    const [abaAtencao, setAbaAtencao] = useState('alertas'); // 'alertas' | 'atrasos' | 'entregas'
     const [legendaAbertaId, setLegendaAbertaId] = useState(null);
     const [agoraMs, setAgoraMs] = useState(() => Date.now());
 
@@ -152,6 +104,12 @@ export default function HomeGerente({ onNavigate }) {
     const maquinasAoVivo = useMemo(
         () => montarMaquinasAoVivo(maquinas, kanban, setorFiltro, agoraMs),
         [maquinas, kanban, setorFiltro, agoraMs],
+    );
+
+    // Oculta card de "R$ no chão" quando a empresa opera só em horas (valor = 0)
+    const kpisVisiveis = useMemo(
+        () => (painel.kpis || []).filter((k) => !(k.money && (!k.value || Number(k.value) <= 0))),
+        [painel.kpis],
     );
 
     const setorParaCarteira = setorFiltro !== 'TODOS' ? setorFiltro : null;
@@ -193,7 +151,6 @@ export default function HomeGerente({ onNavigate }) {
             if (setorFiltro !== 'TODOS') {
                 setActiveSector(setorFiltro);
             } else {
-                // Escolhe automaticamente o primeiro setor que realmente tem máquina operando agora
                 const ativa = (kanban.emCorte || []).find((o) => o.setor && o.setor !== 'EXTERNO')
                     || (kanban.setup || []).find((o) => o.setor && o.setor !== 'EXTERNO');
                 if (ativa?.setor) setActiveSector(ativa.setor);
@@ -243,62 +200,87 @@ export default function HomeGerente({ onNavigate }) {
         openBoard(aviso.os);
     };
 
+    const { texto: saudacao, Icon: SaudacaoIcon } = saudacaoAtual();
+    const nome = primeiroNome(userName, userEmail);
     const hojeRaw = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     const hoje = hojeRaw.charAt(0).toUpperCase() + hojeRaw.slice(1);
 
+    const maquinasOcupadas = maquinasAoVivo.filter((m) => m.estado !== 'livre').length;
+    const totalAtrasosETravadas = (painel.filas.prazo?.length || 0) + (painel.filas.travadas?.length || 0);
+    const totalEntregas = painel.filas.prontas?.length || 0;
+
+    // Peças externas ao vivo (quando filtro = EXTERNO)
+    const { externasNoTerceiro, externasAEnviar } = useMemo(() => {
+        const noTerceiro = [...(kanban?.emCorte || []), ...(kanban?.afericao || [])]
+            .filter((o) => o.setor === 'EXTERNO' && !kanbanEmFila(o));
+        const aEnviar = [...(kanban?.aFazer || []), ...(kanban?.setup || [])]
+            .filter((o) => o.setor === 'EXTERNO' && !kanbanEmFila(o));
+        return { externasNoTerceiro: noTerceiro, externasAEnviar: aEnviar };
+    }, [kanban]);
+    const isExternoView = setorFiltro === 'EXTERNO';
+
     return (
-        <div className="flex flex-col gap-4 pb-4">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#262A33] pb-3">
-                <div>
-                    <h1 className="font-['Space_Grotesk'] text-lg font-semibold text-[#E7E9ED]">Início</h1>
-                    <p className="text-xs text-[#7B808F] mt-0.5">{hoje} · o que precisa da sua atenção agora</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                    <button
-                        type="button"
-                        onClick={() => setNovaOs(true)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-xs font-semibold cursor-pointer transition-colors"
-                    >
-                        <Plus className="w-4 h-4" /> Nova O.S.
-                    </button>
+        <div className="flex flex-col gap-4 pb-6">
+            {/* 1. Banner de boas-vindas executivo */}
+            <div className="relative overflow-hidden rounded-[12px] border border-[#262A33] bg-[#181B22] px-7 py-8 sm:px-8 sm:py-9">
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-10 -top-14 h-64 w-[420px] rounded-full bg-[#D97D3D]/16 blur-3xl"
+                />
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-[#D97D3D] via-[#D97D3D]/60 to-transparent"
+                />
+                <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D97D3D]">
+                            <SaudacaoIcon className="w-4 h-4" />
+                            <span>{hoje}</span>
+                        </div>
+                        <h1 className="font-['Space_Grotesk'] text-3xl sm:text-[32px] font-bold tracking-tight text-[#E7E9ED] mt-1.5 leading-tight">
+                            {saudacao}{nome ? `, ${nome}` : ''}
+                        </h1>
+                        <p className="text-sm text-[#7B808F] mt-2">
+                            {isExternoView
+                                ? `${externasNoTerceiro.length} peça${externasNoTerceiro.length !== 1 ? 's' : ''} no terceiro · ${externasAEnviar.length} aguardando envio`
+                                : maquinasAoVivo.length > 0
+                                    ? `${maquinasOcupadas} de ${maquinasAoVivo.length} máquinas operando agora`
+                                    : 'Painel operacional da fábrica'}
+                            {painel.avisos.length > 0
+                                ? ` · ${painel.avisos.length} aviso${painel.avisos.length > 1 ? 's' : ''} precisando de atenção`
+                                : ' · chão sob controle'}
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <button
+                            type="button"
+                            onClick={() => setNovaOs(true)}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[8px] bg-[#D97D3D] hover:bg-[#c46d32] text-[#111318] text-[13px] font-semibold cursor-pointer transition-colors shadow-sm"
+                        >
+                            <Plus className="w-4 h-4" /> Nova O.S.
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Filtro por setor (padrão segmentado) */}
-            {filtrosSetor.length > 2 && (
-                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
-                    {filtrosSetor.map((s) => {
-                        const ativo = setorFiltro === s.id;
-                        return (
-                            <button
-                                key={s.id}
-                                type="button"
-                                onClick={() => setSetorFiltro(s.id)}
-                                className={`inline-flex items-center px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
-                                    ativo
-                                        ? 'bg-[#D97D3D] text-[#111318]'
-                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
-                                }`}
-                            >
-                                {s.label}
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-
-            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
-                {painel.kpis.map((kpi) => {
+            {/* 2. KPIs sóbrios (cor semântica só no número, sem carnaval de fundos) */}
+            <div className={`grid grid-cols-2 sm:grid-cols-3 ${kpisVisiveis.length >= 5 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'} gap-2.5`}>
+                {kpisVisiveis.map((kpi) => {
                     const legendaAberta = legendaAbertaId === kpi.id;
+                    const temDestaque = Number(kpi.value) > 0;
+                    const corValor = temDestaque ? (VALUE_CLS[kpi.tone] || VALUE_CLS.neutral) : 'text-[#E7E9ED]';
                     return (
                         <button
                             key={kpi.id}
                             type="button"
                             onClick={() => clicarKpi(kpi)}
-                            className={`text-left rounded-[10px] border px-3 py-3 cursor-pointer hover:border-[#333844] transition-colors ${TONE_CLS[kpi.tone] || TONE_CLS.neutral}`}
+                            className="text-left rounded-[10px] border border-[#262A33] bg-[#181B22] hover:border-[#333844] px-3.5 py-3 cursor-pointer transition-colors"
                         >
                             <div className="flex items-start justify-between gap-1.5">
-                                <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold leading-snug">{kpi.label}</div>
+                                <div className="text-[10px] uppercase tracking-wider text-[#7B808F] font-semibold leading-snug">
+                                    {kpi.label}
+                                </div>
                                 {kpi.legend ? (
                                     <span
                                         role="button"
@@ -332,175 +314,418 @@ export default function HomeGerente({ onNavigate }) {
                                     </span>
                                 ) : null}
                             </div>
-                            <div className={`mt-1.5 text-xl font-semibold font-mono ${VALUE_CLS[kpi.tone] || VALUE_CLS.neutral}`}>
+                            <div className={`mt-1 text-xl font-semibold font-mono ${corValor}`}>
                                 {kpi.money ? formatarMoedaBRL(kpi.value) : kpi.value}
                             </div>
-                            <div className="text-[10px] text-[#565B68] mt-1 leading-snug">{kpi.hint}</div>
+                            <div className="text-[10.5px] text-[#565B68] mt-0.5 leading-snug">{kpi.hint}</div>
                         </button>
                     );
                 })}
             </div>
 
-            {/* VISÃO MÁQUINAS AO VIVO */}
-            {maquinasAoVivo.length > 0 && (
-                <div className="border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
-                    <div className="px-3.5 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2">
+            {/* 3. Filtro de setor (padrão segmentado abaixo dos KPIs) */}
+            {filtrosSetor.length > 2 && (
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#111318] border border-[#262A33] rounded-[8px] self-start">
+                    {filtrosSetor.map((s) => {
+                        const ativo = setorFiltro === s.id;
+                        return (
+                            <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => setSetorFiltro(s.id)}
+                                className={`inline-flex items-center px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                                    ativo
+                                        ? 'bg-[#D97D3D] text-[#111318]'
+                                        : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                }`}
+                            >
+                                {s.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
+            {/* 4. Corpo principal em 2 colunas equilibradas: Máquinas ao vivo (esq) + Atenção & Pendências (dir) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+                {/* Coluna Esquerda: Máquinas ao vivo (ou Serviços Externos quando filtro = Externo) */}
+                {isExternoView ? (
+                    <section className="xl:col-span-7 border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
+                        <div className="px-4 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <Truck className="w-3.5 h-3.5 text-[#D97D3D]" />
+                                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">Peças em serviço externo</h2>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => openSetorKanban('EXTERNO')}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
+                            >
+                                Abrir Kanban Externo <ArrowRight className="w-3 h-3" />
+                            </button>
+                        </div>
+
+                        {externasNoTerceiro.length === 0 && externasAEnviar.length === 0 ? (
+                            <div className="p-8 text-center text-xs text-[#565B68]">
+                                Nenhuma peça aguardando envio ou no terceiro no momento.
+                            </div>
+                        ) : (
+                            <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {externasNoTerceiro.map((os) => {
+                                    const diasFora = os.enviado_em ? Math.max(0, Math.round(diasEntre(os.enviado_em, null) || 0)) : null;
+                                    return (
+                                        <button
+                                            key={os.id}
+                                            type="button"
+                                            onClick={() => openBoard(os)}
+                                            className="text-left p-3 rounded-[8px] border border-[#262A33] bg-[#111318] hover:border-[#D97D3D]/50 transition-colors cursor-pointer flex flex-col gap-1.5"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-[13px] font-semibold text-[#E7E9ED] truncate flex items-center gap-1.5">
+                                                    <span className="w-2 h-2 rounded-full shrink-0 bg-[#D97D3D]" />
+                                                    {os.fornecedor_nome || 'Fornecedor externo'}
+                                                </span>
+                                                <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border border-[#C99A4A]/40 bg-[#C99A4A]/10 text-[#C99A4A] shrink-0">
+                                                    No terceiro
+                                                </span>
+                                            </div>
+                                            <p className="text-xs text-[#9DA2AE] truncate">
+                                                <strong className="text-[#E7E9ED]">{os.codigo_peca || 'O.S.'}</strong>
+                                                {os.cliente ? ` · ${os.cliente}` : ''}
+                                            </p>
+                                            <div className="flex items-center justify-between text-[11px] font-mono text-[#7B808F]">
+                                                <span>{os.codigo_molde || 'Peça avulsa'}</span>
+                                                {diasFora != null && (
+                                                    <span className="text-[#D97D3D] font-semibold">
+                                                        {diasFora === 0 ? 'saiu hoje' : `há ${diasFora}d fora`}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+
+                                {externasAEnviar.map((os) => (
+                                    <button
+                                        key={os.id}
+                                        type="button"
+                                        onClick={() => openBoard(os)}
+                                        className="text-left p-3 rounded-[8px] border border-[#262A33] bg-[#111318] hover:border-[#D97D3D]/50 transition-colors cursor-pointer flex flex-col gap-1.5"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[13px] font-semibold text-[#E7E9ED] truncate flex items-center gap-1.5">
+                                                <span className="w-2 h-2 rounded-full shrink-0 bg-[#565B68]" />
+                                                {os.fornecedor_nome || 'A definir fornecedor'}
+                                            </span>
+                                            <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border border-[#262A33] bg-[#181B22] text-[#9DA2AE] shrink-0">
+                                                A enviar
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-[#9DA2AE] truncate">
+                                            <strong className="text-[#E7E9ED]">{os.codigo_peca || 'O.S.'}</strong>
+                                            {os.cliente ? ` · ${os.cliente}` : ''}
+                                        </p>
+                                        <p className="text-[11px] text-[#565B68]">
+                                            {os.codigo_molde ? `Molde ${os.codigo_molde} · ` : ''}Pronta para despacho
+                                        </p>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </section>
+                ) : (
+                <section className="xl:col-span-7 border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-[#262A33] flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <Cpu className="w-3.5 h-3.5 text-[#4A9D74]" />
                             <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">Máquinas ao vivo</h2>
                         </div>
-                        <span className="text-[10px] font-mono text-[#565B68]">
-                            {maquinasAoVivo.filter((m) => m.estado !== 'livre').length}/{maquinasAoVivo.length} ocupadas
+                        <span className="text-[11px] font-mono text-[#7B808F]">
+                            {maquinasOcupadas}/{maquinasAoVivo.length} ocupadas
                         </span>
                     </div>
-                    <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        {maquinasAoVivo.map((m) => {
-                            const st = MAQ_ESTADO_CLS[m.estado] || MAQ_ESTADO_CLS.livre;
-                            const mostrarTempo = m.os && (m.horasDecorridas > 0 || m.horasEstimadas > 0);
-                            return (
-                                <button
-                                    key={m.id}
-                                    type="button"
-                                    onClick={() => (m.os ? openBoard(m.os) : openSetorKanban(m.setor))}
-                                    className="text-left p-2.5 rounded-lg border border-[#262A33] bg-[#111318] hover:border-[#333844] transition-colors cursor-pointer flex flex-col gap-1.5"
-                                >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-semibold text-[#E7E9ED] truncate flex items-center gap-1.5">
-                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${st.dot}`} />
-                                            {m.nome}
+
+                    {maquinasAoVivo.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-[#565B68]">
+                            Nenhuma máquina cadastrada neste setor.
+                        </div>
+                    ) : (
+                        <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {maquinasAoVivo.map((m) => {
+                                const st = MAQ_ESTADO_CLS[m.estado] || MAQ_ESTADO_CLS.livre;
+                                const mostrarTempo = m.os && (m.horasDecorridas > 0 || m.horasEstimadas > 0);
+                                return (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => (m.os ? openBoard(m.os) : openSetorKanban(m.setor))}
+                                        className="text-left p-3 rounded-[8px] border border-[#262A33] bg-[#111318] hover:border-[#D97D3D]/50 transition-colors cursor-pointer flex flex-col gap-1.5"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[13px] font-semibold text-[#E7E9ED] truncate flex items-center gap-1.5">
+                                                <span className={`w-2 h-2 rounded-full shrink-0 ${st.dot}`} />
+                                                {m.nome}
+                                            </span>
+                                            <span className="text-[9.5px] font-mono uppercase text-[#565B68] shrink-0">
+                                                {labelSetor(m.setor)}
+                                            </span>
+                                        </div>
+
+                                        <span className={`self-start inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border truncate max-w-full ${st.badge}`}>
+                                            {m.os?.corte_noturno && m.estado === 'corte' && <Moon className="w-2.5 h-2.5 shrink-0" />}
+                                            {m.label}
                                         </span>
-                                        <span className="text-[9px] font-mono uppercase text-[#565B68] shrink-0">{labelSetor(m.setor)}</span>
-                                    </div>
-                                    <span className={`self-start inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border truncate max-w-full ${st.badge}`}>
-                                        {m.os?.corte_noturno && m.estado === 'corte' && <Moon className="w-2.5 h-2.5 shrink-0" />}
-                                        {m.label}
-                                    </span>
-                                    {m.os ? (
-                                        <>
-                                            <p className="text-[11px] text-[#9DA2AE] truncate">
-                                                <strong className="text-[#E7E9ED]">{m.os.codigo_peca || 'O.S.'}</strong>
-                                                {m.os.operador_atual ? ` · ${m.os.operador_atual}` : ''}
-                                            </p>
-                                            {(m.cliente || m.codigoMolde) && (
-                                                <p className="text-[10px] text-[#565B68] truncate -mt-1">
-                                                    {[m.cliente, m.codigoMolde].filter(Boolean).join(' · ')}
+
+                                        {m.os ? (
+                                            <>
+                                                <p className="text-xs text-[#9DA2AE] truncate">
+                                                    <strong className="text-[#E7E9ED]">{m.os.codigo_peca || 'O.S.'}</strong>
+                                                    {m.os.operador_atual ? ` · ${m.os.operador_atual}` : ''}
                                                 </p>
-                                            )}
-                                            {mostrarTempo && (
-                                                <div className="mt-0.5 space-y-1">
-                                                    <div className="flex items-center justify-between text-[10px] font-mono">
-                                                        <span className={m.estourouTempo ? 'text-[#C85558] font-semibold' : 'text-[#9DA2AE]'}>
-                                                            {formatarDuracaoCurta(m.horasDecorridas)}
-                                                            {m.horasEstimadas > 0 ? ` / ${formatarDuracaoCurta(m.horasEstimadas)}` : ' decorridos'}
-                                                        </span>
+                                                {(m.cliente || m.codigoMolde) && (
+                                                    <p className="text-[11px] text-[#565B68] truncate -mt-1">
+                                                        {[m.cliente, m.codigoMolde].filter(Boolean).join(' · ')}
+                                                    </p>
+                                                )}
+                                                {mostrarTempo && (
+                                                    <div className="mt-0.5 space-y-1">
+                                                        <div className="flex items-center justify-between text-[10.5px] font-mono">
+                                                            <span className={m.estourouTempo ? 'text-[#C85558] font-semibold' : 'text-[#9DA2AE]'}>
+                                                                {formatarDuracaoCurta(m.horasDecorridas)}
+                                                                {m.horasEstimadas > 0 ? ` / ${formatarDuracaoCurta(m.horasEstimadas)}` : ' decorridos'}
+                                                            </span>
+                                                            {m.progressoPct != null && (
+                                                                <span className={m.estourouTempo ? 'text-[#C85558] font-semibold' : 'text-[#565B68]'}>
+                                                                    {m.estourouTempo ? 'estourou' : `${m.progressoPct}%`}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         {m.progressoPct != null && (
-                                                            <span className={m.estourouTempo ? 'text-[#C85558] font-semibold' : 'text-[#565B68]'}>
-                                                                {m.estourouTempo ? 'estourou' : `${m.progressoPct}%`}
+                                                            <div className="h-1 bg-[#1F232B] rounded-full overflow-hidden">
+                                                                <div
+                                                                    className={`h-full rounded-full ${
+                                                                        m.estourouTempo
+                                                                            ? 'bg-[#C85558]'
+                                                                            : m.estado === 'pausada'
+                                                                                ? 'bg-[#C99A4A]'
+                                                                                : 'bg-[#4A9D74]'
+                                                                    }`}
+                                                                    style={{ width: `${m.progressoPct}%` }}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <p className="text-[11px] text-[#565B68]">Disponível para setup</p>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+                )}
+
+                {/* Coluna Direita: Painel unificado de Atenção & Pendências (3 abas limpas) */}
+                <section className="xl:col-span-5 border border-[#262A33] rounded-[10px] bg-[#181B22] overflow-hidden flex flex-col">
+                    <div className="px-3 py-2 border-b border-[#262A33] flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1 p-0.5 bg-[#111318] border border-[#262A33] rounded-[7px] w-full">
+                            {[
+                                { id: 'alertas', label: 'Alertas', count: painel.avisos.length },
+                                { id: 'atrasos', label: 'Atrasos', count: totalAtrasosETravadas },
+                                { id: 'entregas', label: 'Entregas', count: totalEntregas },
+                            ].map((tab) => {
+                                const ativo = abaAtencao === tab.id;
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setAbaAtencao(tab.id)}
+                                        className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[5px] text-xs font-semibold transition-colors cursor-pointer ${
+                                            ativo
+                                                ? 'bg-[#D97D3D] text-[#111318]'
+                                                : 'text-[#7B808F] hover:text-[#E7E9ED]'
+                                        }`}
+                                    >
+                                        <span>{tab.label}</span>
+                                        <span className={`font-mono text-[10px] px-1 rounded ${
+                                            ativo ? 'bg-black/15' : 'bg-[#181B22] text-[#565B68]'
+                                        }`}>
+                                            {tab.count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Aba: Alertas automáticos */}
+                    {abaAtencao === 'alertas' && (
+                        painel.avisos.length === 0 ? (
+                            <div className="p-8 flex flex-col items-center text-center gap-2">
+                                <CheckCircle2 className="w-8 h-8 text-[#4A9D74]" />
+                                <p className="text-sm text-[#E7E9ED] font-medium">Chão sob controle</p>
+                                <p className="text-xs text-[#7B808F]">Sem pausa longa, refugo, terceiro atrasado nem alerta de estoque ou ferramental.</p>
+                            </div>
+                        ) : (
+                            <ul className="divide-y divide-[#262A33] max-h-[430px] overflow-y-auto">
+                                {painel.avisos.map((a) => (
+                                    <li key={a.id}>
+                                        <button
+                                            type="button"
+                                            onClick={() => onAlertClick(a)}
+                                            className="w-full text-left px-4 py-3 hover:bg-[#1F232B] cursor-pointer flex gap-2.5 transition-colors"
+                                        >
+                                            <span className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                a.sev === 'red' ? 'bg-[#C85558]' : a.sev === 'amber' ? 'bg-[#C99A4A]' : 'bg-[#5B8DEF]'
+                                            }`} />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-[13px] font-medium text-[#E7E9ED] leading-snug">{a.titulo}</p>
+                                                {a.detalhe ? <p className="text-[11px] text-[#7B808F] mt-0.5 truncate">{a.detalhe}</p> : null}
+                                                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#D97D3D] mt-1">
+                                                    {a.acao} <ArrowRight className="w-3 h-3" />
+                                                </span>
+                                            </div>
+                                            {a.view === 'estoque' ? <Package className="w-3.5 h-3.5 text-[#C99A4A] shrink-0 mt-0.5" /> : null}
+                                            {a.view === 'ferramental' ? <Wrench className="w-3.5 h-3.5 text-[#C99A4A] shrink-0 mt-0.5" /> : null}
+                                            {a.sev === 'red' && a.view !== 'estoque' && a.view !== 'ferramental' && !a.id.startsWith('pausa-') ? <AlertTriangle className="w-3.5 h-3.5 text-[#C85558] shrink-0 mt-0.5" /> : null}
+                                            {a.id.startsWith('pausa-') ? <PauseCircle className="w-3.5 h-3.5 text-[#C85558] shrink-0 mt-0.5" /> : null}
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )
+                    )}
+
+                    {/* Aba: Atrasos & Travadas */}
+                    {abaAtencao === 'atrasos' && (
+                        <>
+                            {totalAtrasosETravadas === 0 ? (
+                                <div className="p-8 flex flex-col items-center text-center gap-2">
+                                    <CheckCircle2 className="w-8 h-8 text-[#4A9D74]" />
+                                    <p className="text-sm text-[#E7E9ED] font-medium">Tudo no prazo</p>
+                                    <p className="text-xs text-[#7B808F]">Nenhuma O.S. atrasada, vencendo hoje ou travada.</p>
+                                </div>
+                            ) : (
+                                <ul className="divide-y divide-[#262A33] max-h-[390px] overflow-y-auto">
+                                    {painel.filas.prazo.map((row) => {
+                                        const trava = motivoTrava(row);
+                                        return (
+                                            <li key={`prazo-${row.grupoId}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => abrirRow(row)}
+                                                    className="w-full text-left px-4 py-2.5 hover:bg-[#1F232B] cursor-pointer transition-colors"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[13px] text-[#E7E9ED] font-semibold truncate">{row.titulo || 'S/N'}</span>
+                                                        <div className="shrink-0 flex items-center gap-1.5">
+                                                            {trava && (
+                                                                <span className={`text-[9.5px] uppercase font-semibold px-1.5 py-0.5 rounded border ${trava.cls}`}>
+                                                                    {trava.label}
+                                                                </span>
+                                                            )}
+                                                            {row.atrasada ? (
+                                                                <span className="text-[10px] uppercase font-mono font-semibold text-[#C85558]">
+                                                                    {row.diasAtraso > 0 ? `+${row.diasAtraso}d` : 'Atraso'}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-[10px] uppercase font-semibold text-[#C99A4A]">Hoje</span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <p className="text-[11px] text-[#7B808F] truncate mt-0.5">
+                                                        {row.cliente || '—'} · {gargaloCurto(row)}
+                                                    </p>
+                                                </button>
+                                            </li>
+                                        );
+                                    })}
+                                    {painel.filas.travadas.map((row) => {
+                                        const trava = motivoTrava(row);
+                                        return (
+                                            <li key={`trava-${row.grupoId}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => abrirRow(row)}
+                                                    className="w-full text-left px-4 py-2.5 hover:bg-[#1F232B] cursor-pointer transition-colors"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[13px] text-[#E7E9ED] font-semibold truncate">{row.titulo || 'S/N'}</span>
+                                                        {trava && (
+                                                            <span className={`text-[9.5px] uppercase font-semibold px-1.5 py-0.5 rounded border shrink-0 ${trava.cls}`}>
+                                                                {trava.label}
                                                             </span>
                                                         )}
                                                     </div>
-                                                    {m.progressoPct != null && (
-                                                        <div className="h-1 bg-[#1F232B] rounded-full overflow-hidden">
-                                                            <div
-                                                                className={`h-full rounded-full ${
-                                                                    m.estourouTempo
-                                                                        ? 'bg-[#C85558]'
-                                                                        : m.estado === 'pausada'
-                                                                            ? 'bg-[#C99A4A]'
-                                                                            : 'bg-[#4A9D74]'
-                                                                }`}
-                                                                style={{ width: `${m.progressoPct}%` }}
-                                                            />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <p className="text-[11px] text-[#565B68]">Disponível para setup</p>
-                                    )}
+                                                    <p className="text-[11px] text-[#7B808F] truncate mt-0.5">
+                                                        {row.cliente || '—'} · {gargaloCurto(row)}
+                                                    </p>
+                                                </button>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            )}
+                            <div className="px-4 py-2 border-t border-[#262A33] flex items-center justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => irCarteira('atrasando')}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
+                                >
+                                    Ver todas em Ordens de Serviço <ArrowRight className="w-3 h-3" />
                                 </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-
-            <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
-                <div className="xl:col-span-2 border border-[#262A33] rounded-[10px] bg-[#181B22]">
-                    <div className="px-3.5 py-2.5 border-b border-[#262A33] flex items-center gap-2">
-                        <Bell className="w-3.5 h-3.5 text-[#D97D3D]" />
-                        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#9DA2AE]">Avisos automáticos</h2>
-                        <span className="ml-auto text-[10px] font-mono text-[#565B68]">{painel.avisos.length}</span>
-                    </div>
-                    {painel.avisos.length === 0 ? (
-                        <div className="p-6 flex flex-col items-center text-center gap-2">
-                            <CheckCircle2 className="w-8 h-8 text-[#4A9D74]" />
-                            <p className="text-sm text-[#E7E9ED] font-medium">Chão sob controle</p>
-                            <p className="text-xs text-[#7B808F]">Sem pausa longa, refugo, terceiro atrasado nem alerta de estoque ou ferramental.</p>
-                        </div>
-                    ) : (
-                        <ul className="divide-y divide-[#262A33] max-h-[420px] overflow-y-auto">
-                            {painel.avisos.map((a) => (
-                                <li key={a.id}>
-                                    <button
-                                        type="button"
-                                        onClick={() => onAlertClick(a)}
-                                        className="w-full text-left px-3.5 py-2.5 hover:bg-[#1F232B] cursor-pointer flex gap-2.5"
-                                    >
-                                        <span className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-                                            a.sev === 'red' ? 'bg-[#C85558]' : a.sev === 'amber' ? 'bg-[#C99A4A]' : 'bg-[#5B8DEF]'
-                                        }`} />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-sm text-[#E7E9ED] leading-snug">{a.titulo}</p>
-                                            {a.detalhe ? <p className="text-[11px] text-[#7B808F] mt-0.5 truncate">{a.detalhe}</p> : null}
-                                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#D97D3D] mt-1">
-                                                {a.acao} <ArrowRight className="w-3 h-3" />
-                                            </span>
-                                        </div>
-                                        {a.view === 'estoque' ? <Package className="w-3.5 h-3.5 text-[#C99A4A] shrink-0 mt-0.5" /> : null}
-                                        {a.view === 'ferramental' ? <Wrench className="w-3.5 h-3.5 text-[#C99A4A] shrink-0 mt-0.5" /> : null}
-                                        {a.sev === 'red' && a.view !== 'estoque' && a.view !== 'ferramental' && !a.id.startsWith('pausa-') ? <AlertTriangle className="w-3.5 h-3.5 text-[#C85558] shrink-0 mt-0.5" /> : null}
-                                        {a.id.startsWith('pausa-') ? <PauseCircle className="w-3.5 h-3.5 text-[#C85558] shrink-0 mt-0.5" /> : null}
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
+                            </div>
+                        </>
                     )}
-                </div>
 
-                <div className="xl:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <QueueCard
-                        titulo="Atrasando / vence hoje"
-                        vazio="Nenhum prazo no vermelho hoje."
-                        itens={painel.filas.prazo}
-                        modo="prazo"
-                        onOpen={abrirRow}
-                        onVerTodas={() => irCarteira('atrasando')}
-                    />
-                    <QueueCard
-                        titulo="Travadas (no prazo)"
-                        vazio="Nenhuma peça no prazo parada em CAM, pausa ou terceiro."
-                        itens={painel.filas.travadas}
-                        modo="travadas"
-                        onOpen={abrirRow}
-                        onVerTodas={() => irCarteira('travadas')}
-                    />
-                    <QueueCard
-                        titulo="Pronto / a cobrar"
-                        vazio="Nenhuma peça pronta para retirada."
-                        itens={painel.filas.prontas}
-                        modo="prontas"
-                        onOpen={(row) => irCarteira('peca_pronta', row.grupoId)}
-                        onVerTodas={() => irCarteira('peca_pronta')}
-                    />
-                </div>
+                    {/* Aba: Entregas (Prontas p/ retirada) */}
+                    {abaAtencao === 'entregas' && (
+                        <>
+                            {totalEntregas === 0 ? (
+                                <div className="p-8 flex flex-col items-center text-center gap-2">
+                                    <Package className="w-8 h-8 text-[#565B68]" />
+                                    <p className="text-sm text-[#E7E9ED] font-medium">Nenhuma peça aguardando retirada</p>
+                                    <p className="text-xs text-[#7B808F]">Quando uma O.S. ou molde for concluído, aparece aqui.</p>
+                                </div>
+                            ) : (
+                                <ul className="divide-y divide-[#262A33] max-h-[390px] overflow-y-auto">
+                                    {painel.filas.prontas.map((row) => (
+                                        <li key={row.grupoId}>
+                                            <button
+                                                type="button"
+                                                onClick={() => irCarteira('peca_pronta', row.grupoId)}
+                                                className="w-full text-left px-4 py-2.5 hover:bg-[#1F232B] cursor-pointer transition-colors"
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-[13px] text-[#E7E9ED] font-semibold truncate">{row.titulo || 'S/N'}</span>
+                                                    <span className={`text-[10px] uppercase font-semibold shrink-0 ${row.tudoPronto ? 'text-[#4A9D74]' : 'text-[#6AA6F0]'}`}>
+                                                        {row.tudoPronto ? 'Completo' : 'Parcial'}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[11px] text-[#7B808F] truncate mt-0.5">
+                                                    {row.cliente || '—'} · {gargaloCurto(row)}
+                                                </p>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            <div className="px-4 py-2 border-t border-[#262A33] flex items-center justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => irCarteira('peca_pronta')}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D97D3D] hover:underline cursor-pointer"
+                                >
+                                    Ver prontas para retirada <ArrowRight className="w-3 h-3" />
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </section>
             </div>
-
-            <p className="text-[10px] text-[#565B68] flex items-center gap-1.5">
-                <Clock className="w-3 h-3" />
-                Histórico completo fica em Histórico de O.S. · Gráficos do mês ficam em Indicadores.
-            </p>
 
             <NovaOSForm
                 isOpen={novaOs}
